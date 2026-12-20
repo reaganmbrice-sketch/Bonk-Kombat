@@ -9,6 +9,9 @@
   --gold: #eab308;
   --text: #f3f4f6;
   --muted: #9ca3af;
+  --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+  --font-arcade: "Teko", "Impact", "Arial Narrow", sans-serif;
+  --font-ui: "Chakra Petch", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -22,7 +25,7 @@ html, body {
   padding: 0;
   background: #000;
   color: var(--text);
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-ui);
   overflow: hidden;
   overscroll-behavior: none;
   user-select: none;
@@ -1747,4 +1750,86 @@ body.is-mobile .pause-btn {
 }
 body.is-mobile .scores-table {
   font-size: clamp(11px, 3.0dvh, 15px);
+}
+
+
+/* ==========================================================================
+   STYLIZED ARCADE FIGHTING-GAME TYPOGRAPHY
+   --font-display (Cinzel): Mythic MK-style logo, round banners, VS bolt, fatalities
+   --font-arcade  (Teko):   Condensed fighter names, arcade menu, timer, combos, scores
+   --font-ui      (Chakra Petch): Crisp geometric bios, story banter, tables & buttons
+   ========================================================================== */
+.bonk-logo,
+#banner-title,
+.vs-bolt,
+.select-heading,
+.pause-heading,
+.ending-title,
+.arcade-outcome-banner,
+.story-stage-title {
+  font-family: var(--font-display);
+  letter-spacing: 0.08em;
+}
+
+.bonk-logo {
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.9), 0 0 28px rgba(239, 68, 68, 0.55);
+}
+
+#banner-title {
+  text-shadow: 0 6px 24px rgba(0, 0, 0, 0.95), 0 0 32px rgba(239, 68, 68, 0.65);
+}
+
+.arcade-menu-item,
+.hud-name-row span,
+.timer-box,
+.combo-badge,
+.showcase-name,
+.vs-name,
+.story-fighter strong,
+.arcade-final-score,
+.reel-char,
+#post-match-title,
+.touch-btn,
+.touch-special .ts-label {
+  font-family: var(--font-arcade);
+  letter-spacing: 0.06em;
+  line-height: 1.05;
+}
+
+.arcade-menu-item {
+  font-size: calc(var(--u) * 3.1);
+}
+.hud-name-row span {
+  font-size: calc(var(--u) * 3.0);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+.timer-box {
+  font-size: calc(var(--u) * 4.8);
+}
+.combo-badge {
+  font-size: calc(var(--u) * 2.8);
+}
+.showcase-name,
+.vs-name {
+  font-size: calc(var(--u) * 4.2);
+}
+.arcade-final-score {
+  font-size: calc(var(--u) * 6.8);
+}
+.reel-char {
+  font-size: calc(var(--u) * 5.6);
+}
+
+/* Keep Teko crisp and well-sized on mobile too */
+body.is-mobile .arcade-menu-item {
+  font-size: clamp(18px, 5.2dvh, 26px);
+}
+body.is-mobile .hud-name-row span {
+  font-size: clamp(17px, 4.8dvh, 24px);
+}
+body.is-mobile .timer-box {
+  font-size: clamp(26px, 7.2dvh, 38px);
+}
+body.is-mobile .touch-btn {
+  font-size: clamp(22px, 5.8dvh, 32px);
 }

@@ -1898,7 +1898,7 @@ window.FightGame = window.FightGame || {};
       // Floating interact prompt when a fighter stands in grab range!
       if (near && engine.phase === "FIGHT") {
         const label = `[${this.interactHint || "E"}] ${sp.label}`;
-        ctx.font = "900 13px 'Segoe UI', sans-serif";
+        ctx.font = "900 14px 'Chakra Petch', 'Segoe UI', sans-serif";
         const tw = ctx.measureText(label).width + 20;
         const bx = sp.x - tw / 2;
         const by = sp.y - 134 - pulse * 5;
@@ -1987,11 +1987,11 @@ window.FightGame = window.FightGame || {};
       // Bold Ultimate Transformation typography
       const textX = fromLeft ? 305 : W - 305;
       ctx.textAlign = fromLeft ? "left" : "right";
-      ctx.font = "900 18px 'Segoe UI', sans-serif";
+      ctx.font = "700 20px 'Chakra Petch', 'Segoe UI', sans-serif";
       ctx.fillStyle = color;
       ctx.fillText(`ULTIMATE TRANSFORMATION · ${f.def.name}`, textX, bandY + 52);
 
-      ctx.font = "italic 900 54px 'Segoe UI', sans-serif";
+      ctx.font = "900 54px 'Cinzel', Impact, serif";
       ctx.lineWidth = 8;
       ctx.strokeStyle = "#000000";
       ctx.strokeText(ci.name, textX, bandY + 114);
@@ -2008,7 +2008,7 @@ window.FightGame = window.FightGame || {};
       for (const c of callouts) {
         const alpha = Math.min(1, c.life / 16);
         ctx.globalAlpha = alpha;
-        ctx.font = "900 22px 'Segoe UI', sans-serif";
+        ctx.font = "700 28px 'Teko', Impact, sans-serif";
         ctx.lineWidth = 5;
         ctx.strokeStyle = "rgba(0,0,0,0.85)";
         ctx.strokeText(c.text, c.x, c.y);
