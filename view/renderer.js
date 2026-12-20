@@ -388,13 +388,13 @@ window.FightGame = window.FightGame || {};
           ctx.fill();
         }
       } else if (w === "flicker") {
-        // Occasional warehouse fluorescent light flicker
-        const flick = Math.sin(t * 0.37) * Math.sin(t * 1.13);
-        if (flick > 0.88) {
-          ctx.fillStyle = "rgba(186, 230, 253, 0.14)";
+        // Subtle, occasional warehouse fluorescent dip (gentle, never strobing)
+        const cycle = t % 320;
+        if (cycle === 10 || cycle === 14) {
+          ctx.fillStyle = "rgba(186, 230, 253, 0.06)";
           ctx.fillRect(0, 0, W, H);
-        } else if (flick < -0.92) {
-          ctx.fillStyle = "rgba(2, 6, 23, 0.28)";
+        } else if (cycle === 18) {
+          ctx.fillStyle = "rgba(2, 6, 23, 0.09)";
           ctx.fillRect(0, 0, W, H);
         }
       } else if (w === "rain") {
@@ -807,12 +807,12 @@ window.FightGame = window.FightGame || {};
 
         ctx.restore();
       } else if (stage.id === "bonk") {
-        // Warm flickering firelight from the wood-burning stoves
+        // Gentle, slow warm hearth glow from the wood-burning stoves (no harsh strobe)
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-        const flicker = 0.09 + Math.sin(t * 0.19) * 0.03 + Math.sin(t * 0.43) * 0.02;
-        const glow = ctx.createRadialGradient(640, 510, 30, 640, 560, 420);
-        glow.addColorStop(0, `rgba(255, 120, 30, ${flicker})`);
+        const warmth = 0.055 + Math.sin(t * 0.045) * 0.014;
+        const glow = ctx.createRadialGradient(640, 520, 30, 640, 560, 420);
+        glow.addColorStop(0, `rgba(255, 130, 40, ${warmth})`);
         glow.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = glow;
         ctx.fillRect(180, 300, 920, 400);

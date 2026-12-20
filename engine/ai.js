@@ -40,40 +40,40 @@ window.FightGame = window.FightGame || {};
       flairChance: 0.26
     },
     tough: {
-      reactChance: 0.68,
-      blockChance: 0.58,
-      mixupRead: 0.75,
-      parryChance: 0.09,
-      aggro: 0.105,
-      comboChance: 0.74,
-      specialChance: 0.044,
-      ultimateChance: 0.105,
-      jumpInChance: 0.024,
-      flairChance: 0.36
+      reactChance: 0.58,
+      blockChance: 0.48,
+      mixupRead: 0.62,
+      parryChance: 0.06,
+      aggro: 0.092,
+      comboChance: 0.60,
+      specialChance: 0.036,
+      ultimateChance: 0.085,
+      jumpInChance: 0.020,
+      flairChance: 0.28
     },
     hard: {
-      reactChance: 0.82,
-      blockChance: 0.72,
-      mixupRead: 0.85,
-      parryChance: 0.15,
-      aggro: 0.136,
-      comboChance: 0.86,
-      specialChance: 0.058,
-      ultimateChance: 0.135,
-      jumpInChance: 0.030,
-      flairChance: 0.46
+      reactChance: 0.68,
+      blockChance: 0.56,
+      mixupRead: 0.68,
+      parryChance: 0.08,
+      aggro: 0.105,
+      comboChance: 0.68,
+      specialChance: 0.042,
+      ultimateChance: 0.095,
+      jumpInChance: 0.024,
+      flairChance: 0.34
     },
     boss: {
-      reactChance: 0.92,
-      blockChance: 0.82,
-      mixupRead: 0.92,
-      parryChance: 0.22,
-      aggro: 0.165,
-      comboChance: 0.94,
-      specialChance: 0.074,
-      ultimateChance: 0.175,
-      jumpInChance: 0.036,
-      flairChance: 0.55
+      reactChance: 0.78,
+      blockChance: 0.66,
+      mixupRead: 0.76,
+      parryChance: 0.12,
+      aggro: 0.128,
+      comboChance: 0.78,
+      specialChance: 0.054,
+      ultimateChance: 0.125,
+      jumpInChance: 0.030,
+      flairChance: 0.42
     }
   };
 

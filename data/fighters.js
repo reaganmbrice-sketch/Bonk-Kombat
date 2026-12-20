@@ -1285,7 +1285,7 @@ window.FightGame.DATA.FIGHTERS = [
         kind: "toolStorm",
         speed: 19.5,
         radius: 24,
-        damage: 8,
+        damage: 7,
         chipDamage: 2,
         hitstun: 22,
         blockstun: 12,
