@@ -1625,27 +1625,35 @@ window.FightGame = window.FightGame || {};
     }
   }
 
-  const onViewportResize = () => {
+  const arenaShellEl = document.querySelector(".arena-shell");
+  function syncViewportMetrics() {
+    const vv = window.visualViewport;
+    const vw = Math.round(vv ? vv.width : window.innerWidth);
+    const vh = Math.round(vv ? vv.height : window.innerHeight);
+    if (arenaShellEl && vw > 0 && vh > 0) {
+      arenaShellEl.style.setProperty("--vw", `${vw}px`);
+      arenaShellEl.style.setProperty("--vh", `${vh}px`);
+    }
     updateRotatePrompt();
-    requestAnimationFrame(() => renderer.resizeResolution());
+    renderer.resizeResolution();
+  }
+
+  const onViewportResize = () => {
+    requestAnimationFrame(syncViewportMetrics);
+    // Mobile browsers often finish animating address bar / orientation ~140ms later
+    setTimeout(syncViewportMetrics, 160);
   };
-  updateRotatePrompt();
+  syncViewportMetrics();
   window.addEventListener("resize", onViewportResize);
+  window.addEventListener("orientationchange", onViewportResize);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", onViewportResize);
+  }
   document.addEventListener("fullscreenchange", onViewportResize);
   document.addEventListener("webkitfullscreenchange", onViewportResize);
 
-  // Start Title Theme + "BONK KOMBAT!" callout + auto-fullscreen on very first click/tap!
+  // Start Title Theme + "BONK KOMBAT!" callout on first interaction (zero tap-shift!)
   const unlockTitleAudio = () => {
-    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
-      const shell = document.querySelector(".arena-shell");
-      const req = shell && (shell.requestFullscreen || shell.webkitRequestFullscreen);
-      if (req) {
-        try {
-          const p = req.call(shell);
-          if (p && p.catch) p.catch(() => {});
-        } catch (_) {}
-      }
-    }
     if (screen === "TITLE" && !sound.muted) {
       sound.announceClip("bonk_kombat");
     }
@@ -1655,6 +1663,25 @@ window.FightGame = window.FightGame || {};
   };
   window.addEventListener("pointerdown", unlockTitleAudio, { once: true });
   window.addEventListener("keydown", unlockTitleAudio, { once: true });
+
+  // Request Fullscreen cleanly on first completed click/tap (never mid-pointerdown!)
+  const tryAutoFullscreen = () => {
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    const req = arenaShellEl && (arenaShellEl.requestFullscreen || arenaShellEl.webkitRequestFullscreen);
+    if (!req) return;
+    try {
+      const p = req.call(arenaShellEl, { navigationUI: "hide" });
+      if (p && p.then) {
+        p.then(() => {
+          if (isTouchDevice && window.screen?.orientation?.lock) {
+            window.screen.orientation.lock("landscape").catch(() => {});
+          }
+          onViewportResize();
+        }).catch(() => {});
+      }
+    } catch (_) {}
+  };
+  window.addEventListener("click", tryAutoFullscreen, { once: true });
 
   applyControlSchemeUI(input.activeScheme);
   setModeByIndex(0);

@@ -13,26 +13,29 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
-body {
+html, body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
   background: #000;
   color: var(--text);
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-  width: 100vw;
-  height: 100dvh;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
   overflow: hidden;
+  overscroll-behavior: none;
   user-select: none;
 }
 
 .arena-shell {
-  --u: min(1dvh, calc(1vw * 9 / 16));
-  position: relative;
-  width: 100vw;
-  height: 100dvh;
+  --vw: 100vw;
+  --vh: 100dvh;
+  --u: min(calc(var(--vh) / 100), calc(var(--vw) * 9 / 1600));
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   background: #000;
   border: none;
   display: flex;
@@ -41,8 +44,8 @@ body {
   overflow: hidden;
 }
 .arena-shell #game-canvas {
-  width: min(100vw, calc(100dvh * 16 / 9));
-  height: min(100dvh, calc(100vw * 9 / 16));
+  width: min(var(--vw), calc(var(--vh) * 16 / 9));
+  height: min(var(--vh), calc(var(--vw) * 9 / 16));
 }
 .arena-shell #hud,
 .arena-shell .overlay-screen,
@@ -50,52 +53,26 @@ body {
 .arena-shell #pause-modal,
 .arena-shell #controls-modal,
 .arena-shell #scores-modal {
-  width: min(100vw, calc(100dvh * 16 / 9));
-  height: min(100dvh, calc(100vw * 9 / 16));
+  width: min(var(--vw), calc(var(--vh) * 16 / 9));
+  height: min(var(--vh), calc(var(--vw) * 9 / 16));
   margin: auto;
 }
 .arena-shell #touch-controls {
-  width: 100vw;
-  height: 100dvh;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
 }
 .arena-shell:fullscreen,
 .arena-shell:-webkit-full-screen {
-  --u: min(1vh, calc(1vw * 9 / 16));
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   max-width: none;
   border: none;
   display: flex;
   align-items: center;
   justify-content: center;
-}
-.arena-shell:fullscreen #game-canvas,
-.arena-shell:-webkit-full-screen #game-canvas {
-  width: min(100vw, calc(100vh * 16 / 9));
-  height: min(100vh, calc(100vw * 9 / 16));
-}
-.arena-shell:fullscreen #hud,
-.arena-shell:fullscreen .overlay-screen,
-.arena-shell:fullscreen #announcer-banner,
-.arena-shell:fullscreen #pause-modal,
-.arena-shell:fullscreen #controls-modal,
-.arena-shell:fullscreen #scores-modal,
-.arena-shell:-webkit-full-screen #hud,
-.arena-shell:-webkit-full-screen .overlay-screen,
-.arena-shell:-webkit-full-screen #announcer-banner,
-.arena-shell:-webkit-full-screen #pause-modal,
-.arena-shell:-webkit-full-screen #controls-modal,
-.arena-shell:-webkit-full-screen #scores-modal {
-  width: min(100vw, calc(100vh * 16 / 9));
-  height: min(100vh, calc(100vw * 9 / 16));
-  margin: auto;
-}
-.arena-shell:fullscreen #touch-controls,
-.arena-shell:-webkit-full-screen #touch-controls {
-  width: 100vw;
-  height: 100vh;
-  margin: 0;
 }
 .fs-title-btn {
   margin-top: calc(1.8 * var(--u));
