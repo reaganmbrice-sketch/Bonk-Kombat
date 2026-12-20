@@ -19,27 +19,47 @@
     <div id="hud" class="hidden">
       <div class="hud-top">
         <div class="fighter-hud p1">
-          <div class="hud-name-row">
-            <span id="p1-name">CHRIS</span>
-            <div id="p1-pips" class="pips"></div>
+          <div class="hud-fighter-row">
+            <div id="p1-hud-frame" class="hud-portrait-frame p1-frame">
+              <img id="p1-hud-portrait" alt="" />
+            </div>
+            <div class="hud-bars-col">
+              <div class="hud-name-row">
+                <span id="p1-name">CHRIS</span>
+                <div id="p1-pips" class="pips"></div>
+              </div>
+              <div class="bar-frame">
+                <div id="p1-hp-trail" class="hp-trail"></div>
+                <div id="p1-hp" class="hp-fill"></div>
+              </div>
+              <div class="meter-frame"><div id="p1-meter" class="meter-fill"></div></div>
+              <div id="p1-meter-tag" class="meter-tag"></div>
+              <div id="p1-combo" class="combo-badge hidden">2 HIT COMBO</div>
+            </div>
           </div>
-          <div class="bar-frame"><div id="p1-hp" class="hp-fill"></div></div>
-          <div class="meter-frame"><div id="p1-meter" class="meter-fill"></div></div>
-          <div id="p1-meter-tag" class="meter-tag"></div>
-          <div id="p1-combo" class="combo-badge hidden">2 HIT COMBO</div>
         </div>
 
         <div id="round-timer" class="timer-box">99</div>
 
         <div class="fighter-hud p2">
-          <div class="hud-name-row">
-            <div id="p2-pips" class="pips"></div>
-            <span id="p2-name">REAGAN</span>
+          <div class="hud-fighter-row">
+            <div class="hud-bars-col">
+              <div class="hud-name-row">
+                <div id="p2-pips" class="pips"></div>
+                <span id="p2-name">REAGAN</span>
+              </div>
+              <div class="bar-frame">
+                <div id="p2-hp-trail" class="hp-trail"></div>
+                <div id="p2-hp" class="hp-fill"></div>
+              </div>
+              <div class="meter-frame"><div id="p2-meter" class="meter-fill"></div></div>
+              <div id="p2-meter-tag" class="meter-tag"></div>
+              <div id="p2-combo" class="combo-badge hidden">2 HIT COMBO</div>
+            </div>
+            <div id="p2-hud-frame" class="hud-portrait-frame p2-frame">
+              <img id="p2-hud-portrait" alt="" />
+            </div>
           </div>
-          <div class="bar-frame"><div id="p2-hp" class="hp-fill"></div></div>
-          <div class="meter-frame"><div id="p2-meter" class="meter-fill"></div></div>
-          <div id="p2-meter-tag" class="meter-tag"></div>
-          <div id="p2-combo" class="combo-badge hidden">2 HIT COMBO</div>
         </div>
       </div>
 

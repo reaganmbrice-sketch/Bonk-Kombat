@@ -168,10 +168,21 @@ window.FightGame = window.FightGame || {};
           this.slowMoRate = 1.0;
           this.cameraZoomTarget = 1.0;
         }
+      } else if (this.phase === "FIGHT" && this.fighters.length === 2) {
+        // Subtle AAA dynamic fight camera: gently tightens when nose-to-nose, widens at long range
+        const dist = Math.abs(this.fighters[0].x - this.fighters[1].x);
+        const proximity = Math.max(0, Math.min(1, 1 - (dist - 210) / 520));
+        this.cameraZoomTarget = 1.0 + proximity * 0.062;
+        const midX = (this.fighters[0].x + this.fighters[1].x) * 0.5;
+        const midY = Math.min(this.fighters[0].y, this.fighters[1].y) - 185;
+        this.zoomFocusX += (midX - this.zoomFocusX) * 0.1;
+        this.zoomFocusY += (midY - this.zoomFocusY) * 0.1;
       } else {
         this.cameraZoomTarget = 1.0;
+        this.zoomFocusX += (640 - this.zoomFocusX) * 0.08;
+        this.zoomFocusY += (440 - this.zoomFocusY) * 0.08;
       }
-      this.cameraZoom += (this.cameraZoomTarget - this.cameraZoom) * 0.14;
+      this.cameraZoom += (this.cameraZoomTarget - this.cameraZoom) * 0.12;
 
       if (this.slowMoFrames > 0 && this.slowMoRate < 1.0) {
         this.slowMoAcc += this.slowMoRate;
@@ -624,25 +635,28 @@ window.FightGame = window.FightGame || {};
       if (p1.state !== "dead" && p2.state !== "dead") return;
       const dead = p1.state === "dead" ? p1 : p2;
       const alive = dead === p1 ? p2 : p1;
-      const minDist = 265; // Clears the full horizontal length of a lying-down KO sprite
+      const minDist = 305; // Clears the full lying-down KO body + boots cleanly
       const dx = dead.x - alive.x;
       const absDx = Math.abs(dx);
       if (absDx >= minDist) return;
 
       const gap = minDist - absDx;
-      const step = Math.min(gap, Math.max(2.5, gap * 0.14));
-      const margin = 120;
+      const step = Math.min(gap, Math.max(3.5, gap * 0.16));
+      const margin = 118;
       const maxX = this.stage.stageWidth - margin;
       let dir = dx >= 0 ? 1 : -1;
       if (absDx < 2) dir = alive.facing || 1;
 
-      // Prefer sliding the knocked-out body away; if it's pinned near a wall, step the winner back!
+      // Slide both apart, transferring any wall-clamped leftover to the other fighter so corner KOs never overlap!
       const deadTarget = dead.x + dir * step * 0.65;
       const aliveTarget = alive.x - dir * step * 0.35;
       const clampedDead = Math.max(margin, Math.min(maxX, deadTarget));
-      const leftover = Math.abs(deadTarget - clampedDead);
-      dead.x = clampedDead;
-      alive.x = Math.max(margin, Math.min(maxX, aliveTarget - dir * leftover));
+      const clampedAlive = Math.max(margin, Math.min(maxX, aliveTarget));
+      const deadLeftover = deadTarget - clampedDead;
+      const aliveLeftover = aliveTarget - clampedAlive;
+
+      dead.x = Math.max(margin, Math.min(maxX, clampedDead - aliveLeftover));
+      alive.x = Math.max(margin, Math.min(maxX, clampedAlive - deadLeftover));
     }
 
     _resolveMelee(attacker, defender) {
@@ -1210,14 +1224,28 @@ window.FightGame = window.FightGame || {};
     }
 
     addFloorMark(x, color = "#7f1d1d", size = 18) {
-      if (this.floorMarks.length > 48) this.floorMarks.shift();
+      if (this.floorMarks.length > 42) this.floorMarks.shift();
+      // Deterministic satellite splatter blobs for organic AAA floor marks (no flat circles!)
+      const blobs = [];
+      const count = 4 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.7;
+        const dist = size * (0.35 + Math.random() * 0.75);
+        blobs.push({
+          ox: Math.cos(ang) * dist,
+          oy: Math.sin(ang) * dist * 0.24,
+          rx: size * (0.22 + Math.random() * 0.32),
+          ry: Math.max(2, size * (0.06 + Math.random() * 0.08))
+        });
+      }
       this.floorMarks.push({
         x,
-        y: this.stage.floorY + (Math.random() - 0.5) * 12,
-        rx: size * (0.85 + Math.random() * 0.55),
-        ry: Math.max(3, size * (0.18 + Math.random() * 0.1)),
+        y: this.stage.floorY + (Math.random() - 0.5) * 14,
+        rx: size * (0.85 + Math.random() * 0.5),
+        ry: Math.max(4, size * (0.19 + Math.random() * 0.09)),
         color,
-        alpha: 0.42 + Math.random() * 0.22
+        alpha: 0.32 + Math.random() * 0.16,
+        blobs
       });
     }
 

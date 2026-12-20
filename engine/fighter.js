@@ -114,6 +114,8 @@ window.FightGame = window.FightGame || {};
         if (this.dashFrames % 2 === 0) {
           this.afterimages.push({ x: this.x, y: this.y, facing: this.facing, pose: this.pose, life: 10 });
         }
+      } else if ((this.state === "special" || (this.state === "attack" && this.currentMove?.flair)) && this.stateFrame % 3 === 0) {
+        this.afterimages.push({ x: this.x, y: this.y, facing: this.facing, pose: this.pose, life: 9 });
       }
       for (let i = this.afterimages.length - 1; i >= 0; i--) {
         this.afterimages[i].life--;
@@ -163,9 +165,13 @@ window.FightGame = window.FightGame || {};
       }
 
       if (this.state === "knockdown") {
+        const wasAir = !this.isGrounded();
         this.vx *= 0.86;
         this._applyPhysics(game.stage.stageWidth);
         if (this.isGrounded()) {
+          if (wasAir) {
+            game.emitEffect("dust", this.x, this.y - 6, "#cbd5e1", 10);
+          }
           this.pose = "ko";
           this.stunFrames--;
           if (this.stunFrames <= 0) {
@@ -437,6 +443,7 @@ window.FightGame = window.FightGame || {};
         this.vx = input.held.right ? this.stats.walkSpeed * 1.15 : input.held.left ? -this.stats.walkSpeed * 1.15 : 0;
         this.stateFrame = 0;
         game.emitSound("jump");
+        game.emitEffect("dust", this.x, this.y - 4, "#cbd5e1", 6);
         this._applyPhysics(game.stage.stageWidth);
         return;
       }
@@ -465,7 +472,7 @@ window.FightGame = window.FightGame || {};
           this.pose = "walk";
           this.vx = tapDir * this.stats.walkSpeed * (isBackdash ? 2.85 : 2.65);
           game.emitSound("whoosh");
-          game.emitEffect("block", this.x - tapDir * 24, this.y - 16, isBackdash ? "#93c5fd" : "#cbd5e1", 7);
+          game.emitEffect("dust", this.x - tapDir * 24, this.y - 6, isBackdash ? "#93c5fd" : "#e2e8f0", 9);
           this._applyPhysics(game.stage.stageWidth);
           return;
         }

@@ -27,7 +27,12 @@ window.FightGame = window.FightGame || {};
       this.damageCanvas.width = 512;
       this.damageCanvas.height = 512;
       this.damageCtx = this.damageCanvas.getContext("2d");
+      this.lightCanvas = document.createElement("canvas");
+      this.lightCanvas.width = 512;
+      this.lightCanvas.height = 512;
+      this.lightCtx = this.lightCanvas.getContext("2d");
       this.damageCache = new Map(); // "id:pose:tier" -> offscreen canvas (skin-aware battle damage!)
+      this.letterbox = 0; // Smoothly eases 0..1 for 2.39:1 cinematic cutscenes
       this._initAmbient();
       this.resizeResolution();
     }
@@ -62,30 +67,78 @@ window.FightGame = window.FightGame || {};
       if (type === "blood" || type === "fatalityBurst") {
         this.crowdExcitement = Math.min(1, this.crowdExcitement + (type === "fatalityBurst" ? 1.0 : 0.45));
       }
-      // Expanding impact shockwave ring for punchy arcade feedback
+
+      // Soft expanding dust plumes (for landings, dashes, heavy knockdowns — no neon ring!)
+      if (type === "dust") {
+        const n = Math.max(5, count || 8);
+        for (let i = 0; i < n; i++) {
+          const spread = (Math.random() - 0.5) * 6.5;
+          this.particles.push({
+            kind: "dust",
+            x: x + (Math.random() - 0.5) * 28,
+            y: y - Math.random() * 10,
+            vx: spread,
+            vy: -0.6 - Math.random() * 2.2,
+            gravity: -0.02,
+            size: 10 + Math.random() * 14,
+            grow: 0.7 + Math.random() * 0.6,
+            color: color || "#d6d3d1",
+            life: 18 + Math.floor(Math.random() * 14),
+            maxLife: 32
+          });
+        }
+        return;
+      }
+
+      // Double-ring impact distortion shockwave
       this.rings.push({
         x,
         y,
         r: 10,
-        maxR: type === "fatalityBurst" ? 160 : type === "block" ? 56 : count > 18 ? 92 : 62,
+        maxR: type === "fatalityBurst" ? 175 : type === "block" ? 64 : count > 18 ? 98 : 66,
         color: type === "block" ? "#93c5fd" : type === "fatalityBurst" ? "#facc15" : color,
-        alpha: 0.85
+        alpha: 0.88,
+        heavy: type === "fatalityBurst" || count > 18
       });
-      const n = type === "fatalityBurst" ? 65 : type === "block" ? 10 : count;
+
+      const n = type === "fatalityBurst" ? 60 : type === "block" ? 14 : count;
+      const isDroplet = type === "blood" || type === "fatalityBurst";
       for (let i = 0; i < n; i++) {
         const angle = Math.random() * Math.PI * 2;
-        const speed = (type === "fatalityBurst" ? 4 : 2) + Math.random() * (type === "fatalityBurst" ? 12 : 7);
+        const speed = (type === "fatalityBurst" ? 5 : 2.8) + Math.random() * (type === "fatalityBurst" ? 13 : 8.5);
+        const makeSpark = type === "block" || type === "teleport" || (isDroplet && i % 3 === 0);
         this.particles.push({
+          kind: makeSpark ? "spark" : "droplet",
           x,
           y,
           vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed - (type === "blood" || type === "fatalityBurst" ? 3.5 : 0),
-          gravity: type === "blood" || type === "fatalityBurst" ? 0.35 : 0.05,
-          size: type === "fatalityBurst" ? 3 + Math.random() * 6 : 2 + Math.random() * 4,
-          color,
-          life: 22 + Math.floor(Math.random() * 22),
-          maxLife: 44
+          vy: Math.sin(angle) * speed - (isDroplet ? 3.2 : 0.4),
+          gravity: isDroplet && !makeSpark ? 0.36 : 0.08,
+          size: makeSpark
+            ? (type === "fatalityBurst" ? 3.5 + Math.random() * 3.5 : 2 + Math.random() * 2.5)
+            : (type === "fatalityBurst" ? 3.5 + Math.random() * 5 : 2.5 + Math.random() * 3.8),
+          color: makeSpark && type === "blood" ? "#fef08a" : color,
+          life: 16 + Math.floor(Math.random() * 20),
+          maxLife: 36
         });
+      }
+      // Subtle impact smoke puff on heavy hits
+      if (type === "fatalityBurst" || count >= 18) {
+        for (let i = 0; i < 4; i++) {
+          this.particles.push({
+            kind: "dust",
+            x: x + (Math.random() - 0.5) * 20,
+            y: y + (Math.random() - 0.5) * 20,
+            vx: (Math.random() - 0.5) * 3,
+            vy: -1 - Math.random() * 1.6,
+            gravity: -0.01,
+            size: 14 + Math.random() * 12,
+            grow: 0.9,
+            color: type === "block" ? "#bae6fd" : "#e2e8f0",
+            life: 18,
+            maxLife: 18
+          });
+        }
       }
     }
 
@@ -142,18 +195,19 @@ window.FightGame = window.FightGame || {};
         ctx.restore();
       }
 
-      // 3. Fighters
+      // 3. Fighters (with stage-matched rim/bounce lighting & dynamic energy spill!)
       if (engine.fighters.length === 2) {
-        // Draw grounded shadows first
+        const stageLight = this._getStageLighting(stage, engine.stageMood);
+        // Draw grounded 2-layer shadows first
         for (const f of engine.fighters) {
-          this._drawShadow(ctx, f, stage.floorY);
+          this._drawShadow(ctx, f, stage.floorY, stageLight);
         }
         // Sticky Z-order: draw back fighter first, front (attacker/standing) fighter on top
         const backSlot = 1 - (engine.frontSlot || 0);
         const ordered = [engine.fighters[backSlot], engine.fighters[engine.frontSlot || 0]];
         for (const f of ordered) {
           this._drawAfterimages(ctx, f);
-          this._drawFighter(ctx, f);
+          this._drawFighter(ctx, f, stageLight, engine);
           this._drawFlairArc(ctx, f);
           if (this.showHitboxes) this._drawDebugBoxes(ctx, f);
         }
@@ -177,14 +231,6 @@ window.FightGame = window.FightGame || {};
       // 5. Impact / Blood / Spark Particles + Foreground Weather + Callouts
       this._updateAndDrawParticles(ctx);
       this._drawMoodFrontLayer(ctx, W, H, stage, engine);
-      if (engine.slowMoFrames > 0) {
-        // Dramatic cinematic vignette pulse during Slow-Mo KO / Counter Parry
-        const vig = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.22, W * 0.5, H * 0.5, W * 0.68);
-        vig.addColorStop(0, "rgba(0,0,0,0)");
-        vig.addColorStop(1, "rgba(0,0,0,0.46)");
-        ctx.fillStyle = vig;
-        ctx.fillRect(0, 0, W, H);
-      }
       if (engine.callouts && engine.callouts.length) {
         this._drawCallouts(ctx, engine.callouts);
       }
@@ -192,6 +238,101 @@ window.FightGame = window.FightGame || {};
         this._drawUltimateCutIn(ctx, W, H, engine.ultimateCutIn);
       }
 
+      ctx.restore();
+
+      // 6. Screen-space AAA Post-Processing: Cohesive Cinema Lens Vignette & 2.39:1 Letterbox Bars
+      this._drawPostProcess(ctx, W, H, stage, engine);
+    }
+
+    _getStageLighting(stage, mood) {
+      const id = stage.id;
+      const w = mood ? mood.weather : "";
+      const beat = this.sound ? this.sound.getBeatPulse() : Math.max(0, Math.sin(this.tick * 0.14));
+      if (id === "bonk") {
+        return {
+          rimColor: w === "spotlights" ? "rgba(147, 197, 253, 0.22)" : "rgba(255, 148, 56, 0.24)",
+          rimFrom: "top",
+          bounceColor: "rgba(255, 110, 30, 0.14)",
+          shadowSkew: 0.24,
+          grade: "rgba(255, 160, 80, 0.04)"
+        };
+      }
+      if (id === "pub") {
+        return {
+          rimColor: w === "matchday"
+            ? `rgba(56, 189, 248, ${0.18 + beat * 0.12})`
+            : `rgba(192, 132, 252, ${0.18 + beat * 0.12})`,
+          rimFrom: "top",
+          bounceColor: `rgba(56, 189, 248, ${0.1 + beat * 0.06})`,
+          shadowSkew: 0.18,
+          grade: "rgba(139, 92, 246, 0.05)"
+        };
+      }
+      if (id === "hollywood_bowl") {
+        return {
+          rimColor: w === "outrun" ? "rgba(34, 211, 238, 0.24)" : "rgba(236, 72, 153, 0.24)",
+          rimFrom: "top",
+          bounceColor: "rgba(56, 189, 248, 0.14)",
+          shadowSkew: 0.2,
+          grade: "rgba(236, 72, 153, 0.04)"
+        };
+      }
+      if (id === "moy") {
+        return {
+          rimColor: w === "squall" ? "rgba(186, 230, 253, 0.16)" : "rgba(254, 249, 195, 0.16)",
+          rimFrom: "top",
+          bounceColor: "rgba(134, 180, 96, 0.08)",
+          shadowSkew: 0.3,
+          grade: ""
+        };
+      }
+      if (id === "warehouse") {
+        return {
+          rimColor: w === "flicker" ? "rgba(125, 211, 252, 0.2)" : "rgba(253, 224, 138, 0.18)",
+          rimFrom: "top",
+          bounceColor: "rgba(30, 26, 22, 0.16)",
+          shadowSkew: 0.16,
+          grade: "rgba(245, 158, 11, 0.03)"
+        };
+      }
+      // bonk_front / default
+      return {
+        rimColor: w === "sunset" ? "rgba(251, 146, 60, 0.26)" : "rgba(147, 197, 253, 0.18)",
+        rimFrom: "top",
+        bounceColor: "rgba(30, 41, 59, 0.14)",
+        shadowSkew: 0.28,
+        grade: w === "sunset" ? "rgba(251, 146, 60, 0.04)" : "rgba(30, 58, 138, 0.04)"
+      };
+    }
+
+    _drawPostProcess(ctx, W, H, stage, engine) {
+      ctx.save();
+      // 1. Subtle cohesive cinema lens vignette (deepens smoothly during Slow-Mo KO & Finish Him)
+      const slowBoost = engine.slowMoFrames > 0 ? 0.24 : engine.phase === "FINISH_HIM" ? 0.16 : 0;
+      const vig = ctx.createRadialGradient(W * 0.5, H * 0.48, W * 0.28, W * 0.5, H * 0.5, W * 0.72);
+      vig.addColorStop(0, "rgba(0,0,0,0)");
+      vig.addColorStop(0.7, `rgba(0,0,0,${0.08 + slowBoost * 0.4})`);
+      vig.addColorStop(1, `rgba(0,0,0,${0.34 + slowBoost})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, W, H);
+
+      // 2. Smooth 2.39:1 Cinematic Letterbox Bars for Intros, Ultimates, and Fatalities
+      const wantLetterbox =
+        engine.phase === "FATALITY" ||
+        !!engine.ultimateCutIn ||
+        (engine.phase === "INTRO" && engine.phaseTimer > 56) ||
+        (engine.phase === "FINISH_HIM" && engine.finishLockFrames > 0);
+      this.letterbox += ((wantLetterbox ? 1 : 0) - this.letterbox) * 0.14;
+      if (this.letterbox > 0.01) {
+        const barH = Math.round(46 * this.letterbox);
+        ctx.fillStyle = "#040508";
+        ctx.fillRect(0, 0, W, barH);
+        ctx.fillRect(0, H - barH, W, barH);
+        // Subtle metallic specular hairline edge
+        ctx.fillStyle = `rgba(250, 204, 21, ${0.35 * this.letterbox})`;
+        ctx.fillRect(0, barH - 1, W, 1);
+        ctx.fillRect(0, H - barH, W, 1);
+      }
       ctx.restore();
     }
 
@@ -449,16 +590,22 @@ window.FightGame = window.FightGame || {};
         this.crowdExcitement = Math.max(0, this.crowdExcitement - 0.012);
       }
 
+      const parallaxX = engine && engine.cameraX ? -((engine.cameraX - 640) * 0.042) : 0;
+      ctx.save();
+      ctx.translate(W * 0.5 + parallaxX, H * 0.5);
+      ctx.scale(1.045, 1.045);
+      ctx.translate(-W * 0.5, -H * 0.5);
       const drewVideo = vid ? vid.draw(ctx, W, H) : false;
 
       if (drewVideo || bg) {
         if (!drewVideo && bg) {
-          // Cover-fit uploaded background image
+          // Cover-fit uploaded background image with 2.5D parallax overscan
           const scale = Math.max(W / bg.width, H / bg.height);
           const dw = bg.width * scale;
           const dh = bg.height * scale;
           ctx.drawImage(bg, (W - dw) / 2, (H - dh) / 2, dw, dh);
         }
+        ctx.restore();
         // Subtle grounding vignette so fighters pop clearly
         if (stage.ambientTint) {
           ctx.fillStyle = stage.ambientTint;
@@ -473,6 +620,7 @@ window.FightGame = window.FightGame || {};
         // Live stage animations (concert lights, stove glow)
         this._drawStageAnimations(ctx, W, H, stage);
       } else {
+        ctx.restore();
         // Atmospheric procedural fallback arena
         const sky = ctx.createLinearGradient(0, 0, 0, stage.floorY);
         sky.addColorStop(0, stage.skyTop);
@@ -578,13 +726,41 @@ window.FightGame = window.FightGame || {};
     }
 
     _drawFloorMarks(ctx, marks) {
+      // Organic feathered multi-lobe floor splatters (no flat solid circles!)
       ctx.save();
       for (const m of marks) {
-        ctx.globalAlpha = m.alpha;
-        ctx.fillStyle = m.color;
+        ctx.save();
+        ctx.translate(m.x, m.y);
+        ctx.scale(1, Math.max(0.16, m.ry / Math.max(1, m.rx)));
+        const core = ctx.createRadialGradient(0, 0, 1, 0, 0, m.rx);
+        core.addColorStop(0, m.color);
+        core.addColorStop(0.55, m.color);
+        core.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.globalAlpha = m.alpha * 0.72;
+        ctx.fillStyle = core;
         ctx.beginPath();
-        ctx.ellipse(m.x, m.y, m.rx, m.ry, 0, 0, Math.PI * 2);
+        ctx.arc(0, 0, m.rx, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+
+        // Satellite droplets for realistic splatter silhouette
+        if (m.blobs) {
+          for (const b of m.blobs) {
+            ctx.save();
+            ctx.translate(m.x + b.ox, m.y + b.oy);
+            ctx.scale(1, Math.max(0.18, b.ry / Math.max(1, b.rx)));
+            const bg = ctx.createRadialGradient(0, 0, 0.5, 0, 0, b.rx);
+            bg.addColorStop(0, m.color);
+            bg.addColorStop(0.6, m.color);
+            bg.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.globalAlpha = m.alpha * 0.65;
+            ctx.fillStyle = bg;
+            ctx.beginPath();
+            ctx.arc(0, 0, b.rx, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
       }
       ctx.restore();
     }
@@ -656,22 +832,23 @@ window.FightGame = window.FightGame || {};
       }
     }
 
-    _drawShadow(ctx, f, floorY) {
+    _drawShadow(ctx, f, floorY, stageLight) {
       const airHeight = Math.max(0, floorY - f.y);
       const airRatio = Math.max(0.28, 1 - airHeight / 340);
       const footY = floorY + (f.def.sprites?.offsetY || 0) - 5;
+      const isFlat = (f.state === "dead" || f.state === "knockdown") && airHeight < 10;
 
       ctx.save();
 
-      // 1. Tight contact shadow (ambient occlusion hugging directly under both boots)
-      const contactW = 92 * airRatio;
-      const contactH = 15 * airRatio;
+      // 1. Tight contact shadow (ambient occlusion hugging directly under boots or full knocked-out body)
+      const contactW = (isFlat ? 155 : 94) * airRatio;
+      const contactH = (isFlat ? 20 : 15) * airRatio;
       ctx.save();
-      ctx.translate(f.x, footY);
+      ctx.translate(f.x, footY + (isFlat ? 2 : 0));
       ctx.scale(1, contactH / Math.max(1, contactW));
-      const ao = ctx.createRadialGradient(0, 0, 8, 0, 0, contactW);
-      ao.addColorStop(0, `rgba(0, 0, 0, ${0.72 * airRatio})`);
-      ao.addColorStop(0.6, `rgba(0, 0, 0, ${0.34 * airRatio})`);
+      const ao = ctx.createRadialGradient(0, 0, 10, 0, 0, contactW);
+      ao.addColorStop(0, `rgba(0, 0, 0, ${(isFlat ? 0.62 : 0.74) * airRatio})`);
+      ao.addColorStop(0.6, `rgba(0, 0, 0, ${0.32 * airRatio})`);
       ao.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = ao;
       ctx.beginPath();
@@ -684,7 +861,7 @@ window.FightGame = window.FightGame || {};
       const spriteImg = resolved.img;
       const poseKey = resolved.key;
 
-      if (spriteImg && f.dissolveProgress < 0.95) {
+      if (spriteImg && !isFlat && f.dissolveProgress < 0.95) {
         const cfgScale = f.def.sprites?.scale || 1.0;
         const refHeight = f.def.sprites?.refHeight;
         let drawW, drawH;
@@ -708,15 +885,16 @@ window.FightGame = window.FightGame || {};
         sctx.fillRect(0, 0, sw, sh);
         sctx.globalCompositeOperation = "source-over";
 
-        // Cast shadow receding back onto the floor behind the boots (never dangling below!)
-        const lightSkew = ((f.x - 640) / 640) * 0.28;
+        // Cast shadow receding back onto the floor behind the boots, angled by stage lighting!
+        const skewStrength = stageLight ? stageLight.shadowSkew : 0.26;
+        const lightSkew = ((f.x - 640) / 640) * skewStrength;
         const flip = f.facing * (f.def.sprites?.facingRightByDefault === false ? -1 : 1);
         const anchorX = f.def.sprites?.anchors?.[poseKey] ?? 0.5;
 
         ctx.translate(f.x, footY + 1);
         ctx.transform(1, 0, lightSkew, 1, 0, 0);
         ctx.scale(flip, 0.18 * airRatio);
-        ctx.globalAlpha = 0.38 * airRatio * (1 - f.dissolveProgress);
+        ctx.globalAlpha = 0.36 * airRatio * (1 - f.dissolveProgress);
         ctx.filter = `blur(${2 + Math.round(airHeight / 50)}px)`;
         ctx.drawImage(this.shadowCanvas, 0, 0, sw, sh, -drawW * anchorX, -drawH - airHeight * 0.25, drawW, drawH);
         ctx.filter = "none";
@@ -801,8 +979,8 @@ window.FightGame = window.FightGame || {};
         ctx.save();
         ctx.translate(g.x, g.y);
         ctx.scale(g.facing, 1);
-        ctx.globalAlpha = (g.life / 12) * 0.34;
-        ctx.filter = `drop-shadow(0 0 8px ${accent}) brightness(1.3)`;
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = (g.life / 12) * 0.28;
         ctx.drawImage(img, -drawW * anchorX, -drawH + (f.def.sprites?.offsetY || 0), drawW, drawH);
         ctx.restore();
       }
@@ -897,7 +1075,7 @@ window.FightGame = window.FightGame || {};
       ctx.restore();
     }
 
-    _drawFighter(ctx, f) {
+    _drawFighter(ctx, f, stageLight, engine) {
       const resolved = this._resolveSpritePose(f);
       const spriteImg = resolved.img;
       const poseKey = resolved.key;
@@ -997,31 +1175,32 @@ window.FightGame = window.FightGame || {};
           ctx.filter = `drop-shadow(0 0 18px ${auraC}) brightness(1.18) contrast(1.12)`;
         }
 
-        // Draw anchored to torso/pelvis pivot so body stays grounded during attacks & walks
+        // Draw anchored to torso/pelvis pivot with real-time Stage Lighting & Energy Spill!
         const anchorX = f.def.sprites?.anchors?.[poseKey] ?? 0.5;
         const wear = f.battleWear || 0;
         const dmgTier = wear > 0.65 ? 3 : wear > 0.4 ? 2 : wear > 0.2 ? 1 : 0;
+        const baseSprite =
+          dmgTier > 0 && f.ultimateAuraFrames <= 0
+            ? this._getSkinAwareDamagedSprite(f.def.id, poseKey, spriteImg, dmgTier)
+            : spriteImg;
 
-        if (dmgTier > 0 && f.ultimateAuraFrames <= 0) {
-          const dmgSprite = this._getSkinAwareDamagedSprite(f.def.id, poseKey, spriteImg, dmgTier);
-          ctx.drawImage(dmgSprite, -drawW * anchorX, -drawH + (f.def.sprites?.offsetY || 0), drawW, drawH);
+        const litImg = this._renderLitSprite(baseSprite, f, stageLight, engine);
+        ctx.drawImage(litImg, 0, 0, litImg._litW, litImg._litH, -drawW * anchorX, -drawH + (f.def.sprites?.offsetY || 0), drawW, drawH);
 
-          // Occasional sweat/exhaustion mist when heavily battered (Tier 3)
-          if (dmgTier === 3 && this.tick % 16 === f.slot * 8) {
-            this.particles.push({
-              x: f.x + (Math.random() - 0.5) * 34,
-              y: f.y - drawH * 0.82,
-              vx: (Math.random() - 0.5) * 1.4,
-              vy: -1.4 - Math.random() * 1.2,
-              gravity: 0.14,
-              size: 2.2,
-              color: "rgba(226, 232, 240, 0.75)",
-              life: 24,
-              maxLife: 24
-            });
-          }
-        } else {
-          ctx.drawImage(spriteImg, -drawW * anchorX, -drawH + (f.def.sprites?.offsetY || 0), drawW, drawH);
+        // Occasional sweat/exhaustion mist when heavily battered (Tier 3)
+        if (dmgTier === 3 && f.ultimateAuraFrames <= 0 && this.tick % 16 === f.slot * 8) {
+          this.particles.push({
+            kind: "droplet",
+            x: f.x + (Math.random() - 0.5) * 34,
+            y: f.y - drawH * 0.82,
+            vx: (Math.random() - 0.5) * 1.4,
+            vy: -1.4 - Math.random() * 1.2,
+            gravity: 0.14,
+            size: 2.2,
+            color: "rgba(226, 232, 240, 0.75)",
+            life: 24,
+            maxLife: 24
+          });
         }
         ctx.filter = "none";
 
@@ -1049,6 +1228,72 @@ window.FightGame = window.FightGame || {};
       }
 
       ctx.restore();
+    }
+
+    _renderLitSprite(spriteImg, f, stageLight, engine) {
+      const lc = this.lightCanvas;
+      const lctx = this.lightCtx;
+      const sw = Math.min(512, spriteImg.width);
+      const sh = Math.min(512, spriteImg.height);
+      lctx.clearRect(0, 0, 512, 512);
+      lctx.globalCompositeOperation = "source-over";
+      lctx.drawImage(spriteImg, 0, 0, sw, sh);
+
+      // Apply stage-matched directional rim light + lower-boot ground AO + dynamic projectile/super light spill!
+      lctx.globalCompositeOperation = "source-atop";
+
+      if (stageLight) {
+        // 1. Subtle overhead / directional arena rim highlight
+        const rimGrad = lctx.createLinearGradient(0, 0, 0, sh * 0.62);
+        rimGrad.addColorStop(0, stageLight.rimColor);
+        rimGrad.addColorStop(1, "rgba(0,0,0,0)");
+        lctx.fillStyle = rimGrad;
+        lctx.fillRect(0, 0, sw, sh);
+
+        // 2. Subtle ground-contact shading near boots so feet feel anchored in the arena
+        const bootGrad = lctx.createLinearGradient(0, sh * 0.76, 0, sh);
+        bootGrad.addColorStop(0, "rgba(0,0,0,0)");
+        bootGrad.addColorStop(1, "rgba(6, 6, 10, 0.24)");
+        lctx.fillStyle = bootGrad;
+        lctx.fillRect(0, sh * 0.76, sw, sh * 0.24);
+      }
+
+      // 3. Real-time light spill from nearby glowing projectiles, lightning beams, or Super Flash!
+      if (engine) {
+        if (engine.superFlash > 0) {
+          const sa = (engine.superFlash / 26) * 0.36;
+          lctx.globalAlpha = sa;
+          lctx.fillStyle = engine.superFlashColor || "#facc15";
+          lctx.fillRect(0, 0, sw, sh);
+          lctx.globalAlpha = 1;
+        } else if (engine.lightningBeam) {
+          lctx.globalAlpha = 0.24;
+          lctx.fillStyle = engine.lightningBeam.color || "#60a5fa";
+          lctx.fillRect(0, 0, sw, sh);
+          lctx.globalAlpha = 1;
+        } else if (engine.projectiles && engine.projectiles.length) {
+          for (const p of engine.projectiles) {
+            const dist = Math.abs(p.x - f.x);
+            if (dist < 280) {
+              const strength = (1 - dist / 280) * 0.28;
+              const fromRight = (p.x - f.x) * f.facing >= 0;
+              const pg = lctx.createLinearGradient(fromRight ? sw : 0, 0, fromRight ? 0 : sw, 0);
+              pg.addColorStop(0, p.cfg?.color || "#fb923c");
+              pg.addColorStop(0.65, "rgba(0,0,0,0)");
+              lctx.globalAlpha = strength;
+              lctx.fillStyle = pg;
+              lctx.fillRect(0, 0, sw, sh);
+              lctx.globalAlpha = 1;
+              break;
+            }
+          }
+        }
+      }
+
+      lctx.globalCompositeOperation = "source-over";
+      lc._litW = sw;
+      lc._litH = sh;
+      return lc;
     }
 
     _drawProceduralFighter(ctx, f) {
@@ -2286,11 +2531,11 @@ window.FightGame = window.FightGame || {};
     }
 
     _updateAndDrawParticles(ctx) {
-      // Draw expanding impact shockwave rings
+      // 1. Double-ring impact distortion shockwaves
       for (let i = this.rings.length - 1; i >= 0; i--) {
         const rg = this.rings[i];
-        rg.r += (rg.maxR - rg.r) * 0.24 + 2;
-        rg.alpha -= 0.065;
+        rg.r += (rg.maxR - rg.r) * 0.24 + 2.2;
+        rg.alpha -= 0.068;
         if (rg.alpha <= 0) {
           this.rings.splice(i, 1);
           continue;
@@ -2299,26 +2544,80 @@ window.FightGame = window.FightGame || {};
         ctx.globalCompositeOperation = "lighter";
         ctx.globalAlpha = rg.alpha;
         ctx.strokeStyle = rg.color;
-        ctx.lineWidth = 3.5;
+        ctx.lineWidth = rg.heavy ? 5 : 3.2;
         ctx.beginPath();
         ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Crisp white inner energy rim
+        ctx.globalAlpha = rg.alpha * 0.72;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(rg.x, rg.y, rg.r * 0.86, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
+      // 2. Sparks, tapered droplets, and soft expanding dust plumes
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const pt = this.particles[i];
         pt.x += pt.vx;
         pt.y += pt.vy;
         pt.vy += pt.gravity;
+        if (pt.grow) pt.size += pt.grow;
         pt.life--;
         if (pt.life <= 0) {
           this.particles.splice(i, 1);
           continue;
         }
-        ctx.globalAlpha = Math.min(1, pt.life / 14);
-        ctx.fillStyle = pt.color;
-        ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+        const ratio = Math.min(1, pt.life / Math.max(10, pt.maxLife * 0.5));
+
+        if (pt.kind === "dust") {
+          ctx.save();
+          ctx.globalAlpha = ratio * 0.34;
+          const dg = ctx.createRadialGradient(pt.x, pt.y, 1, pt.x, pt.y, pt.size);
+          dg.addColorStop(0, pt.color);
+          dg.addColorStop(1, "rgba(255,255,255,0)");
+          ctx.fillStyle = dg;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (pt.kind === "spark") {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = ratio;
+          const tailX = pt.x - pt.vx * 2.4;
+          const tailY = pt.y - pt.vy * 2.4;
+          ctx.strokeStyle = pt.color;
+          ctx.lineWidth = pt.size;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(tailX, tailY);
+          ctx.lineTo(pt.x, pt.y);
+          ctx.stroke();
+
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = Math.max(1, pt.size * 0.45);
+          ctx.beginPath();
+          ctx.moveTo(pt.x - pt.vx * 1.1, pt.y - pt.vy * 1.1);
+          ctx.lineTo(pt.x, pt.y);
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          // Tapered velocity-aligned droplet streak
+          ctx.save();
+          ctx.globalAlpha = ratio * 0.92;
+          ctx.strokeStyle = pt.color;
+          ctx.lineWidth = pt.size;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(pt.x - pt.vx * 1.35, pt.y - pt.vy * 1.35);
+          ctx.lineTo(pt.x, pt.y);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
       ctx.globalAlpha = 1;
     }

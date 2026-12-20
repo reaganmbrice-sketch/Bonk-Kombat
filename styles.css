@@ -862,6 +862,56 @@ html, body {
 
 .fighter-hud { display: flex; flex-direction: column; gap: calc(0.8 * var(--u)); }
 .fighter-hud.p2 { align-items: flex-end; }
+.hud-fighter-row {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(1.4 * var(--u));
+  width: 100%;
+}
+.hud-bars-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.65 * var(--u));
+}
+.fighter-hud.p2 .hud-bars-col { align-items: flex-end; }
+
+/* AAA Reactive HUD Portraits */
+.hud-portrait-frame {
+  width: calc(9.2 * var(--u));
+  height: calc(9.2 * var(--u));
+  flex-shrink: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0b0e16;
+  border: calc(0.32 * var(--u)) solid rgba(203, 213, 225, 0.55);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.8), inset 0 0 10px rgba(0, 0, 0, 0.6);
+  transition: transform 0.08s ease, filter 0.14s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.hud-portrait-frame.p1-frame { border-color: rgba(96, 165, 250, 0.82); }
+.hud-portrait-frame.p2-frame { border-color: rgba(248, 113, 113, 0.82); }
+.hud-portrait-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.hud-portrait-frame.is-hit {
+  transform: scale(0.93) translateY(2px);
+  filter: brightness(1.75) saturate(1.4);
+  border-color: #ef4444;
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.95);
+}
+.hud-portrait-frame.is-super {
+  border-color: #fde047;
+  box-shadow: 0 0 20px rgba(250, 204, 21, 0.9), 0 0 34px rgba(245, 158, 11, 0.45);
+}
+.hud-portrait-frame.is-ko {
+  filter: grayscale(1) brightness(0.55) contrast(1.2);
+  border-color: #4b5563;
+  box-shadow: none;
+}
 
 .hud-name-row {
   display: flex;
@@ -885,25 +935,53 @@ html, body {
 .pip.won { background: var(--crimson-bright); box-shadow: 0 0 10px var(--crimson-bright); }
 
 .bar-frame {
+  position: relative;
   width: 100%;
   height: calc(3.4 * var(--u));
-  background: rgba(10, 10, 14, 0.85);
-  border: calc(0.28 * var(--u)) solid #6b7280;
+  background: linear-gradient(180deg, rgba(16, 18, 26, 0.94), rgba(6, 7, 11, 0.96));
+  border: calc(0.28 * var(--u)) solid #94a3b8;
   transform: skewX(-12deg);
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+.bar-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.04) 44%, transparent 50%);
+  pointer-events: none;
+  z-index: 3;
 }
 .fighter-hud.p2 .bar-frame { transform: skewX(12deg); }
 
+/* Delayed "Damage Drain" Ghost Bar behind live HP */
+.hp-trail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  background: linear-gradient(90deg, #ffffff, #fca5a5 40%, #ef4444);
+  transition: width 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 1;
+}
+.fighter-hud.p2 .hp-trail {
+  left: auto;
+  right: 0;
+  background: linear-gradient(270deg, #ffffff, #fca5a5 40%, #ef4444);
+}
+
 .hp-fill {
+  position: relative;
+  z-index: 2;
   height: 100%;
   width: 100%;
-  background: linear-gradient(90deg, #991b1b, #dc2626 55%, #f59e0b);
+  background: linear-gradient(90deg, #7f1d1d, #dc2626 52%, #f59e0b 92%, #fde047);
   transition: width 0.08s linear;
 }
 .fighter-hud.p2 .hp-fill {
   margin-left: auto;
-  background: linear-gradient(270deg, #991b1b, #dc2626 55%, #f59e0b);
+  background: linear-gradient(270deg, #7f1d1d, #dc2626 52%, #f59e0b 92%, #fde047);
 }
 
 .meter-frame {
@@ -932,6 +1010,20 @@ html, body {
 .meter-fill.special-ready {
   background: linear-gradient(90deg, #0284c7, #67e8f9);
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+}
+.meter-frame.is-special {
+  border-color: #67e8f9;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.6);
+}
+.meter-frame.is-special::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(186, 230, 253, 0.6) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: meterSweep 1.8s linear infinite;
+  z-index: 2;
+  pointer-events: none;
 }
 .meter-frame.is-full {
   border-color: #fef08a;
@@ -1118,25 +1210,50 @@ html, body {
   justify-items: center;
   padding: calc(4 * var(--u)) calc(4 * var(--u));
   background:
-    radial-gradient(circle at 50% 50%, rgba(234, 179, 8, 0.28), transparent 48%),
-    linear-gradient(125deg, rgba(30, 58, 138, 0.55) 0%, #09070c 48%, rgba(153, 27, 27, 0.55) 100%);
+    radial-gradient(circle at 50% 50%, rgba(234, 179, 8, 0.34), transparent 46%),
+    linear-gradient(122deg, rgba(30, 58, 138, 0.62) 0%, #07060b 47%, rgba(250, 204, 21, 0.14) 50%, #07060b 53%, rgba(153, 27, 27, 0.62) 100%);
   z-index: 18;
+  overflow: hidden;
+}
+#vs-screen::before {
+  content: "";
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 50%;
+  width: 3px;
+  transform: translateX(-50%) rotate(14deg);
+  background: linear-gradient(180deg, transparent, rgba(254, 240, 138, 0.85), rgba(239, 68, 68, 0.9), transparent);
+  box-shadow: 0 0 26px rgba(250, 204, 21, 0.75);
+  pointer-events: none;
 }
 .vs-side {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: calc(2.2 * var(--u));
+  animation: vsSlideIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.vs-left { --vs-from: -55px; }
+.vs-right { --vs-from: 55px; }
+@keyframes vsSlideIn {
+  from { opacity: 0; transform: translateX(var(--vs-from, 0)) scale(0.95); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
 }
 .vs-side img {
   width: calc(40 * var(--u));
   height: calc(40 * var(--u));
   object-fit: cover;
   border: calc(0.55 * var(--u)) solid var(--gold);
-  box-shadow: 0 0 calc(5 * var(--u)) rgba(0, 0, 0, 0.9);
+  box-shadow: 0 0 calc(5 * var(--u)) rgba(0, 0, 0, 0.9), 0 0 calc(2.2 * var(--u)) rgba(250, 204, 21, 0.35);
+  animation: vsKenBurns 3.8s ease-out forwards;
 }
-.vs-left img { border-color: var(--blue-bright); }
-.vs-right img { border-color: var(--crimson-bright); }
+@keyframes vsKenBurns {
+  from { transform: scale(1.0); }
+  to { transform: scale(1.06); }
+}
+.vs-left img { border-color: var(--blue-bright); box-shadow: 0 0 calc(4 * var(--u)) rgba(59, 130, 246, 0.45); }
+.vs-right img { border-color: var(--crimson-bright); box-shadow: 0 0 calc(4 * var(--u)) rgba(239, 68, 68, 0.45); }
 .vs-name {
   font-size: calc(4.8 * var(--u));
   font-weight: 900;
@@ -1144,13 +1261,18 @@ html, body {
   color: #fff;
   text-shadow: 0 4px 12px #000;
 }
-.vs-center { text-align: center; padding: 0 calc(3 * var(--u)); }
+.vs-center { text-align: center; padding: 0 calc(3 * var(--u)); position: relative; z-index: 2; }
 .vs-bolt {
   font-size: calc(12.5 * var(--u));
   font-weight: 900;
   font-style: italic;
   color: #fef08a;
   text-shadow: 0 0 calc(4.5 * var(--u)) rgba(239, 68, 68, 0.95), 0 calc(0.8 * var(--u)) 0 #7f1d1d;
+  animation: vsBoltSlam 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes vsBoltSlam {
+  from { opacity: 0; transform: scale(1.65); }
+  to { opacity: 1; transform: scale(1); }
 }
 .vs-stage {
   margin-top: calc(1.6 * var(--u));
@@ -1712,6 +1834,13 @@ body.is-mobile .reel-arrow {
 }
 
 /* In-Fight HUD & Post-Match Bar */
+body.is-mobile .hud-portrait-frame {
+  width: clamp(34px, 10.5dvh, 52px);
+  height: clamp(34px, 10.5dvh, 52px);
+}
+body.is-mobile .hud-fighter-row {
+  gap: clamp(5px, 1.5vw, 10px);
+}
 body.is-mobile .hud-name-row span {
   font-size: clamp(13px, 3.8dvh, 19px);
 }

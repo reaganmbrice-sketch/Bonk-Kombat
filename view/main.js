@@ -431,8 +431,26 @@ window.FightGame = window.FightGame || {};
     $("p1-name").textContent = p1.def.name;
     $("p2-name").textContent = p2.def.name;
 
-    $("p1-hp").style.width = `${Math.max(0, (p1.health / p1.maxHealth) * 100)}%`;
-    $("p2-hp").style.width = `${Math.max(0, (p2.health / p2.maxHealth) * 100)}%`;
+    const p1Pct = `${Math.max(0, (p1.health / p1.maxHealth) * 100)}%`;
+    const p2Pct = `${Math.max(0, (p2.health / p2.maxHealth) * 100)}%`;
+    $("p1-hp").style.width = p1Pct;
+    $("p2-hp").style.width = p2Pct;
+    if ($("p1-hp-trail")) $("p1-hp-trail").style.width = p1Pct;
+    if ($("p2-hp-trail")) $("p2-hp-trail").style.width = p2Pct;
+
+    // Reactive HUD Portraits: flash/jolt on heavy hit, golden aura at 100%, desaturated on KO
+    const p1Frame = $("p1-hud-frame");
+    const p2Frame = $("p2-hud-frame");
+    if (p1Frame) {
+      p1Frame.classList.toggle("is-hit", p1.hitFlash > 0);
+      p1Frame.classList.toggle("is-super", p1.meter >= 100);
+      p1Frame.classList.toggle("is-ko", p1.health <= 0 || p1.state === "dead");
+    }
+    if (p2Frame) {
+      p2Frame.classList.toggle("is-hit", p2.hitFlash > 0);
+      p2Frame.classList.toggle("is-super", p2.meter >= 100);
+      p2Frame.classList.toggle("is-ko", p2.health <= 0 || p2.state === "dead");
+    }
 
     $("p1-meter").style.width = `${Math.min(100, p1.meter)}%`;
     $("p2-meter").style.width = `${Math.min(100, p2.meter)}%`;
@@ -441,6 +459,8 @@ window.FightGame = window.FightGame || {};
     $("p2-meter").classList.toggle("super-ready", p2.meter >= 100);
     $("p1-meter").parentElement.classList.toggle("is-full", p1.meter >= 100);
     $("p2-meter").parentElement.classList.toggle("is-full", p2.meter >= 100);
+    $("p1-meter").parentElement.classList.toggle("is-special", p1.meter >= 50 && p1.meter < 100);
+    $("p2-meter").parentElement.classList.toggle("is-special", p2.meter >= 50 && p2.meter < 100);
     $("p1-meter").classList.toggle("special-ready", p1.meter >= 50 && p1.meter < 100);
     $("p2-meter").classList.toggle("special-ready", p2.meter >= 50 && p2.meter < 100);
 
@@ -911,8 +931,14 @@ window.FightGame = window.FightGame || {};
     // Classic MK VS Splash Screen with Pre-Fight Trash Talk (min 3.4s so both quotes are easy to read!)
     const p1Port = assets.getPortrait(f1.id);
     const p2Port = assets.getPortrait(f2.id);
-    if (p1Port) $("vs-p1-portrait").src = p1Port.src;
-    if (p2Port) $("vs-p2-portrait").src = p2Port.src;
+    if (p1Port) {
+      $("vs-p1-portrait").src = p1Port.src;
+      if ($("p1-hud-portrait")) $("p1-hud-portrait").src = p1Port.src;
+    }
+    if (p2Port) {
+      $("vs-p2-portrait").src = p2Port.src;
+      if ($("p2-hud-portrait")) $("p2-hud-portrait").src = p2Port.src;
+    }
     $("vs-p1-name").textContent = f1.name;
     $("vs-p2-name").textContent = f2.name;
     $("vs-stage-name").textContent = stageMood ? `${stage.name} · ${stageMood.label}` : stage.name;
