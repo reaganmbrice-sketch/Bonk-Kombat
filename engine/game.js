@@ -742,7 +742,19 @@ window.FightGame = window.FightGame || {};
           this.emitSound("hitHeavy");
           this.spawnCallout("THROW!", hitX, hitY - 40, "#facc15");
         } else if (move.type === "overhead") {
-          this.spawnCallout("OVERHEAD!", hitX, hitY - 40, "#38bdf8");
+          this.spawnCallout(move.callout || "OVERHEAD!", hitX, hitY - 40, move.calloutColor || "#38bdf8");
+        } else if (move.callout && !move.dashStyle) {
+          this.spawnCallout(move.callout, hitX, hitY - 48, move.calloutColor || "#fde047");
+        }
+        if (move.meterSteal) {
+          defender.meter = Math.max(0, defender.meter - move.meterSteal);
+          attacker.meter = Math.min(100, attacker.meter + move.meterSteal);
+        }
+        if (move.dashStyle === "sear") {
+          this.addFloorMark(defender.x, "#1c1917", 28);
+          this.emitEffect("block", hitX, hitY, "#f97316", 18);
+        } else if (move.dashStyle) {
+          this.emitEffect("block", hitX, hitY, move.calloutColor || "#fde047", 18);
         }
         // Classic MK rule: landing a normal hit on the dizzy opponent during FINISH HIM/HER ends it cleanly!
         if (this.phase === "FINISH_HIM" && defender.slot === this.finishLoserSlot) {

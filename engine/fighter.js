@@ -215,15 +215,35 @@ window.FightGame = window.FightGame || {};
           this.stateFrame >= m.startup + 1
         ) {
           let nextMove = null;
-          if (input.held.down && input.pressed.punch) nextMove = FG.DATA.MOVES.uppercut;
-          else if (input.held.down && input.pressed.kick) nextMove = FG.DATA.MOVES.sweep;
-          else if (input.pressed.lowPunch) nextMove = FG.DATA.MOVES.lowPunch;
-          else if (input.pressed.lowKick) nextMove = FG.DATA.MOVES.lowKick;
-          else if (input.pressed.punch) nextMove = this.flowStep === 1 ? FG.DATA.MOVES.comboFinisher : FG.DATA.MOVES.highPunch;
-          else if (input.pressed.kick) nextMove = FG.DATA.MOVES.highKick;
+          let nextKey = "";
+          if (input.held.down && input.pressed.punch) { nextMove = FG.DATA.MOVES.uppercut; nextKey = "up"; }
+          else if (input.held.down && input.pressed.kick) { nextMove = FG.DATA.MOVES.sweep; nextKey = "sw"; }
+          else if (input.pressed.lowPunch) { nextMove = FG.DATA.MOVES.lowPunch; nextKey = "lp"; }
+          else if (input.pressed.lowKick) { nextMove = FG.DATA.MOVES.lowKick; nextKey = "lk"; }
+          else if (input.pressed.punch) {
+            // Check discoverable 3-hit rhythm finishers!
+            const h = this.flowHistory || [];
+            if (this.flowStep === 1 && h[0] === "lp" && h[1] === "lp") {
+              nextMove = FG.DATA.MOVES.rhythmOneTwo;
+            } else if (this.flowStep === 1 && h[0] === "lp" && h[1] === "lk") {
+              nextMove = FG.DATA.MOVES.rhythmMixup;
+            } else {
+              nextMove = this.flowStep === 1 ? FG.DATA.MOVES.comboFinisher : FG.DATA.MOVES.highPunch;
+            }
+            nextKey = "hp";
+          } else if (input.pressed.kick) {
+            const h = this.flowHistory || [];
+            if (this.flowStep === 1 && h[0] === "lk" && h[1] === "lk") {
+              nextMove = FG.DATA.MOVES.rhythmRoundhouse;
+            } else {
+              nextMove = FG.DATA.MOVES.highKick;
+            }
+            nextKey = "hk";
+          }
 
           if (nextMove) {
             this.flowStep++;
+            this.flowHistory = [...(this.flowHistory || []), nextKey].slice(-3);
             this.startMove(nextMove, "attack", game);
             return;
           }
@@ -252,6 +272,43 @@ window.FightGame = window.FightGame || {};
             this.vy = Math.max(this.vy, 11.5);
             this.vx = this.facing * 8.2;
             this.afterimages.push({ x: this.x, y: this.y, facing: this.facing, pose: "kick_low", life: 10 });
+          }
+        } else if (m.flair === "meteorSlam" && !this.isGrounded()) {
+          if (this.stateFrame === 2) {
+            this.vy = 16.5;
+            this.vx = this.facing * 4.5;
+            this.afterimages.push({ x: this.x, y: this.y, facing: this.facing, pose: "punch_high", life: 12 });
+          }
+        } else if (m.flair === "dashSlide") {
+          if (this.stateFrame < m.startup + m.active) {
+            this.vx = this.facing * 14.5;
+            if (this.stateFrame % 3 === 0) game.emitEffect("dust", this.x - this.facing * 18, this.y - 4, "#cbd5e1", 4);
+          } else {
+            this.vx *= 0.72;
+          }
+        } else if (m.flair === "snapCounter") {
+          if (this.stateFrame === 2) {
+            this.vx = this.facing * 17.0;
+            this.afterimages.push({ x: this.x, y: this.y, facing: this.facing, pose: "kick_chamber", life: 12 });
+          } else {
+            this.vx *= 0.80;
+          }
+        } else if (m.dashStyle) {
+          // 11 Character-Specific Signature Dash Strike execution styles!
+          if (m.dashStyle === "blink" && this.stateFrame === 2) {
+            this.x = Math.max(112, Math.min(game.stage.stageWidth - 112, this.x + this.facing * 72));
+            this.vx = this.facing * 11.0;
+            game.emitEffect("block", this.x - this.facing * 35, this.y - 160, m.calloutColor || "#38bdf8", 12);
+          } else if ((m.dashStyle === "hop" || m.dashStyle === "vault" || m.dashStyle === "volley") && this.stateFrame === 2 && this.isGrounded()) {
+            this.vy = m.dashStyle === "volley" ? -11.5 : -9.8;
+            this.vx = this.facing * (m.dashStyle === "vault" ? 15.5 : 13.5);
+          } else if (this.stateFrame <= m.startup + 2) {
+            this.vx = this.facing * (m.dashStyle === "ram" ? 18.5 : m.dashStyle === "carve" ? 15.0 : 16.5);
+            if (this.stateFrame % 2 === 0) {
+              this.afterimages.push({ x: this.x, y: this.y, facing: this.facing, pose: this.pose, life: 12 });
+            }
+          } else if (this.isGrounded()) {
+            this.vx *= 0.76;
           }
         }
 
@@ -331,11 +388,13 @@ window.FightGame = window.FightGame || {};
         return;
       }
 
-      // Airborne handling (Jumping High Kick vs Jumping Low / Dive Kick!)
+      // Airborne handling (Jumping High Kick vs Jumping Dive Kick vs Meteor Slam!)
       if (!this.isGrounded()) {
         this.state = "jump";
         this.pose = "jump";
-        if (input.pressed.lowKick || (input.held.down && input.pressed.kick)) {
+        if (input.held.down && input.pressed.punch) {
+          this.startMove(FG.DATA.MOVES.meteorSlam, "attack", game);
+        } else if (input.pressed.lowKick || (input.held.down && input.pressed.kick)) {
           this.startMove(FG.DATA.MOVES.jumpLowKick, "attack", game);
         } else if (input.pressed.kick || input.pressed.punch || input.pressed.lowPunch) {
           this.startMove(FG.DATA.MOVES.jumpKick, "attack", game);
@@ -390,6 +449,36 @@ window.FightGame = window.FightGame || {};
       const holdingForward = (this.facing === 1 && input.held.right) || (this.facing === -1 && input.held.left);
       const holdingBack = (this.facing === 1 && input.held.left) || (this.facing === -1 && input.held.right);
 
+      // Discoverable Dash Command Moves!
+      // Double-Tap Forward + High Punch = Fighter's Unique Signature Dash Strike!
+      // Double-Tap Forward + Low Kick = Slide Trip!
+      // Double-Tap Back + High Kick = Snap Counter!
+      if (this.dashFrames > 0) {
+        const isForwardDash = this.dashDir === this.facing;
+        if (isForwardDash && input.pressed.punch) {
+          this.dashFrames = 0;
+          const sig = FG.DATA.SIGNATURE_DASH?.[this.def.id] || FG.DATA.MOVES.backPunch;
+          this.flowHistory = [];
+          this.startMove(sig, "attack", game);
+          if (sig.callout) game.spawnCallout(sig.callout, this.x, this.y - 310, sig.calloutColor || "#fde047");
+          if (sig.announcerClip && game.callbacks.onAnnounce) game.callbacks.onAnnounce([sig.announcerClip]);
+          game.emitEffect("dust", this.x - this.facing * 24, this.y - 6, sig.calloutColor || "#fde047", 10);
+          return;
+        }
+        if (isForwardDash && input.pressed.lowKick) {
+          this.dashFrames = 0;
+          this.flowHistory = [];
+          this.startMove(FG.DATA.MOVES.dashSlide, "attack", game);
+          return;
+        }
+        if (!isForwardDash && input.pressed.kick) {
+          this.dashFrames = 0;
+          this.flowHistory = [];
+          this.startMove(FG.DATA.MOVES.snapCounter, "attack", game);
+          return;
+        }
+      }
+
       // 2-Button Throw (LT / U / J+K)
       if (
         input.pressed.throwBtn ||
@@ -419,18 +508,22 @@ window.FightGame = window.FightGame || {};
         return;
       }
       if (input.pressed.lowPunch || (holdingForward && input.pressed.punch)) {
+        this.flowHistory = ["lp"];
         this.startMove(FG.DATA.MOVES.lowPunch, "attack", game);
         return;
       }
       if (input.pressed.lowKick || (holdingForward && input.pressed.kick)) {
+        this.flowHistory = ["lk"];
         this.startMove(FG.DATA.MOVES.lowKick, "attack", game);
         return;
       }
       if (input.pressed.punch) {
+        this.flowHistory = ["hp"];
         this.startMove(FG.DATA.MOVES.highPunch, "attack", game);
         return;
       }
       if (input.pressed.kick) {
+        this.flowHistory = ["hk"];
         this.startMove(FG.DATA.MOVES.highKick, "attack", game);
         return;
       }

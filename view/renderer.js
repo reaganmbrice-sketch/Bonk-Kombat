@@ -998,44 +998,59 @@ window.FightGame = window.FightGame || {};
       ctx.scale(f.facing, 1);
       ctx.globalCompositeOperation = "lighter";
 
-      if (m.flair === "haymaker") {
-        // Blazing horizontal haymaker shock-streak
-        const grad = ctx.createLinearGradient(25, -240, 195, -240);
+      if (m.flair === "haymaker" || m.flair === "dashRam" || m.flair === "dashBlitz") {
+        // Blazing horizontal haymaker / Signature Dash Strike shock-streak!
+        const c = m.calloutColor || accent;
+        const grad = ctx.createLinearGradient(25, -240, 215, -240);
         grad.addColorStop(0, "rgba(255,255,255,0)");
-        grad.addColorStop(0.55, accent);
+        grad.addColorStop(0.55, c);
         grad.addColorStop(1, "#ffffff");
         ctx.strokeStyle = grad;
-        ctx.lineWidth = 14;
+        ctx.lineWidth = m.dashStyle ? 18 : 14;
         ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.moveTo(30, -245);
-        ctx.quadraticCurveTo(110, -268, 190, -238);
+        ctx.moveTo(25, -245);
+        ctx.quadraticCurveTo(115, -272, 212, -238);
         ctx.stroke();
-      } else if (m.flair === "overheadKick") {
-        // Sweeping overhead crescent kick slash
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 10;
+      } else if (m.flair === "overheadKick" || m.flair === "dashHop" || m.flair === "snapCounter") {
+        // Sweeping overhead crescent kick / dash-hop slash
+        const c = m.calloutColor || accent;
+        ctx.strokeStyle = c;
+        ctx.lineWidth = 11;
         ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.arc(48, -225, 132, -1.25, 0.25);
+        ctx.arc(48, -225, 138, -1.25, 0.25);
         ctx.stroke();
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.arc(48, -225, 132, -1.1, 0.18);
+        ctx.arc(48, -225, 138, -1.1, 0.18);
         ctx.stroke();
-      } else if (m.flair === "diveKick") {
-        // Diagonal downward dive-kick streak
-        const grad = ctx.createLinearGradient(10, -220, 145, -75);
+      } else if (m.flair === "diveKick" || m.flair === "meteorSlam") {
+        // Diagonal downward dive-kick / Meteor Slam streak
+        const grad = ctx.createLinearGradient(10, -240, 155, -70);
+        grad.addColorStop(0, "rgba(255,255,255,0)");
+        grad.addColorStop(0.6, m.calloutColor || "#34d399");
+        grad.addColorStop(1, "#ffffff");
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = m.flair === "meteorSlam" ? 15 : 10;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(15, -230);
+        ctx.lineTo(148, -76);
+        ctx.stroke();
+      } else if (m.flair === "dashSlide") {
+        // Low ground-skimming slide streak
+        const grad = ctx.createLinearGradient(10, -45, 185, -45);
         grad.addColorStop(0, "rgba(255,255,255,0)");
         grad.addColorStop(0.6, "#34d399");
         grad.addColorStop(1, "#ffffff");
         ctx.strokeStyle = grad;
-        ctx.lineWidth = 10;
+        ctx.lineWidth = 11;
         ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.moveTo(15, -210);
-        ctx.lineTo(140, -82);
+        ctx.moveTo(15, -48);
+        ctx.lineTo(182, -40);
         ctx.stroke();
       } else if (m === M.lowPunch) {
         // Crisp mid/body-level jab streak
@@ -1150,8 +1165,16 @@ window.FightGame = window.FightGame || {};
             ctx.translate(-5, -5);
             ctx.rotate(-0.10);
             ctx.scale(1.02, 1.03);
-          } else if (m === M.jumpLowKick) {
-            ctx.rotate(0.32);
+          } else if (m === M.jumpLowKick || m.flair === "meteorSlam") {
+            ctx.rotate(m.flair === "meteorSlam" ? 0.42 : 0.32);
+          } else if (m.flair === "dashSlide") {
+            ctx.translate(16, 26);
+            ctx.rotate(-0.22);
+            ctx.scale(1.08, 0.84);
+          } else if (m.dashStyle) {
+            ctx.translate(14, -4);
+            ctx.rotate(0.14);
+            ctx.scale(1.06, 0.98);
           }
         }
 
