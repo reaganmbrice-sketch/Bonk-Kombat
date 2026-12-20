@@ -433,6 +433,85 @@ window.FightGame.DATA = window.FightGame.DATA || {};
     }
   };
 
+  // 6 Rotating Bonk & Co. Office Episode Plots (rolled fresh for every Story Run!)
+  const EPISODE_PLOTS = [
+    {
+      id: "early_finish",
+      title: "THE GREAT FRIDAY EARLY FINISH",
+      hook: "One early-finish pass is up for grabs — winner clocks off at lunchtime!",
+      epilogue: "The Friday lunchtime pass is officially yours — enjoy the head start on the weekend!"
+    },
+    {
+      id: "missing_kettle",
+      title: "THE MISSING KETTLE CRISIS",
+      hook: "Someone broke the staff-room kettle and nobody's confessing — time to get answers!",
+      epilogue: "The mystery of the broken staff-room kettle is finally solved — and a shiny new one's on order!"
+    },
+    {
+      id: "stock_take",
+      title: "STOCK TAKE EMERGENCY",
+      hook: "Andrew's stock count is 1 cast-iron stove short and everyone's a prime suspect!",
+      epilogue: "The missing cast-iron stove turned up behind Pallet 4 — Bonk & Co.'s stock take is saved!"
+    },
+    {
+      id: "bar_tab",
+      title: "THE GELLIONS BAR TAB",
+      hook: "Loser buys the first round for the whole showroom at The Gellions tonight!",
+      epilogue: "Not a penny spent at The Gellions — the rest of the showroom is buying your drinks all night!"
+    },
+    {
+      id: "thermostat_war",
+      title: "THE THERMOSTAT WAR",
+      hook: "Someone cranked the showroom display stove to 400°C — settle it with fists!",
+      epilogue: "Showroom temperature restored to a crisp 21°C — nobody dares touch the vents again!"
+    },
+    {
+      id: "moy_vip",
+      title: "MOY GAME FAIR VIP PASS",
+      hook: "There's only one VIP lanyard left for Moy Game Fair weekend!",
+      epilogue: "The VIP Moy Game Fair lanyard hangs proudly round your neck — best seat in the Highlands!"
+    }
+  ];
+
+  // Punchy 1-line character-specific trash talk & special rivalry exchanges for in-arena ROUND 1 bubbles!
+  const CHARACTER_TAUNTS = {
+    chris: ["Hera & Bear, guard the forklift!", "Pallet's loaded — watch your toes!", "Warehouse rules apply here!"],
+    reagan: ["Time to Ctrl+Alt+Delete you.", "My CAD specs say you're losing!", "Player One is overclocked!"],
+    bob: ["Hard as nails, pal!", "Hope you brought a hard hat!", "Site-hardened beats showroom soft!"],
+    bernie: ["Sale's closed — fancy some cake?", "Fresh out the oven, watch out!", "New recruit's running this place!"],
+    deborah: ["Don't even ask me about stoves!", "Keep your boots off my cushions!", "I've got 50 online orders waiting!"],
+    neil: ["Up the Staggies — let's have it!", "Where's my Vic & Bob frying pan?", "AGA deal's mine, step aside!"],
+    alex: ["Smile — you're going on YouTube!", "Let's wrap this before the snow melts!", "Managing Director coming through!"],
+    fraser: ["Low and slow on the Big Green Egg!", "Celtic steel beats everything!", "Brisket's resting — make it quick!"],
+    olaf: ["Wait... where did I leave my drill?", "Let me finish my yoghurt first!", "Got my 2-metre ruler right here!"],
+    andrew: ["You're getting written off today!", "Stock take says you're short!", "Cast-iron never bends!"],
+    emma: ["Your invoice is 30 days overdue!", "Xero, Cin7, Shopify — all reconciled!", "Time for the final audit!"]
+  };
+
+  const SPECIAL_INTROS = {
+    "alex:emma": ["Put the snowboard away, Alex!", "Wait — let me film this for YouTube!"],
+    "emma:alex": ["Log your receipts in Xero right now!", "Come on, I'm the Managing Director!"],
+    "andrew:deborah": ["We're NOT moving the stoves, Andrew!", "It's stock take day, Deborah!"],
+    "deborah:andrew": ["I don't do stoves — not even for you!", "Count the cushions then, love!"],
+    "alex:andrew": ["Still got it, Dad?", "Get back to the stock take, son!"],
+    "andrew:alex": ["Put that GoPro down, son!", "You're going viral today, Dad!"],
+    "alex:deborah": ["Watch the cushions, Alex!", "Smile for the vlog, Mum!"],
+    "deborah:alex": ["Don't track mud in my showroom, son!", "Alright Mum, go easy on me!"],
+    "fraser:neil": ["Celtic's taking this derby!", "Wait 'til Ross County hear about this!"],
+    "neil:fraser": ["Staggies all day, Fraser!", "Hope you like Big Green Egg smoke!"]
+  };
+
+  function getIntroBanter(p1Id, p2Id) {
+    const special = SPECIAL_INTROS[`${p1Id}:${p2Id}`];
+    if (special) return { p1: special[0], p2: special[1] };
+    const t1 = CHARACTER_TAUNTS[p1Id] || ["Let's settle this!"];
+    const t2 = CHARACTER_TAUNTS[p2Id] || ["Bring it on!"];
+    return {
+      p1: t1[Math.floor(Math.random() * t1.length)],
+      p2: t2[Math.floor(Math.random() * t2.length)]
+    };
+  }
+
   function shuffle(arr) {
     const a = [...arr];
     for (let i = a.length - 1; i > 0; i--) {
@@ -448,6 +527,7 @@ window.FightGame.DATA = window.FightGame.DATA || {};
     const heroName = heroDef ? heroDef.name : heroId.toUpperCase();
     const allFighters = FG.DATA.FIGHTERS.map((f) => f.id).filter((id) => id !== heroId);
     const allStages = FG.DATA.STAGES.map((s) => s.id);
+    const episode = EPISODE_PLOTS[Math.floor(Math.random() * EPISODE_PLOTS.length)];
 
     // 100% pure random 6-stage draw — every single one of all 55 coworker pairs now has custom banter!
     const rivals = shuffle(allFighters).slice(0, 6);
@@ -455,7 +535,7 @@ window.FightGame.DATA = window.FightGame.DATA || {};
     const diffs = ["novice", "easy", "medium", "tough", "hard", "boss"];
     const labels = ["STAGE 1", "STAGE 2", "STAGE 3", "STAGE 4", "SEMI-FINAL", "FINAL BOSS"];
     const stakes = [
-      "First stop on the Bonk Kombat tour — warm up your fists.",
+      episode.hook,
       "Word is spreading around the showroom — this challenger isn't holding back.",
       "Things are heating up across the Highlands — stay sharp.",
       "Past the halfway mark — only the toughest Bonk veterans remain.",
@@ -465,29 +545,36 @@ window.FightGame.DATA = window.FightGame.DATA || {};
 
     const stages = rivals.map((oppId, i) => {
       const stageId = venues[i % venues.length];
+      const stageObj = FG.DATA.STAGES.find((s) => s.id === stageId);
+      const moods = stageObj && stageObj.moods ? stageObj.moods : [];
+      const stageMood = moods.length ? moods[Math.floor(Math.random() * moods.length)] : null;
       const sh = STAGE_HOOKS[stageId] || { tag: "SHOWDOWN", setting: "In the arena," };
+      const settingText = (stageMood && stageMood.setting) || sh.setting;
       const pair = PAIR_BANTER[`${heroId}:${oppId}`] || PAIR_BANTER[`${oppId}:${heroId}`];
       const rivalLine = RIVAL_HOOKS[oppId] || `${oppId.toUpperCase()} stepped up to challenge`;
 
       return {
         opponentId: oppId,
         stageId,
+        stageMood,
         difficulty: diffs[i],
         headline: `${labels[i]}: ${pair ? pair.tag : sh.tag}`,
         blurb: pair
-          ? `${sh.setting} ${pair.blurb}`
-          : `${sh.setting} ${heroName} ran straight into trouble — ${rivalLine}. ${stakes[i]}`
+          ? `${settingText} ${pair.blurb}${i === 0 ? ` (${episode.hook})` : ""}`
+          : `${settingText} ${heroName} ran straight into trouble — ${rivalLine}. ${stakes[i]}`
       };
     });
 
     return {
-      subtitle: meta.subtitle,
+      subtitle: `${meta.subtitle} · ${episode.title}`,
+      episode,
       stages,
       endingTitle: meta.endingTitle,
-      endingText: meta.endingText
+      endingText: `${meta.endingText} ${episode.epilogue}`
     };
   }
 
   FG.DATA.STORY_META = HERO_META;
+  FG.getIntroBanter = getIntroBanter;
   FG.buildStoryRun = buildStoryRun;
 })(window.FightGame);

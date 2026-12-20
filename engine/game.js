@@ -38,6 +38,11 @@ window.FightGame = window.FightGame || {};
       this.superFlash = 0;
       this.superFlashColor = "#facc15";
       this.ultimateCutIn = null;
+      this.slowMoFrames = 0;
+      this.slowMoRate = 1.0;
+      this.slowMoAcc = 0;
+      this.cameraZoom = 1.0;
+      this.cameraZoomTarget = 1.0;
       this.finishLockFrames = 0;
       this.cameraX = 640;
       this.frontSlot = 0;
@@ -48,12 +53,34 @@ window.FightGame = window.FightGame || {};
         { hits: 0, blocks: 0, maxCombo: 0, score: 0 },
         { hits: 0, blocks: 0, maxCombo: 0, score: 0 }
       ];
+      this.stageMood = null;
+      this.introBanter = null;
+      this.slowMoFrames = 0;
+      this.slowMoRate = 1.0;
+      this.slowMoAcc = 0;
+      this.cameraZoom = 1.0;
+      this.cameraZoomTarget = 1.0;
+      this.zoomFocusX = 640;
+      this.zoomFocusY = 440;
+    }
+
+    triggerDramaticSlowMo(frames, rate = 0.28, zoom = 1.14, focusX = 640, focusY = 440) {
+      this.slowMoFrames = Math.max(this.slowMoFrames, frames);
+      this.slowMoRate = Math.min(this.slowMoRate, rate);
+      this.cameraZoomTarget = Math.max(this.cameraZoomTarget, zoom);
+      this.zoomFocusX = focusX;
+      this.zoomFocusY = focusY;
     }
 
     startMatch(p1Def, p2Def, stageDef, options = {}) {
       this.p1Def = p1Def;
       this.p2Def = p2Def;
       this.stage = stageDef;
+      const moods = stageDef.moods || [];
+      this.stageMood =
+        options.stageMood ||
+        (moods.length ? moods[Math.floor(Math.random() * moods.length)] : null);
+      this.introBanter = FG.getIntroBanter ? FG.getIntroBanter(p1Def.id, p2Def.id) : null;
       this.mode = options.mode || "1P";
       this.ai.setDifficulty(options.difficulty || "medium");
 
@@ -91,6 +118,11 @@ window.FightGame = window.FightGame || {};
       this.superFlash = 0;
       this.superFlashColor = "#facc15";
       this.ultimateCutIn = null;
+      this.slowMoFrames = 0;
+      this.slowMoRate = 1.0;
+      this.slowMoAcc = 0;
+      this.cameraZoom = 1.0;
+      this.cameraZoomTarget = 1.0;
       this.finishLockFrames = 0;
       this.finishWinnerSlot = null;
       this.finishLoserSlot = null;
@@ -128,6 +160,26 @@ window.FightGame = window.FightGame || {};
     step(inputManager) {
       if (this.paused || this.phase === "MENU") return;
       if (FG.Diag) FG.Diag.tickFrame();
+
+      // Smooth camera zoom easing & dramatic slow-motion time dilation
+      if (this.slowMoFrames > 0) {
+        this.slowMoFrames--;
+        if (this.slowMoFrames === 0) {
+          this.slowMoRate = 1.0;
+          this.cameraZoomTarget = 1.0;
+        }
+      } else if (!this.ultimateCutIn) {
+        this.cameraZoomTarget = 1.0;
+      }
+      this.cameraZoom += (this.cameraZoomTarget - this.cameraZoom) * 0.14;
+
+      if (this.slowMoFrames > 0 && this.slowMoRate < 1.0) {
+        this.slowMoAcc += this.slowMoRate;
+        if (this.slowMoAcc < 1.0) {
+          return; // Skip sim tick for silky Tekken/MK slow-motion!
+        }
+        this.slowMoAcc -= 1.0;
+      }
 
       if (this.shake > 0) this.shake = Math.max(0, this.shake - 0.85);
       if (this.superFlash > 0) this.superFlash--;
@@ -634,6 +686,7 @@ window.FightGame = window.FightGame || {};
         attacker.vx = -attacker.facing * 9;
         this.emitEffect("block", hitX, hitY, "#fde047", 24);
         this.emitSound("panClang");
+        this.triggerDramaticSlowMo(14, 0.35, 1.09, hitX, hitY);
         if (this.callbacks.onAnnounce) this.callbacks.onAnnounce(["counter_parry"]);
         this.spawnCallout("COUNTER PARRY!", defender.x, defender.y - 290, "#fde047");
       } else if (res.blocked) {
@@ -703,6 +756,9 @@ window.FightGame = window.FightGame || {};
         frames: 42,
         maxFrames: 42
       };
+      this.cameraZoomTarget = 1.08;
+      this.zoomFocusX = fighter.x;
+      this.zoomFocusY = fighter.y - 180;
       this.emitEffect("block", fighter.x, fighter.y - 180, auraColor, 36);
       this.emitSound("superFlash");
       const superClips = {
@@ -959,6 +1015,7 @@ window.FightGame = window.FightGame || {};
                 p.facing = -(p.facing || 1);
                 p.reflected = true;
                 this.spawnCallout("DEFLECTED!", target.x, target.y - 290, "#fde047");
+                this.triggerDramaticSlowMo(14, 0.35, 1.08, p.x, p.y);
                 if (this.callbacks.onAnnounce) this.callbacks.onAnnounce(["deflected"]);
                 continue;
               } else {
@@ -1009,6 +1066,7 @@ window.FightGame = window.FightGame || {};
 
       const winner = p1.health > 0 ? p1 : p2;
       const loser = winner === p1 ? p2 : p1;
+      this.triggerDramaticSlowMo(34, 0.25, 1.16, loser.x, loser.y - 165);
 
       const isMatchPoint = this.wins[winner.slot] + 1 >= this.roundsToWin;
       if (FG.Diag) {

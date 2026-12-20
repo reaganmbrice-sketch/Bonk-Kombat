@@ -102,7 +102,15 @@ window.FightGame = window.FightGame || {};
       ctx.imageSmoothingQuality = "high";
       ctx.save();
 
-      // Screen shake
+      // Screen shake + Tekken/MK-style dramatic camera zoom
+      if (engine.cameraZoom && engine.cameraZoom > 1.002) {
+        const z = engine.cameraZoom;
+        const fx = Math.max(W * 0.25, Math.min(W * 0.75, engine.zoomFocusX || W * 0.5));
+        const fy = Math.max(H * 0.28, Math.min(H * 0.76, engine.zoomFocusY || H * 0.6));
+        ctx.translate(W * 0.5, H * 0.5);
+        ctx.scale(z, z);
+        ctx.translate(-fx, -fy);
+      }
       if (engine.shake > 0.2) {
         const sx = (Math.random() - 0.5) * engine.shake * 2;
         const sy = (Math.random() - 0.5) * engine.shake * 1.5;
@@ -111,6 +119,7 @@ window.FightGame = window.FightGame || {};
 
       // 1. Background (uploaded image OR atmospheric procedural stage)
       this._drawStage(ctx, W, H, stage, engine);
+      this._drawMoodBackLayer(ctx, W, H, stage, engine);
 
       // 1b. Persistent Round-to-Round Arena Floor Marks (blood, soot, cake/yoghurt splats)
       if (engine.floorMarks && engine.floorMarks.length) {
@@ -163,8 +172,20 @@ window.FightGame = window.FightGame || {};
         this._drawFatalityCinematic(ctx, engine.fatalityCinematic);
       }
 
-      // 5. Impact / Blood / Spark Particles + Arcade Callouts + Ultimate Portrait Cut-In
+      // 5. Impact / Blood / Spark Particles + Foreground Weather + Pre-Fight Trash Talk + Callouts
       this._updateAndDrawParticles(ctx);
+      this._drawMoodFrontLayer(ctx, W, H, stage, engine);
+      if (engine.phase === "INTRO" && engine.round === 1 && engine.introBanter) {
+        this._drawIntroBanter(ctx, engine);
+      }
+      if (engine.slowMoFrames > 0) {
+        // Dramatic cinematic vignette pulse during Slow-Mo KO / Counter Parry
+        const vig = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.22, W * 0.5, H * 0.5, W * 0.68);
+        vig.addColorStop(0, "rgba(0,0,0,0)");
+        vig.addColorStop(1, "rgba(0,0,0,0.46)");
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, W, H);
+      }
       if (engine.callouts && engine.callouts.length) {
         this._drawCallouts(ctx, engine.callouts);
       }
@@ -173,6 +194,246 @@ window.FightGame = window.FightGame || {};
       }
 
       ctx.restore();
+    }
+
+    _drawMoodBackLayer(ctx, W, H, stage, engine) {
+      const mood = engine.stageMood;
+      if (!mood) return;
+      const t = this.tick;
+      const beat = this.sound ? this.sound.getBeatPulse() : Math.max(0, Math.sin(t * 0.14));
+
+      ctx.save();
+      if (mood.tint) {
+        ctx.fillStyle = mood.tint;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      const w = mood.weather;
+      if (w === "sunset" || w === "dust" || w === "pollen") {
+        // Diagonal golden sunbeams cutting across the arena
+        ctx.globalCompositeOperation = "lighter";
+        for (let i = 0; i < 3; i++) {
+          const sx = 180 + i * 370 + Math.sin(t * 0.006 + i) * 35;
+          const grad = ctx.createLinearGradient(sx, 0, sx + 220, H * 0.85);
+          grad.addColorStop(0, w === "sunset" ? "rgba(255, 148, 52, 0.16)" : "rgba(254, 240, 138, 0.11)");
+          grad.addColorStop(1, "rgba(255, 220, 120, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx + 135, 0);
+          ctx.lineTo(sx + 340, H * 0.9);
+          ctx.lineTo(sx + 185, H * 0.9);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (w === "spotlights" || w === "neon" || w === "matchday") {
+        // Sweeping colored spotlight / UV beams
+        ctx.globalCompositeOperation = "lighter";
+        const c1 = w === "neon" ? "rgba(236, 72, 153," : w === "matchday" ? "rgba(56, 189, 248," : "rgba(147, 197, 253,";
+        const c2 = w === "neon" ? "rgba(168, 85, 247," : "rgba(255, 255, 255,";
+        for (let i = 0; i < 2; i++) {
+          const bx = i === 0 ? 320 : 960;
+          const sway = Math.sin(t * (0.018 + i * 0.007) + i * 2.1) * 180;
+          const a = 0.09 + beat * 0.05;
+          const grad = ctx.createLinearGradient(bx, 0, bx + sway, H);
+          grad.addColorStop(0, `${i === 0 ? c1 : c2} ${a * 1.4})`);
+          grad.addColorStop(1, `${i === 0 ? c1 : c2} 0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(bx - 16, 0);
+          ctx.lineTo(bx + 16, 0);
+          ctx.lineTo(bx + sway + 145, H);
+          ctx.lineTo(bx + sway - 145, H);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (w === "flicker") {
+        // Occasional warehouse fluorescent light flicker
+        const flick = Math.sin(t * 0.37) * Math.sin(t * 1.13);
+        if (flick > 0.88) {
+          ctx.fillStyle = "rgba(186, 230, 253, 0.14)";
+          ctx.fillRect(0, 0, W, H);
+        } else if (flick < -0.92) {
+          ctx.fillStyle = "rgba(2, 6, 23, 0.28)";
+          ctx.fillRect(0, 0, W, H);
+        }
+      } else if (w === "rain") {
+        // Rare distant Highland lightning flash
+        if (t % 380 === 12 || t % 380 === 18) {
+          ctx.fillStyle = "rgba(224, 242, 254, 0.22)";
+          ctx.fillRect(0, 0, W, H);
+        }
+      } else if (w === "smoky") {
+        // Warm amber pub haze
+        const haze = ctx.createLinearGradient(0, H * 0.35, 0, H);
+        haze.addColorStop(0, "rgba(245, 158, 11, 0)");
+        haze.addColorStop(1, "rgba(180, 83, 9, 0.18)");
+        ctx.fillStyle = haze;
+        ctx.fillRect(0, 0, W, H);
+      } else if (w === "outrun") {
+        // Pulsing cyan/pink floor glow
+        ctx.globalCompositeOperation = "lighter";
+        const og = ctx.createRadialGradient(W * 0.5, H * 0.85, 30, W * 0.5, H * 0.85, 520);
+        og.addColorStop(0, `rgba(34, 211, 238, ${0.10 + beat * 0.08})`);
+        og.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = og;
+        ctx.fillRect(0, H * 0.45, W, H * 0.55);
+      }
+      ctx.restore();
+    }
+
+    _drawMoodFrontLayer(ctx, W, H, stage, engine) {
+      const mood = engine.stageMood;
+      if (!mood) return;
+      const w = mood.weather;
+      const t = this.tick;
+
+      ctx.save();
+      if (w === "snow") {
+        ctx.fillStyle = "rgba(241, 245, 249, 0.72)";
+        for (let i = 0; i < 42; i++) {
+          const x = ((i * 97 + t * (1.1 + (i % 3) * 0.4) + Math.sin(t * 0.03 + i) * 24) % (W + 40)) - 20;
+          const y = ((i * 67 + t * (1.6 + (i % 4) * 0.45)) % (H + 20)) - 10;
+          const r = 1.6 + (i % 3) * 1.1;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (w === "rain" || w === "squall") {
+        const count = w === "rain" ? 58 : 32;
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.36)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (let i = 0; i < count; i++) {
+          const x = ((i * 73 - t * (w === "squall" ? 9.5 : 5.5)) % (W + 160) + (W + 160)) % (W + 160) - 80;
+          const y = ((i * 53 + t * 17) % (H + 60)) - 30;
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - (w === "squall" ? 14 : 7), y + 22);
+        }
+        ctx.stroke();
+        if (w === "squall") {
+          // Wind-blown Highland leaves
+          ctx.fillStyle = "rgba(217, 119, 6, 0.65)";
+          for (let i = 0; i < 10; i++) {
+            const x = ((i * 151 - t * 6.5) % (W + 80) + (W + 80)) % (W + 80) - 40;
+            const y = 140 + ((i * 89 + Math.sin(t * 0.06 + i) * 55) % 480);
+            ctx.beginPath();
+            ctx.ellipse(x, y, 5, 2.5, t * 0.08 + i, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      } else if (w === "mist") {
+        // Low drifting Scottish Highland mist banks near the floor
+        for (let i = 0; i < 3; i++) {
+          const mx = ((i * 480 + t * (0.45 + i * 0.15)) % (W + 520)) - 260;
+          const mg = ctx.createRadialGradient(mx, H * 0.84, 30, mx, H * 0.84, 320);
+          mg.addColorStop(0, "rgba(226, 232, 240, 0.14)");
+          mg.addColorStop(1, "rgba(226, 232, 240, 0)");
+          ctx.fillStyle = mg;
+          ctx.fillRect(mx - 320, H * 0.56, 640, H * 0.44);
+        }
+      } else if (w === "embers") {
+        ctx.fillStyle = "rgba(255, 145, 45, 0.72)";
+        for (let i = 0; i < 28; i++) {
+          const x = ((i * 113 + Math.sin(t * 0.04 + i) * 28) % W + W) % W;
+          const y = H - ((i * 47 + t * (1.2 + (i % 3) * 0.5)) % (H + 20));
+          ctx.beginPath();
+          ctx.arc(x, y, 1.5 + (i % 3) * 0.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (w === "dust" || w === "pollen") {
+        ctx.fillStyle = w === "pollen" ? "rgba(254, 249, 195, 0.52)" : "rgba(255, 255, 255, 0.34)";
+        for (let i = 0; i < 24; i++) {
+          const x = ((i * 107 + t * 0.45 + Math.sin(t * 0.02 + i) * 20) % W + W) % W;
+          const y = ((i * 71 + Math.cos(t * 0.025 + i) * 18) % (H - 80)) + 40;
+          ctx.beginPath();
+          ctx.arc(x, y, 1.4 + (i % 2) * 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (w === "party" && this.crowdExcitement > 0.35 && t % 11 === 0) {
+        // Pub crowd camera flashbulbs on big combos & Ultimates!
+        const fx = 120 + ((t * 193) % (W - 240));
+        const fy = 180 + ((t * 97) % 240);
+        const fg = ctx.createRadialGradient(fx, fy, 2, fx, fy, 52);
+        fg.addColorStop(0, "rgba(255, 255, 255, 0.92)");
+        fg.addColorStop(1, "rgba(255, 255, 255, 0)");
+        ctx.fillStyle = fg;
+        ctx.fillRect(fx - 52, fy - 52, 104, 104);
+      }
+      ctx.restore();
+    }
+
+    _drawIntroBanter(ctx, engine) {
+      const b = engine.introBanter;
+      if (!b || !engine.fighters || engine.fighters.length < 2) return;
+      const pt = engine.phaseTimer;
+      if (pt <= 50) return; // Vanish cleanly the instant FIGHT! hits
+
+      const drawBubble = (fighter, text, alpha) => {
+        if (!text || alpha <= 0.02) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = "700 17px 'Chakra Petch', 'Segoe UI', sans-serif";
+        const padX = 16;
+        const maxW = 310;
+        // Simple 2-line word wrap if needed
+        const words = text.split(" ");
+        const lines = [];
+        let cur = "";
+        for (const wd of words) {
+          const test = cur ? `${cur} ${wd}` : wd;
+          if (ctx.measureText(test).width > maxW && cur) {
+            lines.push(cur);
+            cur = wd;
+          } else {
+            cur = test;
+          }
+        }
+        if (cur) lines.push(cur);
+
+        const boxW = Math.min(maxW + padX * 2, Math.max(...lines.map((l) => ctx.measureText(l).width)) + padX * 2);
+        const boxH = lines.length * 22 + 18;
+        const bx = Math.max(24, Math.min(1280 - boxW - 24, fighter.x - boxW * 0.5));
+        const by = Math.max(118, fighter.y - 385 - boxH);
+
+        // Stylized dark arcade speech bubble with fighter accent border
+        const accent = fighter.def.palette?.accent || "#facc15";
+        ctx.fillStyle = "rgba(10, 14, 24, 0.92)";
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, boxW, boxH, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        // Pointer triangle toward fighter
+        const tipX = Math.max(bx + 20, Math.min(bx + boxW - 20, fighter.x));
+        ctx.beginPath();
+        ctx.moveTo(tipX - 9, by + boxH);
+        ctx.lineTo(tipX + 9, by + boxH);
+        ctx.lineTo(tipX, by + boxH + 11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        lines.forEach((line, idx) => {
+          ctx.fillText(line, bx + boxW * 0.5, by + 18 + idx * 22);
+        });
+        ctx.restore();
+      };
+
+      // P1 speaks first (frames 148..51), P2 fires back (frames 106..51)
+      if (pt <= 148) {
+        const a1 = Math.min(1, (148 - pt) / 10) * Math.min(1, (pt - 50) / 10);
+        drawBubble(engine.fighters[0], b.p1, a1);
+      }
+      if (pt <= 106) {
+        const a2 = Math.min(1, (106 - pt) / 10) * Math.min(1, (pt - 50) / 10);
+        drawBubble(engine.fighters[1], b.p2, a2);
+      }
     }
 
     _drawStage(ctx, W, H, stage, engine) {

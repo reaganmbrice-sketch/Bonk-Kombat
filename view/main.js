@@ -667,7 +667,7 @@ window.FightGame = window.FightGame || {};
     selectedP2 = oppIdx >= 0 ? oppIdx : 1;
     selectedStage = stgIdx >= 0 ? stgIdx : 0;
     difficulty = st.difficulty;
-    startFight("1P");
+    startFight("1P", st.stageMood || null);
   }
 
   function renderEnding() {
@@ -900,11 +900,13 @@ window.FightGame = window.FightGame || {};
     }
   }
 
-  function startFight(overrideEngineMode) {
+  function startFight(overrideEngineMode, presetMood = null) {
     const f1 = FG.DATA.FIGHTERS[selectedP1];
     const f2 = FG.DATA.FIGHTERS[selectedP2];
     const stage = FG.DATA.STAGES[selectedStage];
     const engMode = overrideEngineMode || (mode === "STORY" ? "1P" : mode);
+    const moods = stage.moods || [];
+    const stageMood = presetMood || (moods.length ? moods[Math.floor(Math.random() * moods.length)] : null);
 
     // Classic 1.5s MK VS Splash Screen before launching into combat
     const p1Port = assets.getPortrait(f1.id);
@@ -913,7 +915,7 @@ window.FightGame = window.FightGame || {};
     if (p2Port) $("vs-p2-portrait").src = p2Port.src;
     $("vs-p1-name").textContent = f1.name;
     $("vs-p2-name").textContent = f2.name;
-    $("vs-stage-name").textContent = stage.name;
+    $("vs-stage-name").textContent = stageMood ? `${stage.name} · ${stageMood.label}` : stage.name;
     showScreen("VS");
     sound.play("vsClash");
 
@@ -924,7 +926,7 @@ window.FightGame = window.FightGame || {};
       $("practice-bar").classList.toggle("hidden", mode !== "PRACTICE");
       input.clearBuffers();
       engine.practiceDummy = $("dummy-mode").value;
-      engine.startMatch(f1, f2, stage, { mode: engMode, difficulty });
+      engine.startMatch(f1, f2, stage, { mode: engMode, difficulty, stageMood });
       assets.playStageVideo(stage.id);
       sound.startStageMusic(stage.id);
     };
