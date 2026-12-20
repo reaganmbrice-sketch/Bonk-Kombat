@@ -160,6 +160,9 @@ window.FightGame = window.FightGame || {};
   });
   if (FG.Diag) FG.Diag.attachEngine(engine);
 
+  // Shared Bonk & Co. Google Sheets Web App Leaderboard URL
+  const LEADERBOARD_URL = "https://script.google.com/macros/s/AKfycbwK1B-wbw1VmKOsRJ8ukcQzXMUhlBshpuKDPvenjmiw86z7vDeTzMka98E5m13Sy5sgmA/exec";
+
   function loadScores() {
     try {
       return JSON.parse(localStorage.getItem(SCORE_KEY) || "[]");
@@ -168,31 +171,85 @@ window.FightGame = window.FightGame || {};
     }
   }
 
+  function _cacheScores(list) {
+    if (!Array.isArray(list)) return;
+    const clean = list
+      .filter((s) => s && typeof s.score === "number" && s.score > 0)
+      .map((s) => ({
+        name: String(s.name || "BONK").trim().toUpperCase().slice(0, 10) || "BONK",
+        fighter: String(s.fighter || "FIGHTER").toUpperCase().slice(0, 14),
+        mode: String(s.mode || "1P").toUpperCase().slice(0, 16),
+        score: Math.round(Number(s.score) || 0)
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 10);
+    try {
+      localStorage.setItem(SCORE_KEY, JSON.stringify(clean));
+    } catch (_) {}
+  }
+
+  async function syncScoresFromCloud() {
+    if (!LEADERBOARD_URL) return loadScores();
+    try {
+      const res = await fetch(`${LEADERBOARD_URL}?t=${Date.now()}`, { method: "GET" });
+      if (!res.ok) return loadScores();
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        _cacheScores(data);
+        updateTitleTicker();
+        if (!$("scores-modal").classList.contains("hidden")) {
+          renderHighScores(false);
+        }
+      }
+    } catch (_) {}
+    return loadScores();
+  }
+
   function saveHighScore(playerName, fighterName, modeLabel, score) {
-    const scores = loadScores();
-    scores.push({
+    const entry = {
       name: (playerName || "BONK").trim().toUpperCase().slice(0, 10) || "BONK",
       fighter: fighterName,
       mode: modeLabel,
-      score
-    });
-    scores.sort((a, b) => b.score - a.score);
-    localStorage.setItem(SCORE_KEY, JSON.stringify(scores.slice(0, 10)));
+      score: Math.round(Number(score) || 0)
+    };
+    const scores = loadScores();
+    scores.push(entry);
+    _cacheScores(scores);
+    updateTitleTicker();
+
+    if (LEADERBOARD_URL) {
+      fetch(LEADERBOARD_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(entry)
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (Array.isArray(data)) {
+            _cacheScores(data);
+            updateTitleTicker();
+          }
+        })
+        .catch(() => {});
+    }
   }
 
-  function renderHighScores() {
+  function renderHighScores(refreshCloud = true) {
     const scores = loadScores();
     const tbody = $("scores-tbody");
     if (!scores.length) {
       tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#9ca3af;padding:18px;">No scores yet — win a 1P Arcade or Story Mode run to claim #1!</td></tr>`;
-      return;
+    } else {
+      tbody.innerHTML = scores
+        .map(
+          (s, i) =>
+            `<tr><td>${i + 1}</td><td>${s.name}</td><td>${s.fighter}</td><td>${s.mode}</td><td>${s.score.toLocaleString()}</td></tr>`
+        )
+        .join("");
     }
-    tbody.innerHTML = scores
-      .map(
-        (s, i) =>
-          `<tr><td>${i + 1}</td><td>${s.name}</td><td>${s.fighter}</td><td>${s.mode}</td><td>${s.score.toLocaleString()}</td></tr>`
-      )
-      .join("");
+    if (refreshCloud && LEADERBOARD_URL) {
+      syncScoresFromCloud();
+    }
   }
 
   // Vertical Arcade Title Menu state
@@ -1603,5 +1660,6 @@ window.FightGame = window.FightGame || {};
   setModeByIndex(0);
   showScreen("TITLE");
   renderer.resizeResolution();
+  syncScoresFromCloud();
   requestAnimationFrame(loop);
 })(window.FightGame);
