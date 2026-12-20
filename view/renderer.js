@@ -322,14 +322,21 @@ window.FightGame = window.FightGame || {};
           }
         }
       } else if (w === "mist") {
-        // Low drifting Scottish Highland mist banks near the floor
+        // Soft, fully feathered Scottish Highland mist banks (zero hard top clipping!)
         for (let i = 0; i < 3; i++) {
-          const mx = ((i * 480 + t * (0.45 + i * 0.15)) % (W + 520)) - 260;
-          const mg = ctx.createRadialGradient(mx, H * 0.84, 30, mx, H * 0.84, 320);
+          const mx = ((i * 510 + t * (0.45 + i * 0.15)) % (W + 640)) - 320;
+          ctx.save();
+          ctx.translate(mx, H * 0.86);
+          ctx.scale(1.65, 0.55);
+          const mg = ctx.createRadialGradient(0, 0, 20, 0, 0, 280);
           mg.addColorStop(0, "rgba(226, 232, 240, 0.14)");
+          mg.addColorStop(0.55, "rgba(226, 232, 240, 0.06)");
           mg.addColorStop(1, "rgba(226, 232, 240, 0)");
           ctx.fillStyle = mg;
-          ctx.fillRect(mx - 320, H * 0.56, 640, H * 0.44);
+          ctx.beginPath();
+          ctx.arc(0, 0, 280, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         }
       } else if (w === "embers") {
         ctx.fillStyle = "rgba(255, 145, 45, 0.72)";

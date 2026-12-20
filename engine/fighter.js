@@ -450,23 +450,27 @@ window.FightGame = window.FightGame || {};
         return;
       }
 
-      // Double-Tap Dash / Backdash (snappy MK3 burst step with dust puff & afterimages!)
+      // Double-Tap Dash / Backdash Dodge (snappy burst step + brief dodge i-frames on backdash!)
       if (input.pressed.left || input.pressed.right) {
         const tapDir = input.pressed.right ? 1 : -1;
         if (this.lastTapDir === tapDir && this.lastTapTimer > 0 && this.dashFrames === 0) {
-          this.dashFrames = 10;
+          const isBackdash = tapDir !== this.facing;
+          this.dashFrames = 11;
           this.dashDir = tapDir;
           this.lastTapTimer = 0;
+          if (isBackdash) {
+            this.invulnFrames = Math.max(this.invulnFrames, 8); // Genuine dodge i-frames!
+          }
           this.state = "walk";
           this.pose = "walk";
-          this.vx = tapDir * this.stats.walkSpeed * 2.55;
+          this.vx = tapDir * this.stats.walkSpeed * (isBackdash ? 2.85 : 2.65);
           game.emitSound("whoosh");
-          game.emitEffect("block", this.x - tapDir * 24, this.y - 16, "#cbd5e1", 6);
+          game.emitEffect("block", this.x - tapDir * 24, this.y - 16, isBackdash ? "#93c5fd" : "#cbd5e1", 7);
           this._applyPhysics(game.stage.stageWidth);
           return;
         }
         this.lastTapDir = tapDir;
-        this.lastTapTimer = 14;
+        this.lastTapTimer = 18;
       }
 
       if (this.dashFrames > 0) {
