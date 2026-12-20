@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#07080b" />
+  <title>BONK KOMBAT</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="arena-shell">
+    <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+    <!-- In-Fight HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="fighter-hud p1">
+          <div class="hud-name-row">
+            <span id="p1-name">CHRIS</span>
+            <div id="p1-pips" class="pips"></div>
+          </div>
+          <div class="bar-frame"><div id="p1-hp" class="hp-fill"></div></div>
+          <div class="meter-frame"><div id="p1-meter" class="meter-fill"></div></div>
+          <div id="p1-meter-tag" class="meter-tag"></div>
+          <div id="p1-combo" class="combo-badge hidden">2 HIT COMBO</div>
+        </div>
+
+        <div id="round-timer" class="timer-box">99</div>
+
+        <div class="fighter-hud p2">
+          <div class="hud-name-row">
+            <div id="p2-pips" class="pips"></div>
+            <span id="p2-name">REAGAN</span>
+          </div>
+          <div class="bar-frame"><div id="p2-hp" class="hp-fill"></div></div>
+          <div class="meter-frame"><div id="p2-meter" class="meter-fill"></div></div>
+          <div id="p2-meter-tag" class="meter-tag"></div>
+          <div id="p2-combo" class="combo-badge hidden">2 HIT COMBO</div>
+        </div>
+      </div>
+
+      <div id="practice-bar" class="practice-bar hidden">
+        <span class="practice-tag">PRACTICE</span>
+        <label>
+          Dummy:
+          <select id="dummy-mode">
+            <option value="stand">Stand Still</option>
+            <option value="block">Block All</option>
+            <option value="jump">Jump</option>
+            <option value="light">Light AI</option>
+          </select>
+        </label>
+        <button id="btn-test-fatality">TEST FATALITY</button>
+        <span id="practice-stats" class="practice-stats">Last Hit: 0 · Combo: 0</span>
+      </div>
+
+      <div class="hud-toolbar">
+        <button id="btn-controls" title="Controls & Move List">CONTROLS</button>
+        <button id="btn-music">MUSIC: ON</button>
+        <button id="btn-mute">SFX: ON</button>
+        <button id="btn-fullscreen-hud" title="Toggle Full Screen (F)">⛶ FULL</button>
+        <button id="btn-back-menu">SELECT</button>
+      </div>
+    </div>
+
+    <!-- Announcer Banner -->
+    <div id="announcer-banner" class="hidden">
+      <div id="banner-title">ROUND 1</div>
+      <div id="banner-sub">FIGHT!</div>
+    </div>
+
+    <!-- Post-Match Bar (with Victory Quote & Match Stats) -->
+    <div id="post-match-bar" class="hidden">
+      <div class="post-match-info">
+        <strong id="post-match-title">CHRIS WINS</strong>
+        <div id="post-match-quote" class="post-match-quote"></div>
+        <div id="post-match-stats" class="post-match-stats"></div>
+        <div id="score-save-row" class="score-save-row hidden">
+          <span id="post-match-score" class="score-highlight">SCORE: 0</span>
+          <input id="score-name-input" type="text" maxlength="10" placeholder="YOUR NAME" />
+          <button id="btn-save-score">SAVE SCORE</button>
+        </div>
+      </div>
+      <div class="post-match-actions">
+        <button id="btn-rematch" class="primary">REMATCH</button>
+        <button id="btn-select-return">FIGHTER SELECT</button>
+      </div>
+    </div>
+
+    <!-- Mobile Touch Controls Overlay (auto-enabled on touch devices during active fights) -->
+    <div id="touch-controls" class="touch-controls hidden" aria-label="Touch Controls">
+      <!-- Left Thumb: Smooth Multi-Touch Virtual Stick / D-Pad -->
+      <div id="touch-dpad" class="touch-dpad">
+        <div class="dpad-ring">
+          <span class="dpad-dir up">▲</span>
+          <span class="dpad-dir down">▼</span>
+          <span class="dpad-dir left">◀</span>
+          <span class="dpad-dir right">▶</span>
+          <div id="touch-dpad-knob" class="dpad-knob"></div>
+        </div>
+      </div>
+
+      <!-- Right Thumb: Shoulder Pills + 4-Button Arcade Diamond + Glowing Special/Fatality -->
+      <div class="touch-right">
+        <div class="touch-shoulders">
+          <button type="button" class="touch-pill touch-block" data-action="block">GUARD / PARRY</button>
+          <button type="button" class="touch-pill touch-throw" data-action="throwBtn">THROW</button>
+        </div>
+        <div class="touch-action-row">
+          <button type="button" id="touch-btn-special" class="touch-special" data-action="special">
+            <span class="ts-label">SPECIAL</span>
+            <span class="ts-sub">50%</span>
+          </button>
+          <div class="touch-diamond">
+            <button type="button" class="touch-btn tb-lp" data-action="lowPunch">LP</button>
+            <button type="button" class="touch-btn tb-lk" data-action="lowKick">LK</button>
+            <button type="button" class="touch-btn tb-hp" data-action="punch">HP</button>
+            <button type="button" class="touch-btn tb-hk" data-action="kick">HK</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Portrait Rotate Prompt (shown only on narrow portrait mobile screens) -->
+    <div id="rotate-phone-overlay" class="rotate-phone-overlay hidden">
+      <div class="rotate-card">
+        <div class="rotate-icon">📱↻</div>
+        <h3>ROTATE PHONE TO LANDSCAPE</h3>
+        <p>BONK KOMBAT plays best sideways for full arena &amp; arcade controls!</p>
+        <button type="button" id="btn-dismiss-rotate" class="btn-ghost">PLAY PORTRAIT ANYWAY</button>
+      </div>
+    </div>
+
+    <!-- Classic MK VS Splash Screen (1.6s before every fight) -->
+    <div id="vs-screen" class="overlay-screen hidden">
+      <div class="vs-side vs-left">
+        <img id="vs-p1-portrait" alt="" />
+        <div id="vs-p1-name" class="vs-name">CHRIS</div>
+      </div>
+      <div class="vs-center">
+        <div class="vs-bolt">VS</div>
+        <div id="vs-stage-name" class="vs-stage">THE GELLIONS</div>
+      </div>
+      <div class="vs-side vs-right">
+        <img id="vs-p2-portrait" alt="" />
+        <div id="vs-p2-name" class="vs-name">REAGAN</div>
+      </div>
+    </div>
+
+    <!-- 1. BONK KOMBAT ARCADE TITLE SCREEN -->
+    <div id="title-screen" class="overlay-screen">
+      <canvas id="title-embers-canvas" class="title-embers-canvas" width="1280" height="720"></canvas>
+      <img id="title-spotlight-left" class="title-spotlight left" alt="" />
+      <img id="title-spotlight-right" class="title-spotlight right" alt="" />
+
+      <div id="title-highscore-ticker" class="title-ticker">HIGHLAND SHOWROOM EDITION · 11 FIGHTERS · 6 ARENAS</div>
+
+      <div class="title-emblem" id="title-emblem">
+        <div class="title-eyebrow">BONK &amp; CO. PRESENTS</div>
+        <h1 class="bonk-logo">BONK<span>KOMBAT</span></h1>
+        <div class="title-flame-line"></div>
+      </div>
+
+      <nav class="arcade-menu" id="title-arcade-menu" aria-label="Main Menu">
+        <button class="arcade-menu-item active" data-action="STORY">
+          <span class="menu-arrow">▶</span> STORY MODE
+        </button>
+        <button class="arcade-menu-item" data-action="1P">
+          <span class="menu-arrow">▶</span> 1P ARCADE
+          <span id="inline-diff-pill" class="inline-diff-pill">◄ MEDIUM ►</span>
+        </button>
+        <button class="arcade-menu-item" data-action="2P">
+          <span class="menu-arrow">▶</span> 2P VERSUS
+        </button>
+        <button class="arcade-menu-item" data-action="PRACTICE">
+          <span class="menu-arrow">▶</span> PRACTICE MODE
+        </button>
+        <button class="arcade-menu-item" data-action="SCORES">
+          <span class="menu-arrow">▶</span> 🏆 HIGH SCORES
+        </button>
+        <button class="arcade-menu-item" data-action="CONTROLS">
+          <span class="menu-arrow">▶</span> 🎮 CONTROLS
+        </button>
+        <button class="arcade-menu-item" data-action="FULLSCREEN">
+          <span class="menu-arrow">▶</span> ⛶ FULL SCREEN
+        </button>
+      </nav>
+
+      <div class="title-footer">
+        <div id="btn-title-continue" class="title-hint-line">W / S OR D-PAD TO NAVIGATE · SPACE / A TO SELECT</div>
+        <div id="gamepad-status" class="gamepad-status">KEYBOARD &amp; USB / BLUETOOTH CONTROLLERS SUPPORTED</div>
+      </div>
+    </div>
+
+    <!-- 2. FIGHTER SELECT SCREEN -->
+    <div id="select-screen" class="overlay-screen hidden">
+      <div class="select-topbar">
+        <span class="select-heading">CHOOSE YOUR FIGHTER</span>
+        <span id="select-mode-badge" class="mode-badge">1P ARCADE</span>
+      </div>
+
+      <div class="arcade-select-body">
+        <!-- Left: P1 Showcase -->
+        <div class="fighter-showcase p1-side">
+          <div class="showcase-tag p1-tag">PLAYER 1 <span id="p1-lock-badge" class="lock-badge hidden">READY</span></div>
+          <div class="showcase-sprite-wrap"><img id="p1-preview-sprite" alt="" /></div>
+          <div id="p1-preview-name" class="showcase-name">CHRIS</div>
+          <div id="p1-preview-title" class="showcase-title">Warehouse Enforcer</div>
+          <div id="p1-preview-kit" class="showcase-kit"></div>
+        </div>
+
+        <!-- Center: Clean Portrait Grid (Blue P1 Square + Red P2 Square) -->
+        <div class="portrait-grid-wrap">
+          <div id="portrait-grid" class="portrait-grid"></div>
+          <div class="grid-instructions">
+            <span><b class="txt-blue">P1:</b> A/D or Stick · <b>J / Space / A</b> Lock</span>
+            <span><b class="txt-red">P2:</b> Arrows or P2 Stick · <b>Enter / Start</b> Join</span>
+          </div>
+        </div>
+
+        <!-- Right: P2 Showcase OR Press Start to Join -->
+        <div class="fighter-showcase p2-side">
+          <div class="showcase-tag p2-tag"><span id="p2-role-label">CPU OPPONENT</span> <span id="p2-lock-badge" class="lock-badge hidden">READY</span></div>
+          <div id="p2-join-prompt" class="p2-join-prompt">
+            <div class="p2-join-pulse">PLAYER 2</div>
+            <div class="p2-join-sub">PRESS <b>ENTER</b> OR <b>CONTROLLER START</b> TO JOIN</div>
+          </div>
+          <div class="showcase-sprite-wrap"><img id="p2-preview-sprite" alt="" /></div>
+          <div id="p2-preview-name" class="showcase-name">REAGAN</div>
+          <div id="p2-preview-title" class="showcase-title">CAD Jedi &amp; Stove Master</div>
+          <div id="p2-preview-kit" class="showcase-kit"></div>
+        </div>
+      </div>
+
+      <div class="select-bottombar">
+        <button id="btn-back-title" class="btn-ghost">← TITLE</button>
+        <div id="select-status-hint" class="status-hint">P1: Select your fighter and press SPACE or J</div>
+        <button id="btn-to-arena" class="btn-primary hidden">CHOOSE ARENA →</button>
+      </div>
+    </div>
+
+    <!-- 3. ARENA SELECTION SCREEN -->
+    <div id="arena-screen" class="overlay-screen hidden">
+      <div class="select-topbar">
+        <span class="select-heading">SELECT YOUR ARENA</span>
+        <span id="arena-matchup-badge" class="mode-badge">CHRIS VS REAGAN</span>
+      </div>
+
+      <div id="arena-grid" class="arena-grid"></div>
+
+      <div class="select-bottombar">
+        <button id="btn-back-fighters" class="btn-ghost">← FIGHTERS</button>
+        <div class="status-hint">Use WASD / Stick to pick arena · Press SPACE, J, or START to FIGHT!</div>
+        <button id="btn-fight" class="btn-primary">FIGHT!</button>
+      </div>
+    </div>
+
+    <!-- 4. STORY INTRO / LADDER CARD -->
+    <div id="story-screen" class="overlay-screen hidden">
+      <div class="select-topbar">
+        <span id="story-chapter-title" class="select-heading">STORY MODE</span>
+        <span id="story-stage-badge" class="mode-badge">STAGE 1 OF 3</span>
+      </div>
+
+      <div class="story-card-body">
+        <div class="story-fighter">
+          <img id="story-p1-portrait" alt="" />
+          <strong id="story-p1-name">CHRIS</strong>
+        </div>
+
+        <div class="story-center">
+          <div id="story-headline" class="story-headline">STAGE 1</div>
+          <div id="story-location" class="story-location">AT BONK &amp; CO.</div>
+          <p id="story-blurb" class="story-blurb"></p>
+          <div id="story-ladder" class="story-ladder"></div>
+        </div>
+
+        <div class="story-fighter">
+          <img id="story-p2-portrait" alt="" />
+          <strong id="story-p2-name">BOB</strong>
+        </div>
+      </div>
+
+      <div class="select-bottombar">
+        <button id="btn-story-quit" class="btn-ghost">← TITLE</button>
+        <div class="status-hint">Press SPACE, J, or Controller A / START to begin!</div>
+        <button id="btn-story-fight" class="btn-primary">START STAGE →</button>
+      </div>
+    </div>
+
+    <!-- 5. STORY ENDING SCREEN -->
+    <div id="ending-screen" class="overlay-screen hidden">
+      <div class="select-topbar">
+        <span class="select-heading">BONK KOMBAT CHAMPION</span>
+        <span class="mode-badge">STORY COMPLETE</span>
+      </div>
+
+      <div class="ending-body">
+        <img id="ending-sprite" class="ending-sprite" alt="" />
+        <div class="ending-copy">
+          <div id="ending-title" class="ending-title">WAREHOUSE SUPREME</div>
+          <p id="ending-text" class="ending-text"></p>
+        </div>
+      </div>
+
+      <div class="select-bottombar">
+        <button id="btn-ending-title" class="btn-ghost">← TITLE SCREEN</button>
+        <div class="status-hint">Press SPACE or START to record your High Score Initials!</div>
+        <button id="btn-ending-again" class="btn-primary">ENTER INITIALS →</button>
+      </div>
+    </div>
+
+    <!-- 6. TRUE ARCADE STORY RUN SUMMARY (Bottom-to-Top Scrolling Tower + 3-Initial Entry) -->
+    <div id="arcade-summary-screen" class="overlay-screen hidden">
+      <div class="select-topbar">
+        <span id="arcade-summary-heading" class="select-heading">GAME OVER — ARCADE RUN SUMMARY</span>
+        <span id="arcade-summary-badge" class="mode-badge">STAGE 3 OF 6</span>
+      </div>
+
+      <div class="arcade-summary-body">
+        <!-- Left: Bottom-to-Top Scrolling Tower of Defeated Opponents -->
+        <div class="tower-panel">
+          <div class="tower-panel-title">BONK KOMBAT TOWER CLIMB</div>
+          <div id="arcade-tower-viewport" class="arcade-tower-viewport">
+            <div id="arcade-tower-track" class="arcade-tower-track"></div>
+          </div>
+        </div>
+
+        <!-- Right: Run Outcome, Final Score & Classic 3-Initial Arcade Entry -->
+        <div class="arcade-score-panel">
+          <div id="arcade-outcome-banner" class="arcade-outcome-banner">DEFEATED BY BOB</div>
+          <div id="arcade-hero-summary" class="arcade-hero-summary">CHRIS · 2 OPPONENTS DEFEATED</div>
+          <div class="arcade-final-score-label">FINAL ARCADE SCORE</div>
+          <div id="arcade-final-score" class="arcade-final-score">0</div>
+
+          <div id="initials-entry-box" class="initials-entry-box">
+            <div class="initials-prompt">ENTER YOUR INITIALS</div>
+            <div class="initials-reels">
+              <div class="initial-slot active" data-slot="0">
+                <button class="reel-arrow" data-slot="0" data-dir="1">▲</button>
+                <span id="init-char-0" class="reel-char">A</span>
+                <button class="reel-arrow" data-slot="0" data-dir="-1">▼</button>
+              </div>
+              <div class="initial-slot" data-slot="1">
+                <button class="reel-arrow" data-slot="1" data-dir="1">▲</button>
+                <span id="init-char-1" class="reel-char">A</span>
+                <button class="reel-arrow" data-slot="1" data-dir="-1">▼</button>
+              </div>
+              <div class="initial-slot" data-slot="2">
+                <button class="reel-arrow" data-slot="2" data-dir="1">▲</button>
+                <span id="init-char-2" class="reel-char">A</span>
+                <button class="reel-arrow" data-slot="2" data-dir="-1">▼</button>
+              </div>
+            </div>
+            <button id="btn-arcade-save-initials" class="btn-primary arcade-save-btn">SAVE INITIALS</button>
+            <div id="arcade-rank-feedback" class="arcade-rank-feedback"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="select-bottombar">
+        <button id="btn-arcade-title" class="btn-ghost">← TITLE SCREEN</button>
+        <div class="status-hint">Type A–Z or use D-Pad / W S to set initials · Press ENTER / A to save</div>
+        <button id="btn-arcade-again" class="btn-primary">NEW STORY RUN →</button>
+      </div>
+    </div>
+
+    <!-- High Scores Modal -->
+    <div id="scores-modal" class="hidden">
+      <div class="modal-card scores-card">
+        <h3>🏆 BONK KOMBAT — TOP 10 HIGH SCORES</h3>
+        <table class="scores-table">
+          <thead>
+            <tr><th>#</th><th>PLAYER</th><th>FIGHTER</th><th>MODE</th><th>SCORE</th></tr>
+          </thead>
+          <tbody id="scores-tbody"></tbody>
+        </table>
+        <div class="modal-footer">
+          <button id="btn-close-scores">CLOSE</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Modal (Press Start / Esc / P during Fight) -->
+    <div id="pause-modal" class="hidden">
+      <div class="pause-card">
+        <div class="pause-heading">PAUSED</div>
+        <div class="pause-menu" id="pause-menu">
+          <button class="pause-btn active" data-action="resume">RESUME FIGHT</button>
+          <button class="pause-btn" data-action="fullscreen">TOGGLE FULL SCREEN</button>
+          <button class="pause-btn" data-action="controls">CONTROLS &amp; MOVE LIST</button>
+          <button class="pause-btn" data-action="restart">RESTART MATCH</button>
+          <button class="pause-btn" data-action="savelog">SAVE DIAGNOSTIC LOG (F9)</button>
+          <button class="pause-btn" data-action="select">FIGHTER SELECT</button>
+          <button class="pause-btn" data-action="title">TITLE SCREEN</button>
+        </div>
+        <div class="pause-hint">Press START / ESC to resume · D-Pad / W S to navigate</div>
+      </div>
+    </div>
+
+    <!-- Controls & Layout Modal (Auto-detects Keyboard / Xbox / PlayStation) -->
+    <div id="controls-modal" class="hidden">
+      <div class="modal-card controls-card">
+        <div class="controls-header">
+          <h3>CONTROLS &amp; MOVE LIST</h3>
+          <span id="detected-scheme-badge" class="scheme-badge">ACTIVE: KEYBOARD</span>
+        </div>
+        <div class="scheme-tabs" id="scheme-tabs">
+          <button class="scheme-tab active" data-scheme="keyboard">⌨️ KEYBOARD</button>
+          <button class="scheme-tab" data-scheme="xbox">🎮 XBOX PAD</button>
+          <button class="scheme-tab" data-scheme="playstation">🎮 PLAYSTATION</button>
+        </div>
+        <div id="controls-visual-grid" class="visual-controls-grid"></div>
+        <div class="controls-tips">
+          <b>PRO TIP:</b> Tap Block right before an attack lands for a <b>COUNTER PARRY!</b> (0 damage, +18% Meter, staggers your rival wide open!)
+        </div>
+        <div class="modal-footer">
+          <button id="btn-close-controls">CLOSE</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Data Layer (JSON-compatible, Godot-ready) -->
+  <script src="data/moves.js"></script>
+  <script src="data/fighters.js"></script>
+  <script src="data/stages.js"></script>
+  <script src="data/story.js"></script>
+
+  <!-- Core Combat Engine (pure logic) -->
+  <script src="engine/diag.js"></script>
+  <script src="engine/input.js"></script>
+  <script src="engine/fighter.js"></script>
+  <script src="engine/ai.js"></script>
+  <script src="engine/game.js"></script>
+
+  <!-- Browser View Layer -->
+  <script src="view/assets.js"></script>
+  <script src="view/audio.js"></script>
+  <script src="view/renderer.js"></script>
+  <script src="view/main.js"></script>
+</body>
+</html>

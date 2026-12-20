@@ -1,0 +1,9 @@
+# Raw source photos, Gemini sheets, prompts & roster spreadsheets (keep local only)
+_source_assets/
+
+# Diagnostic logs & OS junk
+bonk-kombat-log-*.txt
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini

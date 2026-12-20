@@ -1,0 +1,2060 @@
+// Canvas 2D Renderer — renders custom uploaded backgrounds & character sprites,
+// with gritty atmospheric procedural fallbacks until images are supplied.
+window.FightGame = window.FightGame || {};
+
+(function (FG) {
+  class Renderer {
+    constructor(canvas, assets, sound) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext("2d");
+      this.logicalW = 1280;
+      this.logicalH = 720;
+      this.assets = assets;
+      this.sound = sound || null;
+      this.particles = [];
+      this.rings = [];
+      this.ambient = [];
+      this.showHitboxes = false;
+      this.interactHint = "E";
+      this.crowdExcitement = 0;
+      this.tick = 0;
+      // Reusable offscreen buffers for real-time projected silhouette shadows & battle damage
+      this.shadowCanvas = document.createElement("canvas");
+      this.shadowCanvas.width = 512;
+      this.shadowCanvas.height = 512;
+      this.shadowCtx = this.shadowCanvas.getContext("2d");
+      this.damageCanvas = document.createElement("canvas");
+      this.damageCanvas.width = 512;
+      this.damageCanvas.height = 512;
+      this.damageCtx = this.damageCanvas.getContext("2d");
+      this.damageCache = new Map(); // "id:pose:tier" -> offscreen canvas (skin-aware battle damage!)
+      this._initAmbient();
+      this.resizeResolution();
+    }
+
+    resizeResolution() {
+      const rect = this.canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.min(3840, Math.max(1280, Math.round(rect.width * dpr)));
+      const targetH = Math.round((targetW * 9) / 16);
+      if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+        this.canvas.width = targetW;
+        this.canvas.height = targetH;
+      }
+    }
+
+    _initAmbient() {
+      this.ambient = [];
+      for (let i = 0; i < 38; i++) {
+        this.ambient.push({
+          x: Math.random() * 1280,
+          y: Math.random() * 540,
+          r: 1 + Math.random() * 2.5,
+          vx: (Math.random() - 0.5) * 0.6,
+          vy: -0.25 - Math.random() * 0.8,
+          alpha: 0.25 + Math.random() * 0.5
+        });
+      }
+    }
+
+    spawnEffect(type, x, y, color = "#b80f0a", count = 14) {
+      if (type === "blood" || type === "fatalityBurst") {
+        this.crowdExcitement = Math.min(1, this.crowdExcitement + (type === "fatalityBurst" ? 1.0 : 0.45));
+      }
+      // Expanding impact shockwave ring for punchy arcade feedback
+      this.rings.push({
+        x,
+        y,
+        r: 10,
+        maxR: type === "fatalityBurst" ? 160 : type === "block" ? 56 : count > 18 ? 92 : 62,
+        color: type === "block" ? "#93c5fd" : type === "fatalityBurst" ? "#facc15" : color,
+        alpha: 0.85
+      });
+      const n = type === "fatalityBurst" ? 65 : type === "block" ? 10 : count;
+      for (let i = 0; i < n; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = (type === "fatalityBurst" ? 4 : 2) + Math.random() * (type === "fatalityBurst" ? 12 : 7);
+        this.particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - (type === "blood" || type === "fatalityBurst" ? 3.5 : 0),
+          gravity: type === "blood" || type === "fatalityBurst" ? 0.35 : 0.05,
+          size: type === "fatalityBurst" ? 3 + Math.random() * 6 : 2 + Math.random() * 4,
+          color,
+          life: 22 + Math.floor(Math.random() * 22),
+          maxLife: 44
+        });
+      }
+    }
+
+    render(engine) {
+      this.tick++;
+      const ctx = this.ctx;
+      const W = this.logicalW;
+      const H = this.logicalH;
+      const stage = engine.stage;
+
+      // Scale native high-res backing buffer cleanly to our 1280x720 logical stage
+      ctx.setTransform(this.canvas.width / W, 0, 0, this.canvas.height / H, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.save();
+
+      // Screen shake
+      if (engine.shake > 0.2) {
+        const sx = (Math.random() - 0.5) * engine.shake * 2;
+        const sy = (Math.random() - 0.5) * engine.shake * 1.5;
+        ctx.translate(sx, sy);
+      }
+
+      // 1. Background (uploaded image OR atmospheric procedural stage)
+      this._drawStage(ctx, W, H, stage, engine);
+
+      // 1b. Persistent Round-to-Round Arena Floor Marks (blood, soot, cake/yoghurt splats)
+      if (engine.floorMarks && engine.floorMarks.length) {
+        this._drawFloorMarks(ctx, engine.floorMarks);
+      }
+
+      // 2. Finish Him / Fatality sky darkening + Super Flash burst
+      if (engine.darken > 0) {
+        ctx.fillStyle = `rgba(0, 0, 0, ${engine.darken})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+      if (engine.superFlash > 0) {
+        const a = (engine.superFlash / 24) * 0.42;
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.fillStyle = engine.superFlashColor || "#facc15";
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+      }
+
+      // 3. Fighters
+      if (engine.fighters.length === 2) {
+        // Draw grounded shadows first
+        for (const f of engine.fighters) {
+          this._drawShadow(ctx, f, stage.floorY);
+        }
+        // Sticky Z-order: draw back fighter first, front (attacker/standing) fighter on top
+        const backSlot = 1 - (engine.frontSlot || 0);
+        const ordered = [engine.fighters[backSlot], engine.fighters[engine.frontSlot || 0]];
+        for (const f of ordered) {
+          this._drawAfterimages(ctx, f);
+          this._drawFighter(ctx, f);
+          this._drawFlairArc(ctx, f);
+          if (this.showHitboxes) this._drawDebugBoxes(ctx, f);
+        }
+      }
+
+      // 4. Projectiles & Assists
+      for (const p of engine.projectiles) {
+        this._drawProjectile(ctx, p, stage.floorY);
+      }
+
+      // 4a. Force Lightning + CAD Target Beam
+      if (engine.lightningBeam) {
+        this._drawForceLightning(ctx, engine.lightningBeam);
+      }
+
+      // 4b. Custom Fatality Cinematics (Forklift, Motorbike, Flue Drop)
+      if (engine.fatalityCinematic) {
+        this._drawFatalityCinematic(ctx, engine.fatalityCinematic);
+      }
+
+      // 5. Impact / Blood / Spark Particles + Arcade Callouts + Ultimate Portrait Cut-In
+      this._updateAndDrawParticles(ctx);
+      if (engine.callouts && engine.callouts.length) {
+        this._drawCallouts(ctx, engine.callouts);
+      }
+      if (engine.ultimateCutIn) {
+        this._drawUltimateCutIn(ctx, W, H, engine.ultimateCutIn);
+      }
+
+      ctx.restore();
+    }
+
+    _drawStage(ctx, W, H, stage, engine) {
+      const bg = this.assets.getStageBg(stage.id);
+      const vid = this.assets.getStageVideo ? this.assets.getStageVideo(stage.id) : null;
+      if (this.crowdExcitement > 0) {
+        this.crowdExcitement = Math.max(0, this.crowdExcitement - 0.012);
+      }
+
+      const drewVideo = vid ? vid.draw(ctx, W, H) : false;
+
+      if (drewVideo || bg) {
+        if (!drewVideo && bg) {
+          // Cover-fit uploaded background image
+          const scale = Math.max(W / bg.width, H / bg.height);
+          const dw = bg.width * scale;
+          const dh = bg.height * scale;
+          ctx.drawImage(bg, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        }
+        // Subtle grounding vignette so fighters pop clearly
+        if (stage.ambientTint) {
+          ctx.fillStyle = stage.ambientTint;
+          ctx.fillRect(0, 0, W, H);
+        }
+        const grad = ctx.createLinearGradient(0, stage.floorY - 60, 0, H);
+        grad.addColorStop(0, "rgba(0,0,0,0)");
+        grad.addColorStop(1, "rgba(0,0,0,0.48)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, stage.floorY - 60, W, H - (stage.floorY - 60));
+
+        // Live stage animations (concert lights, stove glow)
+        this._drawStageAnimations(ctx, W, H, stage);
+      } else {
+        // Atmospheric procedural fallback arena
+        const sky = ctx.createLinearGradient(0, 0, 0, stage.floorY);
+        sky.addColorStop(0, stage.skyTop);
+        sky.addColorStop(1, stage.skyBottom);
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        // Moon / eclipse glow
+        ctx.save();
+        const mx = stage.id === "the_pit" ? W * 0.72 : W * 0.5;
+        const my = 148;
+        const mg = ctx.createRadialGradient(mx, my, 12, mx, my, 150);
+        mg.addColorStop(0, stage.moonColor);
+        mg.addColorStop(0.35, "rgba(255,255,255,0.12)");
+        mg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.arc(mx, my, 150, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Distant silhouette pillars / mountains
+        ctx.fillStyle = "rgba(8, 8, 14, 0.72)";
+        for (let i = 0; i < 8; i++) {
+          const px = i * 185 + 24;
+          const ph = 180 + (i % 3) * 55;
+          ctx.fillRect(px, stage.floorY - ph, 54, ph);
+        }
+
+        // Stone combat floor with perspective grid lines
+        const floorGrad = ctx.createLinearGradient(0, stage.floorY, 0, H);
+        floorGrad.addColorStop(0, stage.groundEdgeColor);
+        floorGrad.addColorStop(0.08, stage.groundColor);
+        floorGrad.addColorStop(1, "#0b0b0e");
+        ctx.fillStyle = floorGrad;
+        ctx.fillRect(0, stage.floorY, W, H - stage.floorY);
+
+        ctx.strokeStyle = "rgba(255,255,255,0.06)";
+        ctx.lineWidth = 2;
+        for (let i = -6; i <= 6; i++) {
+          ctx.beginPath();
+          ctx.moveTo(W / 2 + i * 110, stage.floorY);
+          ctx.lineTo(W / 2 + i * 240, H);
+          ctx.stroke();
+        }
+      }
+
+      // Ambient particles (mist or rising embers)
+      for (const a of this.ambient) {
+        a.x += a.vx;
+        a.y += stage.particles === "embers" ? a.vy : a.vy * 0.2;
+        if (a.y < 0) { a.y = stage.floorY; a.x = Math.random() * W; }
+        if (a.x < 0) a.x = W;
+        if (a.x > W) a.x = 0;
+        ctx.fillStyle =
+          stage.particles === "embers"
+            ? `rgba(255, 120, 40, ${a.alpha})`
+            : `rgba(180, 200, 240, ${a.alpha * 0.25})`;
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    _getSkinAwareDamagedSprite(fighterId, poseKey, spriteImg, tier) {
+      const key = `${fighterId}:${poseKey}:t${tier}`;
+      if (this.damageCache.has(key)) return this.damageCache.get(key);
+
+      const c = document.createElement("canvas");
+      c.width = spriteImg.width;
+      c.height = spriteImg.height;
+      const g = c.getContext("2d");
+      g.drawImage(spriteImg, 0, 0);
+
+      try {
+        const imgData = g.getImageData(0, 0, c.width, c.height);
+        const d = imgData.data;
+        const w = c.width;
+        const h = c.height;
+
+        // Deterministic organic blotch noise (no random flicker, zero sliding!)
+        const noise = (x, y) => {
+          const s1 = Math.sin(x * 0.11 + y * 0.07) * Math.cos(x * 0.06 - y * 0.13);
+          const s2 = Math.sin(x * 0.27 - y * 0.21) * 0.5;
+          return (s1 + s2 + 1.5) / 3.0; // 0..1
+        };
+
+        for (let y = 0; y < h; y++) {
+          const yNorm = y / h;
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const a = d[idx + 3];
+            if (a < 40) continue;
+
+            const r = d[idx];
+            const gr = d[idx + 1];
+            const b = d[idx + 2];
+
+            // Detect natural human skin pixels (face, neck, forearms, knuckles)
+            const maxC = Math.max(r, gr, b);
+            const minC = Math.min(r, gr, b);
+            const isSkin =
+              r > 98 && gr > 48 && b > 26 &&
+              r > gr && r > b &&
+              (maxC - minC) > 18 &&
+              (r - gr) > 12 &&
+              yNorm < 0.62;
+
+            const n = noise(x, y);
+
+            if (isSkin) {
+              // SKIN ONLY: realistic bruising + subtle crimson grazes/blood streaks
+              if (tier >= 2 && n > (tier === 3 ? 0.58 : 0.68)) {
+                const k = tier === 3 ? 0.52 : 0.34;
+                // Deep crimson graze / blood scrape on skin
+                d[idx]     = Math.round(r * (1 - k) + 128 * k);
+                d[idx + 1] = Math.round(gr * (1 - k) + 14 * k);
+                d[idx + 2] = Math.round(b * (1 - k) + 18 * k);
+              } else if (n > 0.52) {
+                // Purplish-brown bruise darkening on skin
+                const k = tier * 0.1;
+                d[idx]     = Math.round(r * (1 - k * 0.65));
+                d[idx + 1] = Math.round(gr * (1 - k * 1.15));
+                d[idx + 2] = Math.round(b * (1 - k * 0.55));
+              }
+            } else {
+              // CLOTHING ONLY: gritty soot, dusty knee/chest scuffs & fabric wear (NO red blood blobs!)
+              const wearZone = yNorm > 0.24 && yNorm < 0.88;
+              if (wearZone && n > (tier === 3 ? 0.54 : tier === 2 ? 0.62 : 0.7)) {
+                const scuff = tier === 3 ? 0.34 : tier === 2 ? 0.24 : 0.15;
+                // Dusty charcoal/ashy scuff on dark clothes, soot smudge on light clothes
+                const lum = (r + gr + b) / 3;
+                const target = lum < 85 ? 115 : 32;
+                d[idx]     = Math.round(r * (1 - scuff) + target * scuff);
+                d[idx + 1] = Math.round(gr * (1 - scuff) + (target - 3) * scuff);
+                d[idx + 2] = Math.round(b * (1 - scuff) + (target - 6) * scuff);
+              }
+            }
+          }
+        }
+        g.putImageData(imgData, 0, 0);
+      } catch (_) {
+        // file:// fallback (tainted canvas): realistic source-atop scuffs on clothing + skin grazes on face/hands
+        g.globalCompositeOperation = "source-atop";
+        const w = c.width;
+        const h = c.height;
+        const sc = tier === 3 ? 0.36 : tier === 2 ? 0.25 : 0.15;
+        // Dusty/soot fabric scuffs strictly on torso & knees (no red on clothing!)
+        for (const [fx, fy, fr] of [[0.46, 0.42, 0.24], [0.54, 0.56, 0.2], [0.42, 0.72, 0.22], [0.58, 0.74, 0.2]]) {
+          const grd = g.createRadialGradient(w * fx, h * fy, 2, w * fx, h * fy, w * fr);
+          grd.addColorStop(0, `rgba(38, 30, 24, ${sc})`);
+          grd.addColorStop(1, "rgba(38, 30, 24, 0)");
+          g.fillStyle = grd;
+          g.fillRect(0, 0, w, h);
+        }
+        // Subtle bruise + crimson graze on upper face/cheek zone only (Tier 2 & 3)
+        if (tier >= 2) {
+          const ba = tier === 3 ? 0.42 : 0.26;
+          const fg = g.createRadialGradient(w * 0.48, h * 0.13, 2, w * 0.48, h * 0.13, w * 0.12);
+          fg.addColorStop(0, `rgba(135, 16, 18, ${ba})`);
+          fg.addColorStop(0.6, `rgba(72, 20, 28, ${ba * 0.5})`);
+          fg.addColorStop(1, "rgba(0,0,0,0)");
+          g.fillStyle = fg;
+          g.fillRect(0, 0, w, h);
+        }
+        g.globalCompositeOperation = "source-over";
+      }
+
+      if (this.damageCache.size > 90) this.damageCache.clear();
+      this.damageCache.set(key, c);
+      return c;
+    }
+
+    _drawFloorMarks(ctx, marks) {
+      ctx.save();
+      for (const m of marks) {
+        ctx.globalAlpha = m.alpha;
+        ctx.fillStyle = m.color;
+        ctx.beginPath();
+        ctx.ellipse(m.x, m.y, m.rx, m.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawStageAnimations(ctx, W, H, stage) {
+      const t = this.tick;
+      const beat = this.sound ? this.sound.getBeatPulse() : Math.max(0, Math.sin(t * 0.14));
+
+      if (stage.id === "pub") {
+        // Sweeping Concert Spotlights & Pulsing Purple/Blue Floor Reflections
+        const cheer = this.crowdExcitement;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+
+        const beams = [
+          { x: 525, y: 84, color: "rgba(56, 189, 248, ", speed: 0.022, phase: 0 },
+          { x: 690, y: 82, color: "rgba(192, 132, 252, ", speed: 0.018, phase: 1.8 },
+          { x: 870, y: 84, color: "rgba(232, 121, 249, ", speed: 0.025, phase: 3.4 }
+        ];
+        for (const b of beams) {
+          const swing = Math.sin(t * b.speed + b.phase) * 145;
+          const alpha = 0.07 + beat * 0.065 + cheer * 0.04;
+          const grad = ctx.createLinearGradient(b.x, b.y, b.x + swing, 620);
+          grad.addColorStop(0, `${b.color}${alpha * 1.4})`);
+          grad.addColorStop(0.65, `${b.color}${alpha * 0.55})`);
+          grad.addColorStop(1, `${b.color}0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(b.x - 10, b.y);
+          ctx.lineTo(b.x + 10, b.y);
+          ctx.lineTo(b.x + swing + 115, 650);
+          ctx.lineTo(b.x + swing - 115, 650);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Pulsing floor reflection pool on the wooden pub floor
+        const floorGlow = ctx.createRadialGradient(660, 625, 20, 660, 625, 360);
+        floorGlow.addColorStop(0, `rgba(192, 132, 252, ${0.11 + beat * 0.1})`);
+        floorGlow.addColorStop(0.5, `rgba(56, 189, 248, ${0.06 + beat * 0.06})`);
+        floorGlow.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = floorGlow;
+        ctx.fillRect(260, 520, 820, 200);
+
+        ctx.restore();
+      } else if (stage.id === "bonk") {
+        // Warm flickering firelight from the wood-burning stoves
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const flicker = 0.09 + Math.sin(t * 0.19) * 0.03 + Math.sin(t * 0.43) * 0.02;
+        const glow = ctx.createRadialGradient(640, 510, 30, 640, 560, 420);
+        glow.addColorStop(0, `rgba(255, 120, 30, ${flicker})`);
+        glow.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(180, 300, 920, 400);
+        ctx.restore();
+      } else if (stage.id === "hollywood_bowl") {
+        // Subtle pulsing neon pink & cyan floor shimmer on the bowling approach
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const shimmer = 0.06 + beat * 0.06;
+        const ng = ctx.createRadialGradient(640, 620, 20, 640, 620, 420);
+        ng.addColorStop(0, `rgba(236, 72, 153, ${shimmer})`);
+        ng.addColorStop(0.55, `rgba(56, 189, 248, ${shimmer * 0.7})`);
+        ng.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = ng;
+        ctx.fillRect(180, 500, 920, 220);
+        ctx.restore();
+      }
+    }
+
+    _drawShadow(ctx, f, floorY) {
+      const airHeight = Math.max(0, floorY - f.y);
+      const airRatio = Math.max(0.28, 1 - airHeight / 340);
+      const footY = floorY + (f.def.sprites?.offsetY || 0) - 5;
+
+      ctx.save();
+
+      // 1. Tight contact shadow (ambient occlusion hugging directly under both boots)
+      const contactW = 92 * airRatio;
+      const contactH = 15 * airRatio;
+      ctx.save();
+      ctx.translate(f.x, footY);
+      ctx.scale(1, contactH / Math.max(1, contactW));
+      const ao = ctx.createRadialGradient(0, 0, 8, 0, 0, contactW);
+      ao.addColorStop(0, `rgba(0, 0, 0, ${0.72 * airRatio})`);
+      ao.addColorStop(0.6, `rgba(0, 0, 0, ${0.34 * airRatio})`);
+      ao.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = ao;
+      ctx.beginPath();
+      ctx.arc(0, 0, contactW, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 2. Real-time projected silhouette shadow receding BACKWARD onto the floor plane
+      const resolved = this._resolveSpritePose(f);
+      const spriteImg = resolved.img;
+      const poseKey = resolved.key;
+
+      if (spriteImg && f.dissolveProgress < 0.95) {
+        const cfgScale = f.def.sprites?.scale || 1.0;
+        const refHeight = f.def.sprites?.refHeight;
+        let drawW, drawH;
+        if (refHeight) {
+          const pxScale = (f.stats.height * cfgScale) / refHeight;
+          drawW = spriteImg.width * pxScale;
+          drawH = spriteImg.height * pxScale;
+        } else {
+          drawH = f.stats.height * cfgScale;
+          drawW = drawH * (spriteImg.width / Math.max(1, spriteImg.height));
+        }
+
+        const sctx = this.shadowCtx;
+        const sw = Math.min(512, Math.ceil(drawW));
+        const sh = Math.min(512, Math.ceil(drawH));
+        sctx.clearRect(0, 0, 512, 512);
+        sctx.globalCompositeOperation = "source-over";
+        sctx.drawImage(spriteImg, 0, 0, sw, sh);
+        sctx.globalCompositeOperation = "source-in";
+        sctx.fillStyle = "#050408";
+        sctx.fillRect(0, 0, sw, sh);
+        sctx.globalCompositeOperation = "source-over";
+
+        // Cast shadow receding back onto the floor behind the boots (never dangling below!)
+        const lightSkew = ((f.x - 640) / 640) * 0.28;
+        const flip = f.facing * (f.def.sprites?.facingRightByDefault === false ? -1 : 1);
+        const anchorX = f.def.sprites?.anchors?.[poseKey] ?? 0.5;
+
+        ctx.translate(f.x, footY + 1);
+        ctx.transform(1, 0, lightSkew, 1, 0, 0);
+        ctx.scale(flip, 0.18 * airRatio);
+        ctx.globalAlpha = 0.38 * airRatio * (1 - f.dissolveProgress);
+        ctx.filter = `blur(${2 + Math.round(airHeight / 50)}px)`;
+        ctx.drawImage(this.shadowCanvas, 0, 0, sw, sh, -drawW * anchorX, -drawH - airHeight * 0.25, drawW, drawH);
+        ctx.filter = "none";
+      }
+
+      ctx.restore();
+    }
+
+    _resolveSpritePose(f) {
+      // Multi-frame animation resolver: smooth startup -> impact -> retract -> idle (no double hits!)
+      const id = f.def.id;
+      const has = (key) => this.assets.images.get(`fighter:${id}:${key}`) || null;
+
+      if (f.ultimateAuraFrames > 0 && has("ultimate")) {
+        return { img: has("ultimate"), key: "ultimate" };
+      }
+
+      if (f.state === "victory") {
+        if (has("victory")) return { img: has("victory"), key: "victory" };
+        return { img: this.assets.getFighterPose(id, "idle"), key: "idle" };
+      }
+
+      if (f.state === "idle") {
+        return { img: this.assets.getFighterPose(id, "idle"), key: "idle" };
+      }
+
+      if (f.state === "walk") {
+        const seq = ["walk_1", "walk_2", "walk_3", "walk_2"];
+        const key = seq[Math.floor(f.walkCycle * 0.45) % seq.length];
+        if (has(key)) return { img: has(key), key };
+        return { img: this.assets.getFighterPose(id, "walk"), key: "walk" };
+      }
+
+      if ((f.state === "attack" || f.state === "special") && f.currentMove) {
+        const m = f.currentMove;
+        const p = f.pose;
+        const activeEnd = m.startup + m.active + 2; // brief 2-frame hold so impact reads crisply
+
+        let windupKey = null;
+        if (p === "punch_high" || p === "punch_low" || p === "throw") windupKey = "punch_windup";
+        else if (p === "kick_high" || p === "kick_low" || p === "jump_kick") windupKey = "kick_chamber";
+        else if (p === "uppercut") windupKey = "uppercut_windup";
+
+        if (f.stateFrame < m.startup) {
+          if (windupKey && has(windupKey)) return { img: has(windupKey), key: windupKey };
+          return { img: this.assets.getFighterPose(id, p), key: p };
+        }
+        if (f.stateFrame < activeEnd) {
+          return { img: this.assets.getFighterPose(id, p), key: p };
+        }
+        // Recovery: smoothly retract through windup, then settle back into idle (never re-trigger punch/kick!)
+        if (windupKey && has(windupKey) && f.stateFrame < activeEnd + 5) {
+          return { img: has(windupKey), key: windupKey };
+        }
+        return { img: this.assets.getFighterPose(id, "idle"), key: "idle" };
+      }
+
+      const exact = has(f.pose);
+      if (exact) return { img: exact, key: f.pose };
+      return { img: this.assets.getFighterPose(id, f.pose), key: f.pose };
+    }
+
+    _drawAfterimages(ctx, f) {
+      if (!f.afterimages || !f.afterimages.length) return;
+      const cfgScale = f.def.sprites?.scale || 1.0;
+      const refHeight = f.def.sprites?.refHeight;
+      const accent = f.def.palette?.accent || "#60a5fa";
+
+      for (const g of f.afterimages) {
+        const img = this.assets.getFighterPose(f.def.id, g.pose || "walk_1");
+        if (!img) continue;
+        let drawW, drawH;
+        if (refHeight) {
+          const pxScale = (f.stats.height * cfgScale) / refHeight;
+          drawW = img.width * pxScale;
+          drawH = img.height * pxScale;
+        } else {
+          drawH = f.stats.height * cfgScale;
+          drawW = drawH * (img.width / Math.max(1, img.height));
+        }
+        const anchorX = f.def.sprites?.anchors?.[g.pose] ?? 0.5;
+        ctx.save();
+        ctx.translate(g.x, g.y);
+        ctx.scale(g.facing, 1);
+        ctx.globalAlpha = (g.life / 12) * 0.34;
+        ctx.filter = `drop-shadow(0 0 8px ${accent}) brightness(1.3)`;
+        ctx.drawImage(img, -drawW * anchorX, -drawH + (f.def.sprites?.offsetY || 0), drawW, drawH);
+        ctx.restore();
+      }
+    }
+
+    _drawFlairArc(ctx, f) {
+      if (f.state !== "attack" || !f.currentMove || !f.currentMove.flair) return;
+      const m = f.currentMove;
+      if (f.stateFrame < m.startup - 1 || f.stateFrame > m.startup + m.active + 2) return;
+      const accent = f.def.palette?.accent || "#fde047";
+
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.scale(f.facing, 1);
+      ctx.globalCompositeOperation = "lighter";
+
+      if (m.flair === "haymaker") {
+        // Blazing horizontal haymaker shock-streak
+        const grad = ctx.createLinearGradient(25, -240, 195, -240);
+        grad.addColorStop(0, "rgba(255,255,255,0)");
+        grad.addColorStop(0.55, accent);
+        grad.addColorStop(1, "#ffffff");
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 14;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(30, -245);
+        ctx.quadraticCurveTo(110, -268, 190, -238);
+        ctx.stroke();
+      } else if (m.flair === "overheadKick") {
+        // Sweeping overhead crescent kick slash
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 10;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(48, -225, 132, -1.25, 0.25);
+        ctx.stroke();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(48, -225, 132, -1.1, 0.18);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawFighter(ctx, f) {
+      const resolved = this._resolveSpritePose(f);
+      const spriteImg = resolved.img;
+      const poseKey = resolved.key;
+      ctx.save();
+
+      // Dissolve fade during fatality
+      if (f.dissolveProgress > 0) {
+        ctx.globalAlpha = Math.max(0, 1 - f.dissolveProgress);
+      }
+
+      // Dizzy wobble
+      const dizzyOffset = f.state === "dizzy" ? Math.sin(this.tick * 0.25) * 6 : 0;
+      ctx.translate(f.x + dizzyOffset, f.y);
+
+      const flip = f.facing * (f.def.sprites?.facingRightByDefault === false ? -1 : 1);
+      ctx.scale(flip, 1);
+
+      if (spriteImg) {
+        // Consistent real-world human scale across all poses (fixes crouch shrinking!)
+        const cfgScale = f.def.sprites?.scale || 1.0;
+        const refHeight = f.def.sprites?.refHeight;
+        let drawW, drawH;
+
+        if (refHeight) {
+          const pxScale = (f.stats.height * cfgScale) / refHeight;
+          drawW = spriteImg.width * pxScale;
+          drawH = spriteImg.height * pxScale;
+        } else {
+          const targetH = f.stats.height * cfgScale;
+          const aspect = spriteImg.width / Math.max(1, spriteImg.height);
+          drawH = targetH;
+          drawW = drawH * aspect;
+          if (f.isCrouching() && poseKey !== "crouch") {
+            drawH = targetH * 0.78;
+          }
+        }
+
+        // Subtle procedural polish without distorting dedicated poses
+        const hasDedicatedWalk = poseKey.startsWith("walk_");
+        const hasDedicatedKO = poseKey === "ko" && this.assets.images.get(`fighter:${f.def.id}:ko`);
+
+        if (f.state === "walk" && !hasDedicatedWalk) {
+          const bob = Math.abs(Math.sin(f.walkCycle)) * 4;
+          ctx.translate(0, -bob);
+        } else if (f.state === "hitstun") {
+          ctx.translate(-6, 0);
+          ctx.rotate(-0.05);
+        } else if ((f.state === "knockdown" || f.state === "dead") && !hasDedicatedKO) {
+          ctx.translate(0, -24);
+          ctx.rotate(-Math.PI / 2);
+        } else if (f.state === "idle") {
+          // Smooth breathing sway (heavier when battered!)
+          const fatigue = 1 + (f.battleWear || 0) * 1.1;
+          const breath = Math.sin(this.tick * (0.08 * fatigue) + f.slot) * (0.008 * fatigue);
+          ctx.scale(1 - breath * 0.5, 1 + breath);
+        }
+
+        if (f.hitFlash > 0) {
+          ctx.filter = "brightness(2.2) contrast(1.2)";
+        } else if (f.ultimateAuraFrames > 0) {
+          const auraC = f.ultimateAuraColor || "#facc15";
+          const pulse = 1 + Math.sin(this.tick * 0.5) * 0.04;
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          const ag = ctx.createRadialGradient(0, -drawH * 0.5, 18, 0, -drawH * 0.5, drawH * 0.65 * pulse);
+          ag.addColorStop(0, auraC);
+          ag.addColorStop(0.55, auraC + "66");
+          ag.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = ag;
+          ctx.beginPath();
+          ctx.ellipse(0, -drawH * 0.5, drawW * 0.85 * pulse, drawH * 0.64 * pulse, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          ctx.scale(1.07, 1.07);
+          ctx.filter = `drop-shadow(0 0 18px ${auraC}) brightness(1.18) contrast(1.12)`;
+        }
+
+        // Draw anchored to torso/pelvis pivot so body stays grounded during attacks & walks
+        const anchorX = f.def.sprites?.anchors?.[poseKey] ?? 0.5;
+        const wear = f.battleWear || 0;
+        const dmgTier = wear > 0.65 ? 3 : wear > 0.4 ? 2 : wear > 0.2 ? 1 : 0;
+
+        if (dmgTier > 0 && f.ultimateAuraFrames <= 0) {
+          const dmgSprite = this._getSkinAwareDamagedSprite(f.def.id, poseKey, spriteImg, dmgTier);
+          ctx.drawImage(dmgSprite, -drawW * anchorX, -drawH + (f.def.sprites?.offsetY || 0), drawW, drawH);
+
+          // Occasional sweat/exhaustion mist when heavily battered (Tier 3)
+          if (dmgTier === 3 && this.tick % 16 === f.slot * 8) {
+            this.particles.push({
+              x: f.x + (Math.random() - 0.5) * 34,
+              y: f.y - drawH * 0.82,
+              vx: (Math.random() - 0.5) * 1.4,
+              vy: -1.4 - Math.random() * 1.2,
+              gravity: 0.14,
+              size: 2.2,
+              color: "rgba(226, 232, 240, 0.75)",
+              life: 24,
+              maxLife: 24
+            });
+          }
+        } else {
+          ctx.drawImage(spriteImg, -drawW * anchorX, -drawH + (f.def.sprites?.offsetY || 0), drawW, drawH);
+        }
+        ctx.filter = "none";
+
+        // Seamless additive blast flare blending the feathered forward edge of Ultimate Forms
+        if (f.ultimateAuraFrames > 0) {
+          const auraC = f.ultimateAuraColor || "#facc15";
+          const edgeX = drawW * (1 - anchorX) - 24;
+          const midY = -drawH * 0.62;
+          const pulse = 0.85 + Math.sin(this.tick * 0.65) * 0.25;
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          const bg = ctx.createRadialGradient(edgeX, midY, 8, edgeX + 35, midY, 135 * pulse);
+          bg.addColorStop(0, "rgba(255,255,255,0.85)");
+          bg.addColorStop(0.32, auraC + "cc");
+          bg.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.ellipse(edgeX + 25, midY, 130 * pulse, 72 * pulse, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      } else {
+        // Articulated shaded placeholder fighter (looks clean and readable immediately)
+        this._drawProceduralFighter(ctx, f);
+      }
+
+      ctx.restore();
+    }
+
+    _drawProceduralFighter(ctx, f) {
+      const p = f.def.palette;
+      const h = f.stats.height;
+      const scale = h / 172;
+      ctx.scale(scale, scale);
+
+      if (f.state === "knockdown" || f.state === "dead") {
+        ctx.translate(0, -18);
+        ctx.rotate(-Math.PI / 2);
+      }
+
+      const crouch = f.isCrouching() ? 42 : 0;
+      const breath = f.state === "idle" ? Math.sin(this.tick * 0.09 + f.slot * 2) * 3 : 0;
+      const walk = f.state === "walk" ? Math.sin(f.walkCycle) * 18 : 0;
+      const hitLean = f.state === "hitstun" ? -12 : 0;
+
+      const hipY = -78 + crouch * 0.65;
+      const shoulderY = -132 + crouch + breath;
+      const headY = shoulderY - 22;
+
+      const flashColor = f.hitFlash > 0 ? "#ffffff" : null;
+
+      // Helper for shaded limbs
+      const limb = (x1, y1, x2, y2, width, color) => {
+        ctx.strokeStyle = flashColor || color;
+        ctx.lineWidth = width;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      };
+
+      // Legs
+      let backFootX = -16 - walk;
+      let backFootY = -6;
+      let frontFootX = 18 + walk;
+      let frontFootY = -6;
+
+      if (f.pose === "kick_high") { frontFootX = 82; frontFootY = -126; }
+      else if (f.pose === "kick_low") { frontFootX = 78; frontFootY = -42; }
+      else if (f.pose === "sweep") { frontFootX = 88; frontFootY = -14; }
+      else if (f.pose === "jump_kick") { frontFootX = 74; frontFootY = -68; backFootY = -36; }
+
+      limb(-6 + hitLean * 0.3, hipY, backFootX, backFootY, 16, p.secondary);
+      limb(6 + hitLean * 0.3, hipY, frontFootX, frontFootY, 17, p.secondary);
+
+      // Torso (tapered martial artist chest)
+      ctx.fillStyle = flashColor || p.secondary;
+      ctx.beginPath();
+      ctx.moveTo(-20 + hitLean, shoulderY);
+      ctx.lineTo(22 + hitLean, shoulderY);
+      ctx.lineTo(14 + hitLean * 0.4, hipY);
+      ctx.lineTo(-14 + hitLean * 0.4, hipY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Colored vest / tabard accent
+      ctx.fillStyle = flashColor || p.primary;
+      ctx.beginPath();
+      ctx.moveTo(-14 + hitLean, shoulderY + 2);
+      ctx.lineTo(16 + hitLean, shoulderY + 2);
+      ctx.lineTo(8 + hitLean * 0.4, hipY + 14);
+      ctx.lineTo(-8 + hitLean * 0.4, hipY + 14);
+      ctx.closePath();
+      ctx.fill();
+
+      // Head + mask/visor
+      ctx.fillStyle = flashColor || p.skin;
+      ctx.beginPath();
+      ctx.arc(2 + hitLean, headY, 16, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Hood/Headband + glowing eyes
+      ctx.fillStyle = flashColor || p.primary;
+      ctx.fillRect(-14 + hitLean, headY - 12, 32, 7);
+      ctx.fillStyle = p.accent;
+      ctx.fillRect(6 + hitLean, headY - 4, 8, 3);
+
+      // Arms
+      let frontHandX = 34 + hitLean;
+      let frontHandY = shoulderY + 22;
+      let backHandX = -18 + hitLean;
+      let backHandY = shoulderY + 26;
+
+      if (f.pose === "block") {
+        frontHandX = 24; frontHandY = shoulderY - 4;
+        backHandX = 16; backHandY = shoulderY + 6;
+      } else if (f.pose === "punch_high") {
+        frontHandX = 86; frontHandY = shoulderY - 2;
+      } else if (f.pose === "punch_low") {
+        frontHandX = 82; frontHandY = shoulderY + 26;
+      } else if (f.pose === "uppercut") {
+        frontHandX = 54; frontHandY = shoulderY - 58;
+      } else if (f.pose === "special") {
+        frontHandX = 76; frontHandY = shoulderY + 8;
+        backHandX = 64; backHandY = shoulderY + 18;
+      } else if (f.pose === "throw") {
+        frontHandX = 62; frontHandY = shoulderY + 6;
+      }
+
+      limb(-12 + hitLean, shoulderY + 6, backHandX, backHandY, 13, p.skin);
+      limb(14 + hitLean, shoulderY + 6, frontHandX, frontHandY, 14, p.skin);
+
+      // Glowing fist aura on specials
+      if (f.state === "special") {
+        ctx.fillStyle = p.accent;
+        ctx.beginPath();
+        ctx.arc(frontHandX, frontHandY, 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    _drawProjectile(ctx, p, floorY) {
+      if (p.kind === "dogAssist") {
+        const img = this.assets.getProp(p.dogName);
+        const gallop = Math.abs(Math.sin((p.age || 0) * 0.45)) * 12;
+        const tilt = Math.sin((p.age || 0) * 0.45) * 0.08;
+
+        ctx.save();
+        // Ground shadow under sprinting dog
+        ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+        ctx.beginPath();
+        ctx.ellipse(p.x, floorY + 2, 54, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.translate(p.x, floorY - gallop);
+        ctx.scale(p.facing || 1, 1);
+        ctx.rotate(tilt);
+
+        if (img) {
+          const targetH = p.isSuper ? 128 : 115;
+          const aspect = img.width / Math.max(1, img.height);
+          const drawW = targetH * aspect;
+          if (p.isSuper) {
+            // Golden speed-aura trail for 100% PACK ATTACK!
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            const trail = ctx.createRadialGradient(-25, -targetH * 0.5, 10, -25, -targetH * 0.5, drawW * 0.72);
+            trail.addColorStop(0, "rgba(250, 204, 21, 0.55)");
+            trail.addColorStop(1, "rgba(250, 204, 21, 0)");
+            ctx.fillStyle = trail;
+            ctx.beginPath();
+            ctx.ellipse(-25, -targetH * 0.5, drawW * 0.72, targetH * 0.65, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+            ctx.filter = "drop-shadow(0 0 10px rgba(250, 204, 21, 0.9))";
+          }
+          ctx.drawImage(img, -drawW / 2, -targetH, drawW, targetH);
+          ctx.filter = "none";
+        } else {
+          // Clean fallback dog silhouette (Hera = black/white/tan, Bear = white/dappled grey)
+          const isHera = p.dogName === "hera";
+          ctx.fillStyle = isHera ? "#1c1c20" : "#e5e1d8";
+          ctx.beginPath();
+          ctx.ellipse(0, -46, 46, 22, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Chest/neck
+          ctx.fillStyle = isHera ? "#f3f4f6" : "#d6d1c4";
+          ctx.beginPath();
+          ctx.ellipse(26, -54, 18, 22, -0.3, 0, Math.PI * 2);
+          ctx.fill();
+          // Head + snout
+          ctx.fillStyle = isHera ? "#262320" : "#c7b9a5";
+          ctx.beginPath();
+          ctx.ellipse(46, -72, 18, 12, 0.1, 0, Math.PI * 2);
+          ctx.fill();
+          // Ears (Hera pointy, Bear folded)
+          ctx.fillStyle = isHera ? "#111" : "#6b5e50";
+          ctx.beginPath();
+          ctx.moveTo(36, -80);
+          ctx.lineTo(isHera ? 40 : 30, isHera ? -100 : -86);
+          ctx.lineTo(48, -80);
+          ctx.fill();
+          // Harness
+          ctx.strokeStyle = "#7c5c34";
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(8, -62);
+          ctx.lineTo(18, -32);
+          ctx.stroke();
+          // Running legs
+          const stride = Math.sin((p.age || 0) * 0.55) * 20;
+          ctx.strokeStyle = isHera ? "#f3f4f6" : "#d6d1c4";
+          ctx.lineWidth = 8;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(24, -34); ctx.lineTo(32 + stride, -6);
+          ctx.moveTo(-26, -34); ctx.lineTo(-34 - stride, -6);
+          ctx.stroke();
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "cake") {
+        const img = this.assets.getProp("cake");
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.age || 0) * 0.16 * (p.facing || 1));
+        if (img) {
+          const h = p.isSuper ? 84 : 72;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "homewares") {
+        const img = this.assets.getProp("cushion");
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.age || 0) * 0.22 * (p.facing || 1));
+        if (img) {
+          const h = p.isSuper ? 86 : 74;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "football") {
+        const img = this.assets.getProp("football");
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.save();
+        ctx.scale(p.facing || 1, 1);
+        const tg = ctx.createLinearGradient(-72, 0, 0, 0);
+        tg.addColorStop(0, "rgba(59, 130, 246, 0)");
+        tg.addColorStop(1, "rgba(96, 165, 250, 0.5)");
+        ctx.fillStyle = tg;
+        ctx.beginPath();
+        ctx.ellipse(-36, 0, 40, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.rotate((p.age || 0) * 0.38 * (p.facing || 1));
+        if (img) {
+          const s = p.isSuper ? 64 : 54;
+          ctx.drawImage(img, -s / 2, -s / 2, s, s);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "firelog") {
+        const img = this.assets.getProp("firelog");
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.save();
+        ctx.scale(p.facing || 1, 1);
+        ctx.globalCompositeOperation = "lighter";
+        const ft = ctx.createRadialGradient(-24, 0, 6, -24, 0, 66);
+        ft.addColorStop(0, "rgba(254, 240, 138, 0.75)");
+        ft.addColorStop(0.5, "rgba(249, 115, 22, 0.55)");
+        ft.addColorStop(1, "rgba(220, 38, 38, 0)");
+        ctx.fillStyle = ft;
+        ctx.beginPath();
+        ctx.ellipse(-24, 0, 62, 30, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.rotate((p.age || 0) * 0.24 * (p.facing || 1));
+        if (img) {
+          const h = 92;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "nail") {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.scale(p.facing || 1, 1);
+
+        // High-velocity motion streak
+        const streakLen = p.isSuper ? 68 : 48;
+        const grad = ctx.createLinearGradient(-streakLen, 0, 18, 0);
+        grad.addColorStop(0, "rgba(255, 255, 255, 0)");
+        grad.addColorStop(0.65, p.isSuper ? "rgba(250, 204, 21, 0.75)" : "rgba(148, 163, 184, 0.65)");
+        grad.addColorStop(1, "#ffffff");
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = p.isSuper ? 5 : 3.5;
+        ctx.beginPath();
+        ctx.moveTo(-streakLen, 0);
+        ctx.lineTo(18, 0);
+        ctx.stroke();
+
+        // Steel nail head & pointed shank
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(-16, -6, 4, 12);
+        ctx.fillRect(-12, -2, 26, 4);
+        ctx.beginPath();
+        ctx.moveTo(14, -2);
+        ctx.lineTo(24, 0);
+        ctx.lineTo(14, 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "parcel") {
+        const img = this.assets.getProp("bonk_parcel");
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.age || 0) * 0.22 * (p.facing || 1));
+        if (img) {
+          const h = 84;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        } else {
+          ctx.fillStyle = "#b45309";
+          ctx.fillRect(-28, -22, 56, 44);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "pan") {
+        const img = this.assets.getProp("frying_pan");
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.age || 0) * 0.35 * (p.facing || 1));
+        ctx.filter = "drop-shadow(0 0 12px #60a5fa)";
+        if (img) {
+          const h = 92;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        }
+        ctx.filter = "none";
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "snowboardSlash") {
+        const img = this.assets.getProp("snowboard");
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.scale(p.facing || 1, 1);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const g = ctx.createRadialGradient(-18, 0, 6, -18, 0, 74);
+        g.addColorStop(0, "rgba(224, 242, 254, 0.8)");
+        g.addColorStop(0.55, "rgba(56, 189, 248, 0.5)");
+        g.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(-18, 0, 78, 34, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        if (img) {
+          const w = 138;
+          const h = w * (img.height / Math.max(1, img.width));
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "viralPlay") {
+        const img = this.assets.getProp("youtube_play");
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.scale(p.facing || 1, 1);
+        ctx.filter = "drop-shadow(0 0 14px #facc15)";
+        if (img) {
+          const h = 76;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        }
+        ctx.filter = "none";
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "bbqSear") {
+        const img = this.assets.getProp("big_green_egg");
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const g = ctx.createRadialGradient(0, 0, 6, 0, 0, 56);
+        g.addColorStop(0, "rgba(254, 240, 138, 0.85)");
+        g.addColorStop(0.5, "rgba(249, 115, 22, 0.65)");
+        g.addColorStop(1, "rgba(34, 197, 94, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, 56, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.rotate((p.age || 0) * 0.2 * (p.facing || 1));
+        if (img) {
+          const h = 84;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "celticBall") {
+        const img = this.assets.getProp("celtic_ball");
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.age || 0) * 0.4 * (p.facing || 1));
+        ctx.filter = "drop-shadow(0 0 14px #22c55e)";
+        if (img) {
+          const s = 66;
+          ctx.drawImage(img, -s / 2, -s / 2, s, s);
+        }
+        ctx.filter = "none";
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "rulerYoghurt") {
+        const img = this.assets.getProp("folding_ruler");
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.scale(p.facing || 1, 1);
+        ctx.rotate(Math.sin((p.age || 0) * 0.3) * 0.14);
+        if (img) {
+          const w = 132;
+          const h = w * (img.height / Math.max(1, img.width));
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "tool") {
+        const img = this.assets.getProp("tools");
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.age || 0) * 0.38 * (p.facing || 1));
+        ctx.filter = "drop-shadow(0 0 10px #f59e0b)";
+        if (img) {
+          const h = 86;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        }
+        ctx.filter = "none";
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "stoveWave") {
+        const img = this.assets.getProp("stove");
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const g = ctx.createRadialGradient(0, 0, 8, 0, 0, 60);
+        g.addColorStop(0, "rgba(254, 249, 195, 0.8)");
+        g.addColorStop(0.5, "rgba(249, 115, 22, 0.55)");
+        g.addColorStop(1, "rgba(220, 38, 38, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, 60, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        if (img) {
+          const h = 92;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "invoiceSlash") {
+        const img = this.assets.getProp("overdue_invoice");
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.age || 0) * 0.25 * (p.facing || 1));
+        ctx.filter = "drop-shadow(0 0 12px #06b6d4)";
+        if (img) {
+          const h = 84;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        }
+        ctx.filter = "none";
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "stageProp") {
+        const img = p.propKey ? this.assets.getProp(p.propKey) : null;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.age || 0) * (p.propStyle === "bowling" ? 0.35 : 0.16) * (p.facing || 1));
+        ctx.filter = `drop-shadow(0 0 14px ${p.cfg.color || "#facc15"})`;
+        if (img) {
+          const h = 112;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        } else if (p.propStyle === "barrel") {
+          ctx.fillStyle = "#78350f";
+          ctx.strokeStyle = "#d97706";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.roundRect(-36, -44, 72, 88, 16);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#374151";
+          ctx.fillRect(-37, -26, 74, 9);
+          ctx.fillRect(-37, 17, 74, 9);
+        } else if (p.propStyle === "bowling") {
+          const bg = ctx.createRadialGradient(-10, -10, 4, 0, 0, 32);
+          bg.addColorStop(0, "#f472b6");
+          bg.addColorStop(0.55, "#9d174d");
+          bg.addColorStop(1, "#1f0915");
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.arc(0, 0, 32, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#09090b";
+          ctx.beginPath();
+          ctx.arc(-8, -10, 4, 0, Math.PI * 2);
+          ctx.arc(6, -12, 4, 0, Math.PI * 2);
+          ctx.arc(-1, -1, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.filter = "none";
+        ctx.restore();
+        return;
+      }
+
+      ctx.save();
+      const grad = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, p.radius * 1.9);
+      grad.addColorStop(0, "#ffffff");
+      grad.addColorStop(0.4, p.cfg.color);
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    _drawForceLightning(ctx, lb) {
+      const sx = lb.owner.x + lb.owner.facing * 135;
+      const sy = lb.owner.y - 210;
+      const tx = lb.target.x;
+      const ty = lb.target.y - 185;
+
+      const beamColor = lb.color || "#60a5fa";
+      const labelText =
+        lb.kind === "stockTakeLaser"
+          ? "STOCK TAKE // COUNTING..."
+          : lb.kind === "cloudSyncDrain"
+            ? "XERO · CIN7 · SHOPIFY SYNC"
+            : "PLAYER ONE // OVERCLOCKED";
+
+      ctx.save();
+      // Targeting brackets around the opponent
+      ctx.strokeStyle = beamColor;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(tx - 68, ty - 95, 136, 190);
+      ctx.setLineDash([]);
+      ctx.font = "bold 11px monospace";
+      ctx.fillStyle = beamColor;
+      ctx.fillText(labelText, tx - 80, ty - 102);
+
+      // Multi-branch crackling arcs
+      ctx.globalCompositeOperation = "lighter";
+      for (let b = 0; b < 4; b++) {
+        ctx.strokeStyle = b === 0 ? "#ffffff" : beamColor;
+        ctx.lineWidth = b === 0 ? 3.5 : 2.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy + (b - 1.5) * 8);
+        const segs = 10;
+        for (let i = 1; i < segs; i++) {
+          const t = i / segs;
+          const jx = sx + (tx - sx) * t + (Math.random() - 0.5) * 18;
+          const jy = sy + (ty - sy) * t + (Math.random() - 0.5) * 44;
+          ctx.lineTo(jx, jy);
+        }
+        ctx.lineTo(tx, ty + (Math.random() - 0.5) * 35);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawFatalityCinematic(ctx, fc) {
+      if (fc.type === "ctrlAltDelete") {
+        ctx.save();
+        const pulse = 0.65 + Math.sin(fc.frame * 0.4) * 0.3;
+        ctx.strokeStyle = `rgba(56, 189, 248, ${pulse})`;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 4]);
+        ctx.strokeRect(fc.x - 105, fc.y - 355, 210, 355);
+        ctx.setLineDash([]);
+        ctx.font = "bold 14px monospace";
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillText("CAD WIREFRAME // TARGET LOCKED", fc.x - 125, fc.y - 384);
+        ctx.fillStyle = fc.stage === "delete" ? "#ef4444" : "#fde047";
+        ctx.fillText(fc.stage === "delete" ? "> EXECUTING CTRL+ALT+DELETE..." : "> PREPARING DIGITAL WIPE...", fc.x - 125, fc.y - 364);
+        if (fc.stage === "delete") {
+          const scanY = fc.y - 355 + ((fc.frame * 14) % 355);
+          ctx.fillStyle = "rgba(56, 189, 248, 0.85)";
+          ctx.fillRect(fc.x - 115, scanY, 230, 8);
+          ctx.fillStyle = "rgba(56, 189, 248, 0.18)";
+          ctx.fillRect(fc.x - 105, fc.y - 355, 210, scanY - (fc.y - 355));
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "avalancheDrop") {
+        const img = this.assets.getProp("snowboard");
+        ctx.save();
+        ctx.translate(fc.x, fc.y);
+        ctx.scale(fc.dir, 1);
+        const sg = ctx.createRadialGradient(-40, -110, 20, -40, -110, 220);
+        sg.addColorStop(0, "#ffffff");
+        sg.addColorStop(0.55, "#bae6fd");
+        sg.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(-20, -100, 210, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.rotate(-0.18);
+        if (img) {
+          const w = 310;
+          const h = w * (img.height / Math.max(1, img.width));
+          ctx.drawImage(img, -w / 2, -h - 15, w, h);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "bigGreenEgg") {
+        const img = this.assets.getProp("big_green_egg");
+        ctx.save();
+        const sy = fc.dropY;
+        ctx.fillStyle = "rgba(0,0,0,0.65)";
+        ctx.beginPath();
+        ctx.ellipse(fc.x, fc.y + 6, 130, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (img) {
+          const h = 365;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, fc.x - w / 2, sy - h, w, h);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "yoghurtScoop") {
+        const img = this.assets.getProp("folding_ruler");
+        ctx.save();
+        const reach = fc.progress * 520;
+        const startX = fc.dir === 1 ? fc.x - 520 : fc.x + 520;
+        const tipX = startX + fc.dir * reach;
+        if (img) {
+          ctx.save();
+          ctx.translate(tipX, fc.y - 165);
+          ctx.scale(fc.dir, 1);
+          const w = 440;
+          const h = w * (img.height / Math.max(1, img.width));
+          ctx.drawImage(img, -w + 40, -h / 2, w, h);
+          ctx.restore();
+        }
+        if (fc.stage === "impact") {
+          ctx.fillStyle = "rgba(254, 252, 232, 0.92)";
+          ctx.beginPath();
+          ctx.arc(fc.x, fc.y - 155, 130, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "writtenOff") {
+        ctx.save();
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(fc.x - 105, fc.y - 345, 210, 345);
+        ctx.font = "bold 14px monospace";
+        ctx.fillStyle = "#facc15";
+        ctx.fillText("STOCK TAKE // ITEM: RIVAL", fc.x - 110, fc.y - 372);
+        ctx.fillStyle = "#ef4444";
+        ctx.fillText("QTY: 0 — STATUS: WRITTEN OFF", fc.x - 110, fc.y - 352);
+        if (fc.stage === "lock") {
+          const ly = fc.y - 340 + ((fc.frame * 12) % 330);
+          ctx.fillStyle = "rgba(239, 68, 68, 0.8)";
+          ctx.fillRect(fc.x - 120, ly, 240, 5);
+        } else {
+          const img = this.assets.getProp("stove");
+          const sy = fc.dropY;
+          if (img) {
+            const targetH = 360;
+            const drawW = targetH * (img.width / Math.max(1, img.height));
+            ctx.drawImage(img, fc.x - drawW / 2, sy - targetH, drawW, targetH);
+          }
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "finalAudit") {
+        ctx.save();
+        ctx.strokeStyle = "#06b6d4";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(fc.x - 115, fc.y - 350, 230, 350);
+        ctx.font = "bold 14px monospace";
+        ctx.fillStyle = "#06b6d4";
+        ctx.fillText("XERO · CIN7 · SHOPIFY AUDIT", fc.x - 118, fc.y - 376);
+        ctx.fillStyle = "#10b981";
+        ctx.fillText("BALANCE DUE: £0.00", fc.x - 118, fc.y - 356);
+        if (fc.stage === "drop" || fc.stage === "impact") {
+          const img = this.assets.getProp("overdue_invoice");
+          const sy = fc.dropY;
+          if (img) {
+            const h = 340;
+            const w = h * (img.width / Math.max(1, img.height));
+            ctx.drawImage(img, fc.x - w / 2, sy - h, w, h);
+          }
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "cakeDrop") {
+        const img = this.assets.getProp("cake_drop");
+        ctx.save();
+        const sy = fc.dropY;
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.beginPath();
+        ctx.ellipse(fc.x, fc.y + 6, 138, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (img) {
+          const h = 340;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, fc.x - w / 2, sy - h, w, h);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "homewaresDrop") {
+        const img = this.assets.getProp("homewares_drop");
+        ctx.save();
+        const sy = fc.dropY;
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.beginPath();
+        ctx.ellipse(fc.x, fc.y + 6, 150, 24, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (img) {
+          const h = 310;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, fc.x - w / 2, sy - h, w, h);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "fryingPan") {
+        const img = this.assets.getProp("frying_pan");
+        ctx.save();
+        ctx.translate(fc.x - fc.dir * 130, fc.y - 225);
+        ctx.scale(fc.dir, 1);
+        ctx.rotate(fc.angle);
+        if (img) {
+          const h = 165;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, -20, -h * 0.55, w, h);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "flueDrop") {
+        ctx.save();
+        const pulse = 0.6 + Math.sin(fc.frame * 0.35) * 0.35;
+        ctx.strokeStyle = `rgba(56, 189, 248, ${pulse})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 5]);
+        ctx.strokeRect(fc.x - 95, fc.y - 340, 190, 340);
+        ctx.beginPath();
+        ctx.moveTo(fc.x, 0);
+        ctx.lineTo(fc.x, fc.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.font = "bold 13px monospace";
+        ctx.fillStyle = "#7dd3fc";
+        ctx.fillText("FLUE SPEC: Ø150mm TWIN-WALL", fc.x - 104, fc.y - 350);
+        ctx.fillText(fc.stage === "lock" ? "STATUS: CALCULATING LOAD..." : "STATUS: APPROVED — DROPPING", fc.x - 104, fc.y - 368);
+
+        if (fc.stage === "drop" || fc.stage === "impact") {
+          const img = this.assets.getProp("stove");
+          const sy = fc.dropY;
+          ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+          ctx.beginPath();
+          ctx.ellipse(fc.x, fc.y + 6, 118, 22, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (img) {
+            const targetH = 380;
+            const aspect = img.width / Math.max(1, img.height);
+            const drawW = targetH * aspect;
+            ctx.drawImage(img, fc.x - drawW / 2, sy - targetH, drawW, targetH);
+          } else {
+            // Mirror-polished chrome twin-wall flue pipe with joint bands
+            const flueGrad = ctx.createLinearGradient(fc.x - 28, 0, fc.x + 28, 0);
+            flueGrad.addColorStop(0, "#334155");
+            flueGrad.addColorStop(0.28, "#f8fafc");
+            flueGrad.addColorStop(0.52, "#cbd5e1");
+            flueGrad.addColorStop(0.75, "#64748b");
+            flueGrad.addColorStop(1, "#0f172a");
+            ctx.fillStyle = flueGrad;
+            ctx.fillRect(fc.x - 26, sy - 760, 52, 560);
+            ctx.fillStyle = "#1e293b";
+            ctx.fillRect(fc.x - 29, sy - 340, 58, 8);
+            ctx.fillRect(fc.x - 29, sy - 500, 58, 8);
+
+            // Beveled cast-iron wood-burning stove with legs & chrome handle
+            const sg = ctx.createLinearGradient(fc.x - 90, 0, fc.x + 90, 0);
+            sg.addColorStop(0, "#09090b");
+            sg.addColorStop(0.35, "#27272a");
+            sg.addColorStop(0.8, "#18181b");
+            sg.addColorStop(1, "#09090b");
+            ctx.fillStyle = sg;
+            ctx.beginPath();
+            ctx.roundRect(fc.x - 88, sy - 210, 176, 200, 6);
+            ctx.fill();
+            ctx.strokeStyle = "#52525b";
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            // Animated roaring fire inside glass door
+            const flick = Math.sin(this.tick * 0.5) * 6;
+            const fg = ctx.createRadialGradient(fc.x, sy - 96, 8, fc.x, sy - 110, 68);
+            fg.addColorStop(0, "#fef9c3");
+            fg.addColorStop(0.4, "#fb923c");
+            fg.addColorStop(0.78, "#dc2626");
+            fg.addColorStop(1, "#450a0a");
+            ctx.fillStyle = fg;
+            ctx.fillRect(fc.x - 56, sy - 168, 112, 102);
+            // Dancing flame tongues
+            ctx.fillStyle = "rgba(254, 240, 138, 0.85)";
+            ctx.beginPath();
+            ctx.moveTo(fc.x - 30, sy - 70);
+            ctx.quadraticCurveTo(fc.x - 10 + flick, sy - 145, fc.x + 12, sy - 70);
+            ctx.moveTo(fc.x - 8, sy - 70);
+            ctx.quadraticCurveTo(fc.x + 16 - flick, sy - 155, fc.x + 36, sy - 70);
+            ctx.fill();
+            // Door frame & silver handle
+            ctx.strokeStyle = "#3f3f46";
+            ctx.lineWidth = 5;
+            ctx.strokeRect(fc.x - 56, sy - 168, 112, 102);
+            ctx.fillStyle = "#e2e8f0";
+            ctx.fillRect(fc.x + 62, sy - 128, 14, 6);
+          }
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "motorbike") {
+        const img = this.assets.getProp("motorbike");
+        ctx.save();
+        // Floor shadow under speeding motorbike
+        ctx.fillStyle = "rgba(0, 0, 0, 0.58)";
+        ctx.beginPath();
+        ctx.ellipse(fc.x, fc.y + 6, 175, 20, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.translate(fc.x, fc.y);
+        ctx.scale(fc.dir, 1);
+
+        // Bright headlight beam cutting through the dark arena
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const beam = ctx.createLinearGradient(110, -135, 420, -60);
+        beam.addColorStop(0, "rgba(255, 248, 200, 0.65)");
+        beam.addColorStop(1, "rgba(255, 248, 200, 0)");
+        ctx.fillStyle = beam;
+        ctx.beginPath();
+        ctx.moveTo(110, -145);
+        ctx.lineTo(420, -210);
+        ctx.lineTo(420, 10);
+        ctx.lineTo(110, -120);
+        ctx.closePath();
+        ctx.fill();
+
+        // Exhaust flame jet at the rear pipe
+        const flameLen = 45 + Math.random() * 35;
+        const fg = ctx.createLinearGradient(-130, -65, -130 - flameLen, -65);
+        fg.addColorStop(0, "rgba(255, 220, 100, 0.95)");
+        fg.addColorStop(0.5, "rgba(255, 90, 20, 0.7)");
+        fg.addColorStop(1, "rgba(255, 40, 0, 0)");
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.ellipse(-130 - flameLen * 0.45, -62, flameLen * 0.6, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        if (img) {
+          const targetH = 210;
+          const aspect = img.width / Math.max(1, img.height);
+          const drawW = targetH * aspect;
+          ctx.drawImage(img, -drawW / 2, -targetH, drawW, targetH);
+        } else {
+          // Sleek black & chrome cruiser motorbike fallback
+          // Tires
+          ctx.fillStyle = "#09090b";
+          ctx.beginPath();
+          ctx.arc(-112, -46, 46, 0, Math.PI * 2);
+          ctx.arc(112, -46, 46, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#94a3b8";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(-112, -46, 26, 0, Math.PI * 2);
+          ctx.arc(112, -46, 26, 0, Math.PI * 2);
+          ctx.stroke();
+          // Engine block & chrome exhaust
+          ctx.fillStyle = "#334155";
+          ctx.fillRect(-55, -108, 95, 58);
+          ctx.fillStyle = "#cbd5e1";
+          ctx.fillRect(-135, -72, 110, 12);
+          // Tank & frame
+          ctx.fillStyle = "#18181b";
+          ctx.beginPath();
+          ctx.moveTo(-95, -105);
+          ctx.lineTo(45, -155);
+          ctx.lineTo(95, -138);
+          ctx.lineTo(118, -50);
+          ctx.lineTo(35, -95);
+          ctx.closePath();
+          ctx.fill();
+          // Metallic crimson fuel tank stripe
+          ctx.fillStyle = "#dc2626";
+          ctx.beginPath();
+          ctx.ellipse(25, -138, 42, 18, 0.15, 0, Math.PI * 2);
+          ctx.fill();
+          // Handlebars & headlight
+          ctx.strokeStyle = "#e2e8f0";
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(112, -46);
+          ctx.lineTo(74, -172);
+          ctx.lineTo(48, -178);
+          ctx.stroke();
+          ctx.fillStyle = "#fef08a";
+          ctx.beginPath();
+          ctx.arc(102, -138, 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type !== "forklift") return;
+      const img = this.assets.getProp("forklift");
+      ctx.save();
+
+      // Floor shadow under forklift
+      ctx.fillStyle = "rgba(0, 0, 0, 0.58)";
+      ctx.beginPath();
+      ctx.ellipse(fc.x, fc.y + 6, 175, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(fc.x, fc.y);
+      ctx.scale(fc.dir, 1);
+
+      // Flashing amber warehouse safety beacon
+      const beaconOn = Math.floor(fc.frame / 6) % 2 === 0;
+      if (beaconOn) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const bg = ctx.createRadialGradient(-20, -295, 4, -20, -295, 110);
+        bg.addColorStop(0, "rgba(255, 180, 0, 0.85)");
+        bg.addColorStop(1, "rgba(255, 140, 0, 0)");
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(-20, -295, 110, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (img) {
+        const targetH = 315;
+        const aspect = img.width / Math.max(1, img.height);
+        const drawW = targetH * aspect;
+        ctx.drawImage(img, -drawW * 0.55, -targetH, drawW, targetH);
+      } else {
+        // Detailed industrial yellow forklift fallback
+        // Counterweight body
+        ctx.fillStyle = "#eab308";
+        ctx.fillRect(-155, -135, 190, 95);
+        ctx.fillStyle = "#1f2937";
+        ctx.fillRect(-155, -90, 65, 50);
+        // Roll cage
+        ctx.strokeStyle = "#18181b";
+        ctx.lineWidth = 10;
+        ctx.strokeRect(-115, -280, 125, 145);
+        // Amber beacon
+        ctx.fillStyle = beaconOn ? "#fef08a" : "#d97706";
+        ctx.fillRect(-32, -298, 22, 18);
+        // Vertical mast
+        ctx.fillStyle = "#27272a";
+        ctx.fillRect(34, -310, 22, 290);
+        // Steel forks (lift upward on impact!)
+        const fy = -26 - fc.forkLiftY;
+        ctx.fillStyle = "#9ca3af";
+        ctx.fillRect(54, fy - 42, 14, 48);
+        ctx.fillRect(54, fy, 128, 12);
+        // Heavy tires
+        ctx.fillStyle = "#09090b";
+        ctx.beginPath();
+        ctx.arc(-115, -34, 34, 0, Math.PI * 2);
+        ctx.arc(12, -38, 38, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#52525b";
+        ctx.beginPath();
+        ctx.arc(-115, -34, 15, 0, Math.PI * 2);
+        ctx.arc(12, -38, 17, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    _drawDebugBoxes(ctx, f) {
+      // Blue = Hurtbox, Yellow = Pushbox, Red = Active Attack Hitbox
+      const hurt = f.getHurtbox();
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(hurt.x, hurt.y, hurt.w, hurt.h);
+
+      const pushW = f.stats.width * 0.78;
+      ctx.strokeStyle = "#facc15";
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(f.x - pushW / 2, f.y - 160, pushW, 160);
+      ctx.setLineDash([]);
+
+      const hit = f.getActiveHitbox();
+      if (hit) {
+        ctx.strokeStyle = "#ef4444";
+        ctx.fillStyle = "rgba(239,68,68,0.28)";
+        ctx.fillRect(hit.x, hit.y, hit.w, hit.h);
+        ctx.strokeRect(hit.x, hit.y, hit.w, hit.h);
+      }
+    }
+
+    _drawStageProp(ctx, engine) {
+      const sp = engine.stageProp;
+      if (!sp || sp.usesLeft <= 0 || sp.cooldown > 0) return;
+
+      const near = engine.fighters.some((f) => Math.abs(f.x - sp.x) <= 155 && f.canAct());
+      const pulse = 0.65 + Math.sin(this.tick * 0.14) * 0.35;
+      const img = sp.propKey ? this.assets.getProp(sp.propKey) : null;
+
+      ctx.save();
+      // Ground shadow under stage prop
+      ctx.fillStyle = "rgba(0,0,0,0.48)";
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y - 6, 48, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (near) {
+        ctx.filter = `drop-shadow(0 0 ${10 + pulse * 10}px ${sp.color || "#facc15"})`;
+      }
+
+      if (img) {
+        const h = 92;
+        const w = h * (img.width / Math.max(1, img.height));
+        ctx.drawImage(img, sp.x - w / 2, sp.y - h - 8, w, h);
+      } else if (sp.style === "barrel") {
+        ctx.fillStyle = "#78350f";
+        ctx.strokeStyle = "#b45309";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(sp.x - 32, sp.y - 88, 64, 80, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#374151";
+        ctx.fillRect(sp.x - 33, sp.y - 72, 66, 8);
+        ctx.fillRect(sp.x - 33, sp.y - 32, 66, 8);
+      } else if (sp.style === "bowling") {
+        // 3 bowling pins + neon ball resting at center lane
+        for (let i = -1; i <= 1; i++) {
+          const px = sp.x + i * 24;
+          const py = sp.y - 12 - (i === 0 ? 6 : 0);
+          ctx.fillStyle = "#f8fafc";
+          ctx.beginPath();
+          ctx.ellipse(px, py - 24, 10, 22, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(px, py - 50, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#ef4444";
+          ctx.fillRect(px - 6, py - 43, 12, 4);
+        }
+        ctx.fillStyle = "#be185d";
+        ctx.beginPath();
+        ctx.arc(sp.x - 42, sp.y - 26, 20, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.filter = "none";
+
+      // Floating interact prompt when a fighter stands in grab range!
+      if (near && engine.phase === "FIGHT") {
+        const label = `[${this.interactHint || "E"}] ${sp.label}`;
+        ctx.font = "900 13px 'Segoe UI', sans-serif";
+        const tw = ctx.measureText(label).width + 20;
+        const bx = sp.x - tw / 2;
+        const by = sp.y - 134 - pulse * 5;
+        ctx.fillStyle = "rgba(10, 12, 18, 0.88)";
+        ctx.strokeStyle = sp.color || "#facc15";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw, 26, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#fef08a";
+        ctx.textAlign = "center";
+        ctx.fillText(label, sp.x, by + 17);
+      }
+      ctx.restore();
+    }
+
+    _drawUltimateCutIn(ctx, W, H, ci) {
+      const progress = 1 - ci.frames / ci.maxFrames; // 0 -> 1
+      const fadeIn = Math.min(1, progress / 0.16);
+      const fadeOut = Math.min(1, (1 - progress) / 0.22);
+      const alpha = Math.max(0, Math.min(fadeIn, fadeOut));
+      const color = ci.color || "#facc15";
+      const f = ci.fighter;
+      const fromLeft = f.slot === 0;
+
+      ctx.save();
+
+      // 1. Dramatic spotlight darken + anime speedlines radiating from transforming fighter
+      ctx.fillStyle = `rgba(4, 6, 12, ${0.52 * alpha})`;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.42 * alpha;
+      const cx = f.x;
+      const cy = f.y - 180;
+      for (let i = 0; i < 28; i++) {
+        const ang = (i / 28) * Math.PI * 2 + this.tick * 0.04;
+        ctx.strokeStyle = i % 2 === 0 ? color : "#ffffff";
+        ctx.lineWidth = i % 3 === 0 ? 4 : 2;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * 90, cy + Math.sin(ang) * 90);
+        ctx.lineTo(cx + Math.cos(ang) * 960, cy + Math.sin(ang) * 960);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 2. Diagonal Super Portrait Cut-In Banner
+      const slideOffset = (1 - fadeIn) * (fromLeft ? -420 : 420);
+      const bandY = 175;
+      const bandH = 152;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(slideOffset, 0);
+
+      // Slanted dark strip with glowing themed borders
+      ctx.fillStyle = "rgba(8, 10, 18, 0.92)";
+      ctx.beginPath();
+      ctx.moveTo(0, bandY + 14);
+      ctx.lineTo(W, bandY - 14);
+      ctx.lineTo(W, bandY + bandH - 14);
+      ctx.lineTo(0, bandY + bandH + 14);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+
+      // Portrait thumbnail inside slanted frame
+      const portrait = this.assets.getPortrait(f.def.id);
+      const portX = fromLeft ? 95 : W - 275;
+      if (portrait) {
+        ctx.save();
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 22;
+        ctx.drawImage(portrait, portX, bandY - 16, 180, 180);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 4;
+        ctx.strokeRect(portX, bandY - 16, 180, 180);
+        ctx.restore();
+      }
+
+      // Bold Ultimate Transformation typography
+      const textX = fromLeft ? 305 : W - 305;
+      ctx.textAlign = fromLeft ? "left" : "right";
+      ctx.font = "900 18px 'Segoe UI', sans-serif";
+      ctx.fillStyle = color;
+      ctx.fillText(`ULTIMATE TRANSFORMATION · ${f.def.name}`, textX, bandY + 52);
+
+      ctx.font = "italic 900 54px 'Segoe UI', sans-serif";
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = "#000000";
+      ctx.strokeText(ci.name, textX, bandY + 114);
+      ctx.fillStyle = "#fef08a";
+      ctx.fillText(ci.name, textX, bandY + 114);
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    _drawCallouts(ctx, callouts) {
+      ctx.save();
+      ctx.textAlign = "center";
+      for (const c of callouts) {
+        const alpha = Math.min(1, c.life / 16);
+        ctx.globalAlpha = alpha;
+        ctx.font = "900 22px 'Segoe UI', sans-serif";
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = "rgba(0,0,0,0.85)";
+        ctx.strokeText(c.text, c.x, c.y);
+        ctx.fillStyle = c.color || "#fde047";
+        ctx.fillText(c.text, c.x, c.y);
+      }
+      ctx.restore();
+    }
+
+    _updateAndDrawParticles(ctx) {
+      // Draw expanding impact shockwave rings
+      for (let i = this.rings.length - 1; i >= 0; i--) {
+        const rg = this.rings[i];
+        rg.r += (rg.maxR - rg.r) * 0.24 + 2;
+        rg.alpha -= 0.065;
+        if (rg.alpha <= 0) {
+          this.rings.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = rg.alpha;
+        ctx.strokeStyle = rg.color;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const pt = this.particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.vy += pt.gravity;
+        pt.life--;
+        if (pt.life <= 0) {
+          this.particles.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = Math.min(1, pt.life / 14);
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  FG.Renderer = Renderer;
+})(window.FightGame);

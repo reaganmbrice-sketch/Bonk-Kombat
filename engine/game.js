@@ -1,0 +1,1180 @@
+// Core Fighting Game Simulation Engine (pure logic, Godot-portable).
+window.FightGame = window.FightGame || {};
+
+(function (FG) {
+  function rectsOverlap(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  class FightEngine {
+    constructor(callbacks = {}) {
+      this.callbacks = callbacks; // { onSound, onEffect, onBanner, onHudUpdate, onMatchEnd, onToasty }
+      this.phase = "MENU"; // MENU, INTRO, FIGHT, FINISH_HIM, FATALITY, ROUND_END, MATCH_END
+      this.phaseTimer = 0;
+
+      this.round = 1;
+      this.wins = [0, 0];
+      this.roundsToWin = 2;
+      this.roundTime = 99;
+      this.secondTicker = 0;
+
+      this.mode = "1P"; // "1P", "2P", or "PRACTICE"
+      this.practiceDummy = "stand";
+      this.lastHitDamage = 0;
+      this.ai = new FG.AIController("medium");
+
+      this.stage = FG.DATA.STAGES[0];
+      this.fighters = [];
+      this.projectiles = [];
+      this.callouts = [];
+      this.floorMarks = [];
+      this.dogToggle = 0;
+      this.fatalityCinematic = null;
+      this.lightningBeam = null;
+
+      this.hitstop = 0;
+      this.shake = 0;
+      this.darken = 0;
+      this.superFlash = 0;
+      this.superFlashColor = "#facc15";
+      this.ultimateCutIn = null;
+      this.finishLockFrames = 0;
+      this.cameraX = 640;
+      this.frontSlot = 0;
+      this.winnerSlot = -1;
+      this.paused = false;
+      this.diffMultiplier = 1.0;
+      this.matchStats = [
+        { hits: 0, blocks: 0, maxCombo: 0, score: 0 },
+        { hits: 0, blocks: 0, maxCombo: 0, score: 0 }
+      ];
+    }
+
+    startMatch(p1Def, p2Def, stageDef, options = {}) {
+      this.p1Def = p1Def;
+      this.p2Def = p2Def;
+      this.stage = stageDef;
+      this.mode = options.mode || "1P";
+      this.ai.setDifficulty(options.difficulty || "medium");
+
+      this.round = 1;
+      this.wins = [0, 0];
+      this.winnerSlot = -1;
+      this.paused = false;
+      this.floorMarks = [];
+      const diffTable = { novice: 0.8, easy: 1.0, medium: 1.4, tough: 1.7, hard: 2.0, boss: 2.5 };
+      this.diffMultiplier = diffTable[this.ai.difficulty] || 1.4;
+      this.matchStats = [
+        { hits: 0, blocks: 0, maxCombo: 0, score: 0 },
+        { hits: 0, blocks: 0, maxCombo: 0, score: 0 }
+      ];
+
+      this.fighters = [
+        new FG.Fighter(0, p1Def, 370, stageDef.floorY, 1),
+        new FG.Fighter(1, p2Def, 910, stageDef.floorY, -1)
+      ];
+
+      if (FG.Diag) {
+        FG.Diag.log("MATCH", `START mode=${this.mode} diff=${this.difficulty} P1=${p1Def.name} vs P2=${p2Def.name} stage=${stageDef.id}`);
+      }
+      this._startRound();
+    }
+
+    _startRound() {
+      this.projectiles = [];
+      this.callouts = [];
+      this.fatalityCinematic = null;
+      this.lightningBeam = null;
+      this.hitstop = 0;
+      this.shake = 0;
+      this.darken = 0;
+      this.superFlash = 0;
+      this.superFlashColor = "#facc15";
+      this.ultimateCutIn = null;
+      this.finishLockFrames = 0;
+      this.finishWinnerSlot = null;
+      this.finishLoserSlot = null;
+      this.roundTime = 99;
+      this.secondTicker = 0;
+
+      const keepMeter = this.round > 1 && this.mode !== "PRACTICE";
+      const carryWear = this.round > 1 && this.mode !== "PRACTICE";
+      this.fighters[0].reset(370, 1, keepMeter, carryWear);
+      this.fighters[1].reset(910, -1, keepMeter, carryWear);
+
+      if (this.mode === "PRACTICE") {
+        this.fighters[0].meter = 100;
+        this.fighters[1].meter = 100;
+        this.phase = "FIGHT";
+        this.phaseTimer = 0;
+        this.emitBanner("PRACTICE MODE", "UNLIMITED HEALTH & METER", 75);
+        this.emitSound("practiceMode");
+        this.emitHud();
+        return;
+      }
+
+      const isFinalRound = this.wins[0] === this.roundsToWin - 1 && this.wins[1] === this.roundsToWin - 1;
+      this.phase = "INTRO";
+      this.phaseTimer = 155; // ~2.58s so 1.5s "Round One!" finishes cleanly before "FIGHT!"
+      if (FG.Diag) {
+        FG.Diag.log("ROUND", `START round=${this.round} final=${isFinalRound} wins=[${this.wins.join(",")}]`);
+      }
+      this.emitBanner(isFinalRound ? "FINAL ROUND" : `ROUND ${this.round}`, "GET READY", 95);
+      this.emitSound("gong");
+      this.emitSound(isFinalRound ? "finalRound" : this.round === 1 ? "round1" : "round2");
+      this.emitHud();
+    }
+
+    step(inputManager) {
+      if (this.paused || this.phase === "MENU") return;
+      if (FG.Diag) FG.Diag.tickFrame();
+
+      if (this.shake > 0) this.shake = Math.max(0, this.shake - 0.85);
+      if (this.superFlash > 0) this.superFlash--;
+      if (this.ultimateCutIn) {
+        this.ultimateCutIn.frames--;
+        if (this.ultimateCutIn.frames <= 0) this.ultimateCutIn = null;
+      }
+      for (let i = this.callouts.length - 1; i >= 0; i--) {
+        this.callouts[i].y -= 1.2;
+        this.callouts[i].life--;
+        if (this.callouts[i].life <= 0) this.callouts.splice(i, 1);
+      }
+      if (this.lightningBeam) {
+        this.lightningBeam.frames--;
+        if (this.lightningBeam.frames <= 0) this.lightningBeam = null;
+      }
+
+      if (this.hitstop > 0) {
+        this.hitstop--;
+        return;
+      }
+
+      const [p1, p2] = this.fighters;
+
+      if (this.phase === "INTRO") {
+        this.phaseTimer--;
+        if (this.phaseTimer === 50) {
+          this.emitBanner("FIGHT!", "", 50);
+          this.emitSound("fight");
+        }
+        if (this.phaseTimer <= 0) this.phase = "FIGHT";
+        this._updateCamera();
+        return;
+      }
+
+      if (this.phase === "ROUND_END") {
+        p1.update(null, p2, this);
+        p2.update(null, p1, this);
+        this._updateDepthOrder(p1, p2);
+        this._resolveKOSeparation(p1, p2);
+        const speaking = this.callbacks.isAnnouncing ? this.callbacks.isAnnouncing() : false;
+        if (speaking) {
+          // Keep at least a 0.7s victory-pose beat AFTER the announcer finishes speaking!
+          this.phaseTimer = Math.max(this.phaseTimer, 42);
+        } else {
+          this.phaseTimer--;
+        }
+        if (this.phaseTimer <= 0 && !speaking) {
+          if (this.mode === "PRACTICE") {
+            this._startRound();
+            return;
+          }
+          if (this.wins[0] >= this.roundsToWin || this.wins[1] >= this.roundsToWin) {
+            this.phase = "MATCH_END";
+            const champ = this.wins[0] >= this.roundsToWin ? p1 : p2;
+            this.winnerSlot = champ.slot;
+            this.emitBanner(`${champ.def.name} WINS`, "MATCH COMPLETE", 240);
+            if (this.callbacks.onMatchEnd) this.callbacks.onMatchEnd(champ);
+          } else {
+            this.round++;
+            this._startRound();
+          }
+        }
+        this._updateCamera();
+        return;
+      }
+
+      if (this.phase === "FATALITY") {
+        this._stepFatality(p1, p2);
+        return;
+      }
+
+      if (this.phase === "MATCH_END") {
+        p1.update(null, p2, this);
+        p2.update(null, p1, this);
+        this._updateDepthOrder(p1, p2);
+        this._resolveKOSeparation(p1, p2);
+        this._updateCamera();
+        return;
+      }
+
+      // Active gameplay: FIGHT or FINISH_HIM
+      if (this.phase === "FINISH_HIM") {
+        this.darken = Math.min(0.45, this.darken + 0.02);
+        const fLoser = this.finishLoserSlot !== null ? this.fighters[this.finishLoserSlot] : (p1.state === "dizzy" ? p1 : p2);
+        const fWinner = fLoser === p1 ? p2 : p1;
+        if (this.finishLockFrames > 0) {
+          this.finishLockFrames--;
+          if (this.finishLockFrames === 0) {
+            const finishText = fLoser.def.pronoun === "her" ? "FINISH HER!" : "FINISH HIM!";
+            this.emitBanner(finishText, fWinner.def.fatality.inputHint, 140);
+          }
+          p1.update(null, p2, this);
+          p2.update(null, p1, this);
+          this._updateCamera();
+          this.emitHud();
+          return;
+        }
+        this.phaseTimer--;
+        if (this.phaseTimer <= 0) {
+          fLoser.state = "dead";
+          fWinner.state = "victory";
+          this._finishRound(fWinner.slot, false);
+          return;
+        }
+      } else if (this.phase === "FIGHT") {
+        if (this.mode === "PRACTICE") {
+          for (const f of this.fighters) {
+            if (f.framesSinceDamaged > 85 && f.health < f.maxHealth) {
+              f.health = Math.min(f.maxHealth, f.health + 1.5);
+            }
+            if (f.meter < 100) {
+              f.meter = Math.min(100, f.meter + 0.6);
+            }
+          }
+        } else {
+          this.secondTicker++;
+          if (this.secondTicker >= 60) {
+            this.secondTicker = 0;
+            this.roundTime = Math.max(0, this.roundTime - 1);
+            if (this.roundTime === 0) {
+              const winSlot = p1.health >= p2.health ? 0 : 1;
+              this._finishRound(winSlot, false);
+              return;
+            }
+          }
+        }
+      }
+
+      const in1 = inputManager.sample(0);
+      const in2 =
+        this.mode === "2P"
+          ? inputManager.sample(1)
+          : this.mode === "PRACTICE"
+            ? this.ai.thinkPractice(p2, p1, this, this.practiceDummy)
+            : this.ai.think(p2, p1, this);
+
+      if (FG.Diag) {
+        FG.Diag.logInput(0, inputManager.activeScheme || "kb", in1);
+        FG.Diag.logInput(1, this.mode === "2P" ? "p2" : "ai", in2);
+      }
+
+      p1.update(in1, p2, this);
+      p2.update(in2, p1, this);
+
+      this._updateDepthOrder(p1, p2);
+      this._resolvePushboxes(p1, p2);
+      this._resolveMelee(p1, p2);
+      this._resolveMelee(p2, p1);
+      this._updateProjectiles(p1, p2);
+
+      this._checkKO(p1, p2);
+      this._updateCamera();
+      this.emitHud();
+    }
+
+    _stepFatality(p1, p2) {
+      this.darken = Math.min(0.68, this.darken + 0.03);
+      this.phaseTimer--;
+      const victim = this.finishLoserSlot !== null ? this.fighters[this.finishLoserSlot] : (p1.state === "dead" || p1.state === "dizzy" ? p1 : p2);
+      const winner = victim === p1 ? p2 : p1;
+      const fc = this.fatalityCinematic;
+
+      if (fc && fc.type === "forklift") {
+        fc.frame++;
+        if (fc.frame % 26 === 1 && fc.stage === "approach") this.emitSound("forkliftBeep");
+        if (fc.stage === "approach") {
+          fc.x += fc.dir * 13.5;
+          if ((fc.dir === 1 && fc.x >= victim.x - 135) || (fc.dir === -1 && fc.x <= victim.x + 135)) {
+            fc.stage = "impact";
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 120, "#b80f0a");
+            this.emitEffect("block", victim.x, victim.y - 90, "#facc15", 22);
+            this.emitSound("fatalityHit");
+            this.shake = 22;
+            victim.state = "dead";
+            victim.vy = -24;
+            victim.vx = fc.dir * 9;
+          }
+        } else if (fc.stage === "impact") {
+          fc.forkLiftY = Math.min(130, fc.forkLiftY + 12);
+          fc.x += fc.dir * 4.5;
+          victim.x += victim.vx;
+          victim.y += victim.vy;
+          victim.vy += 0.65;
+        }
+      } else if (fc && fc.type === "motorbike") {
+        fc.frame++;
+        if (fc.stage === "approach") {
+          fc.x += fc.dir * 23.5;
+          if (fc.frame % 2 === 0) this.emitEffect("block", fc.x - fc.dir * 120, fc.y - 24, "#9ca3af", 3);
+          if ((fc.dir === 1 && fc.x >= victim.x - 110) || (fc.dir === -1 && fc.x <= victim.x + 110)) {
+            fc.stage = "impact";
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 120, "#b80f0a");
+            this.emitEffect("block", victim.x, victim.y - 80, "#ff5a1f", 28);
+            this.emitSound("fatalityHit");
+            this.shake = 24;
+            victim.state = "dead";
+            victim.vy = -26;
+            victim.vx = fc.dir * 16;
+          }
+        } else if (fc.stage === "impact") {
+          fc.x += fc.dir * 26;
+          victim.x += victim.vx;
+          victim.y += victim.vy;
+          victim.vy += 0.65;
+        }
+      } else if (fc && fc.type === "flueDrop") {
+        fc.frame++;
+        if (fc.stage === "lock") {
+          if (fc.frame === 1 || fc.frame === 14 || fc.frame === 28) this.emitSound("cadLock");
+          if (fc.frame >= 38) fc.stage = "drop";
+        } else if (fc.stage === "drop") {
+          fc.dropY += 36;
+          if (fc.dropY >= fc.y) {
+            fc.dropY = fc.y;
+            fc.stage = "impact";
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 80, "#ff6b1a");
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 40, "#b80f0a");
+            this.emitSound("fatalityHit");
+            this.shake = 26;
+            victim.state = "dead";
+            victim.dissolveProgress = 0.85;
+          }
+        }
+      } else if (fc && (fc.type === "cakeDrop" || fc.type === "homewaresDrop")) {
+        fc.frame++;
+        if (fc.stage === "drop") {
+          fc.dropY += 32;
+          if (fc.dropY >= fc.y) {
+            fc.dropY = fc.y;
+            fc.stage = "impact";
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 80, fc.type === "cakeDrop" ? "#f472b6" : "#fb923c");
+            this.emitEffect("block", victim.x, victim.y - 120, "#fde047", 28);
+            this.emitSound(fc.type === "cakeDrop" ? "cashRegister" : "fatalityHit");
+            if (fc.type === "cakeDrop") this.emitSound("splat");
+            this.shake = 22;
+            victim.state = "dead";
+            victim.dissolveProgress = 0.9;
+          }
+        }
+      } else if (fc && fc.type === "fryingPan") {
+        fc.frame++;
+        if (fc.stage === "swing") {
+          fc.angle += 0.14;
+          if (fc.angle >= 0.25) {
+            fc.stage = "impact";
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 220, "#facc15");
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 180, "#b80f0a");
+            this.emitSound("panClang");
+            this.shake = 26;
+            victim.state = "dead";
+            victim.vy = -28;
+            victim.vx = fc.dir * 14;
+          }
+        } else if (fc.stage === "impact") {
+          victim.x += victim.vx;
+          victim.y += victim.vy;
+          victim.vy += 0.65;
+        }
+      } else if (fc && fc.type === "ctrlAltDelete") {
+        fc.frame++;
+        if (fc.stage === "lock") {
+          if (fc.frame === 1 || fc.frame === 16 || fc.frame === 32) this.emitSound("cadLock");
+          if (fc.frame >= 44) {
+            fc.stage = "delete";
+            this.emitSound("forceLightning");
+            this.shake = 18;
+          }
+        } else if (fc.stage === "delete") {
+          victim.dissolveProgress = Math.min(1, victim.dissolveProgress + 0.032);
+          if (fc.frame % 4 === 0) {
+            this.emitEffect("block", victim.x + (Math.random() - 0.5) * 90, victim.y - 80 - Math.random() * 200, "#38bdf8", 6);
+          }
+          if (victim.dissolveProgress >= 1 && victim.state !== "dead") {
+            victim.state = "dead";
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 160, "#38bdf8");
+            this.emitSound("fatalityHit");
+            this.shake = 22;
+          }
+        }
+      } else if (fc && fc.type === "avalancheDrop") {
+        fc.frame++;
+        if (fc.stage === "approach") {
+          fc.x += fc.dir * 22;
+          if (fc.frame % 3 === 0) this.emitEffect("block", fc.x, fc.y - 80, "#e0f2fe", 6);
+          if ((fc.dir === 1 && fc.x >= victim.x - 95) || (fc.dir === -1 && fc.x <= victim.x + 95)) {
+            fc.stage = "impact";
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 130, "#38bdf8");
+            this.emitEffect("block", victim.x, victim.y - 90, "#ffffff", 34);
+            this.emitSound("fatalityHit");
+            this.shake = 24;
+            victim.state = "dead";
+            victim.vy = -25;
+            victim.vx = fc.dir * 15;
+          }
+        } else if (fc.stage === "impact") {
+          fc.x += fc.dir * 24;
+          victim.x += victim.vx;
+          victim.y += victim.vy;
+          victim.vy += 0.65;
+        }
+      } else if (fc && fc.type === "bigGreenEgg") {
+        fc.frame++;
+        if (fc.stage === "drop") {
+          fc.dropY += 34;
+          if (fc.dropY >= fc.y) {
+            fc.dropY = fc.y;
+            fc.stage = "cook";
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 90, "#22c55e");
+            this.emitSound("fatalityHit");
+            this.shake = 24;
+            victim.state = "dead";
+            victim.dissolveProgress = 0.95;
+          }
+        } else if (fc.stage === "cook") {
+          if (fc.frame % 8 === 0) this.emitEffect("block", fc.x, fc.y - 260, "#d1d5db", 4);
+          if (fc.frame === 62) {
+            this.emitSound("cashRegister");
+            this.emitEffect("block", fc.x, fc.y - 270, "#fde047", 18);
+          }
+        }
+      } else if (fc && fc.type === "yoghurtScoop") {
+        fc.frame++;
+        if (fc.stage === "swing") {
+          fc.progress = Math.min(1, fc.progress + 0.045);
+          if (fc.progress >= 0.68) {
+            fc.stage = "impact";
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 140, "#fef3c7");
+            this.emitEffect("block", victim.x, victim.y - 100, "#ffffff", 32);
+            this.emitSound("splat");
+            this.emitSound("fatalityHit");
+            this.shake = 22;
+            victim.state = "dead";
+            victim.dissolveProgress = 0.72;
+          }
+        }
+      } else if (fc && fc.type === "writtenOff") {
+        fc.frame++;
+        if (fc.stage === "lock") {
+          if (fc.frame === 1 || fc.frame === 18) this.emitSound("cadLock");
+          if (fc.frame >= 38) fc.stage = "drop";
+        } else if (fc.stage === "drop") {
+          fc.dropY += 36;
+          if (fc.dropY >= fc.y) {
+            fc.dropY = fc.y;
+            fc.stage = "impact";
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 80, "#eab308");
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 40, "#ef4444");
+            this.emitSound("fatalityHit");
+            this.shake = 26;
+            victim.state = "dead";
+            victim.dissolveProgress = 0.88;
+          }
+        }
+      } else if (fc && fc.type === "finalAudit") {
+        fc.frame++;
+        if (fc.stage === "lock") {
+          if (fc.frame === 1 || fc.frame === 18) this.emitSound("cadLock");
+          if (fc.frame >= 38) fc.stage = "drop";
+        } else if (fc.stage === "drop") {
+          fc.dropY += 42;
+          if (fc.dropY >= fc.y) {
+            fc.dropY = fc.y;
+            fc.stage = "impact";
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 100, "#ef4444");
+            this.emitEffect("block", victim.x, victim.y - 140, "#06b6d4", 28);
+            this.emitSound("fatalityHit");
+            this.emitSound("cashRegister");
+            this.shake = 26;
+            victim.state = "dead";
+            victim.dissolveProgress = 0.85;
+          }
+        }
+      } else {
+        victim.dissolveProgress = Math.min(1, victim.dissolveProgress + 0.025);
+        if (this.phaseTimer === 75) {
+          this.emitEffect("fatalityBurst", victim.x, victim.y - 90, this.fatalityColor || "#b80f0a");
+          this.emitSound("fatalityHit");
+          this.shake = 18;
+          victim.state = "dead";
+        }
+      }
+
+      const launchedVictim =
+        fc &&
+        (fc.type === "forklift" || fc.type === "motorbike" || fc.type === "fryingPan" || fc.type === "avalancheDrop") &&
+        fc.stage === "impact";
+      if (launchedVictim) {
+        winner.update(null, victim, this);
+      } else {
+        p1.update(null, p2, this);
+        p2.update(null, p1, this);
+      }
+
+      if (this.phaseTimer <= 0) {
+        this.fatalityCinematic = null;
+        if (this.mode === "PRACTICE") {
+          this._startRound();
+          return;
+        }
+        this.phase = "ROUND_END";
+        this.phaseTimer = 95;
+      }
+      this._updateCamera();
+    }
+
+    _updateDepthOrder(p1, p2) {
+      const p1Atk = p1.state === "attack" || p1.state === "special" || p1.state === "fatality";
+      const p2Atk = p2.state === "attack" || p2.state === "special" || p2.state === "fatality";
+      const p1Down = p1.state === "hitstun" || p1.state === "knockdown" || p1.state === "dizzy" || p1.state === "dead";
+      const p2Down = p2.state === "hitstun" || p2.state === "knockdown" || p2.state === "dizzy" || p2.state === "dead";
+
+      if (p1Atk && !p2Atk) this.frontSlot = 0;
+      else if (p2Atk && !p1Atk) this.frontSlot = 1;
+      else if (p1Down && !p2Down) this.frontSlot = 1;
+      else if (p2Down && !p1Down) this.frontSlot = 0;
+    }
+
+    _resolvePushboxes(p1, p2) {
+      if (p1.state === "dead" || p2.state === "dead") {
+        this._resolveKOSeparation(p1, p2);
+        return;
+      }
+      const oneFlat =
+        (p1.state === "knockdown" && p1.isGrounded()) ||
+        (p2.state === "knockdown" && p2.isGrounded());
+      const baseDist = (p1.stats.width + p2.stats.width) * 0.78;
+      const minDist = oneFlat ? Math.max(baseDist, 215) : baseDist;
+      const dx = p2.x - p1.x;
+      const absDx = Math.abs(dx);
+      if (absDx < minDist && Math.abs(p1.y - p2.y) < 145) {
+        const push = (minDist - absDx) * (oneFlat ? 0.16 : 0.5);
+        const dir = dx >= 0 ? 1 : -1;
+        const margin = 112;
+        const maxX = this.stage.stageWidth - margin;
+        p1.x = Math.max(margin, Math.min(maxX, p1.x - dir * push));
+        p2.x = Math.max(margin, Math.min(maxX, p2.x + dir * push));
+      }
+    }
+
+    _resolveKOSeparation(p1, p2) {
+      if (p1.state !== "dead" && p2.state !== "dead") return;
+      const dead = p1.state === "dead" ? p1 : p2;
+      const alive = dead === p1 ? p2 : p1;
+      const minDist = 265; // Clears the full horizontal length of a lying-down KO sprite
+      const dx = dead.x - alive.x;
+      const absDx = Math.abs(dx);
+      if (absDx >= minDist) return;
+
+      const gap = minDist - absDx;
+      const step = Math.min(gap, Math.max(2.5, gap * 0.14));
+      const margin = 120;
+      const maxX = this.stage.stageWidth - margin;
+      let dir = dx >= 0 ? 1 : -1;
+      if (absDx < 2) dir = alive.facing || 1;
+
+      // Prefer sliding the knocked-out body away; if it's pinned near a wall, step the winner back!
+      const deadTarget = dead.x + dir * step * 0.65;
+      const aliveTarget = alive.x - dir * step * 0.35;
+      const clampedDead = Math.max(margin, Math.min(maxX, deadTarget));
+      const leftover = Math.abs(deadTarget - clampedDead);
+      dead.x = clampedDead;
+      alive.x = Math.max(margin, Math.min(maxX, aliveTarget - dir * leftover));
+    }
+
+    _resolveMelee(attacker, defender) {
+      const hb = attacker.getActiveHitbox();
+      if (!hb) return;
+      const hurt = defender.getHurtbox();
+      if (!rectsOverlap(hb, hurt)) return;
+
+      attacker.moveHasHit = true;
+      const move = attacker.currentMove;
+
+      if (this.phase === "FINISH_HIM" && defender.state === "dizzy") {
+        defender.state = "dead";
+        attacker.state = "victory";
+        this.emitEffect("blood", hb.x + hb.w * 0.5, hb.y + hb.h * 0.5, defender.def.palette.blood);
+        this.emitSound("hitHeavy");
+        this.shake = 12;
+        this._finishRound(attacker.slot, false);
+        return;
+      }
+
+      const comboScale = Math.max(0.5, 1 - attacker.comboCount * 0.1);
+      const res = defender.receiveHit(move, attacker.facing, attacker.stats.damageScale * comboScale, this);
+      if (!res.hit) return;
+
+      const hitX = (Math.max(hb.x, hurt.x) + Math.min(hb.x + hb.w, hurt.x + hurt.w)) * 0.5;
+      const hitY = (Math.max(hb.y, hurt.y) + Math.min(hb.y + hb.h, hurt.y + hurt.h)) * 0.5;
+
+      if (res.parried) {
+        if (FG.Diag) FG.Diag.log("COMBAT", `PARRY ${defender.def.name} parried ${attacker.def.name} (${move.name})`);
+        attacker.lastMoveBlocked = true;
+        attacker.flowStep = 0;
+        this.hitstop = 9;
+        this.shake = 7;
+        this.matchStats[defender.slot].blocks++;
+        this.matchStats[defender.slot].score += 450;
+        attacker.state = "hitstun";
+        attacker.pose = "hit";
+        attacker.currentMove = null;
+        attacker.stunFrames = 26;
+        attacker.vx = -attacker.facing * 9;
+        this.emitEffect("block", hitX, hitY, "#fde047", 24);
+        this.emitSound("panClang");
+        if (this.callbacks.onAnnounce) this.callbacks.onAnnounce(["counter_parry"]);
+        this.spawnCallout("COUNTER PARRY!", defender.x, defender.y - 290, "#fde047");
+      } else if (res.blocked) {
+        if (FG.Diag) FG.Diag.log("COMBAT", `BLOCK ${defender.def.name} blocked ${attacker.def.name} (${move.name}) hp=${Math.round(defender.health)}`);
+        attacker.lastMoveBlocked = true;
+        attacker.flowStep = 0;
+        this.hitstop = 4;
+        this.matchStats[defender.slot].blocks++;
+        this.matchStats[defender.slot].score += 150;
+        this.emitEffect("block", hitX, hitY, "#a5d8ff");
+        this.emitSound("block");
+      } else {
+        if (FG.Diag) FG.Diag.log("COMBAT", `HIT ${attacker.def.name}->${defender.def.name} (${move.name}) dmg=${res.damage || 0} hp=${Math.round(defender.health)} state=${defender.state} flow=${attacker.flowStep}`);
+        attacker.meter = Math.min(100, attacker.meter + (move.meterGain || 8));
+        attacker.comboCount++;
+        attacker.comboDamage += res.damage || 0;
+        attacker.comboTimer = 55;
+        this.matchStats[attacker.slot].hits++;
+        this.matchStats[attacker.slot].maxCombo = Math.max(this.matchStats[attacker.slot].maxCombo, attacker.comboCount);
+        this.matchStats[attacker.slot].score += 200 + (attacker.comboCount > 1 ? attacker.comboCount * 300 : 0);
+        this.lastHitDamage = res.damage || 0;
+        this.hitstop = move.heavy ? 8 : 5;
+        this.shake = move.heavy ? 11 : 5;
+        this.emitEffect("blood", hitX, hitY, defender.def.palette.blood, move.heavy ? 24 : 12);
+        this.addFloorMark(defender.x + (Math.random() - 0.5) * 48, defender.def.palette.blood, move.heavy ? 26 : 15);
+        this.emitSound(move.heavy ? "hitHeavy" : "hit");
+        if (move.type === "unblockable") {
+          // Dramatic Mortal Kombat Shoulder-Slam Throw!
+          attacker.pose = "special";
+          defender.state = "knockdown";
+          defender.pose = "hit";
+          defender.y = Math.min(defender.y, this.stage.floorY - 75);
+          defender.vy = -15.5;
+          defender.vx = attacker.facing * 17.5;
+          defender.stunFrames = 34;
+          this.hitstop = 10;
+          this.shake = 15;
+          this.emitEffect("block", defender.x, defender.y - 120, "#facc15", 22);
+          this.emitSound("hitHeavy");
+          this.spawnCallout("THROW!", hitX, hitY - 40, "#facc15");
+        } else if (move.type === "overhead") {
+          this.spawnCallout("OVERHEAD!", hitX, hitY - 40, "#38bdf8");
+        }
+        // Classic MK rule: landing a normal hit on the dizzy opponent during FINISH HIM/HER ends it cleanly!
+        if (this.phase === "FINISH_HIM" && defender.slot === this.finishLoserSlot) {
+          defender.health = 0;
+          defender.state = "dead";
+          attacker.state = "victory";
+          this._finishRound(attacker.slot, false);
+          return;
+        }
+      }
+    }
+
+    triggerSuperFlash(fighter, superMove) {
+      const auraColor = superMove.ultimateColor || fighter.def.palette.accent || "#facc15";
+      this.superFlash = 26;
+      this.superFlashColor = auraColor;
+      this.hitstop = 18;
+      this.shake = 12;
+      fighter.ultimateAuraFrames = 56;
+      fighter.ultimateAuraColor = auraColor;
+      this.ultimateCutIn = {
+        fighter,
+        name: superMove.name || "ULTIMATE!",
+        color: auraColor,
+        frames: 42,
+        maxFrames: 42
+      };
+      this.emitEffect("block", fighter.x, fighter.y - 180, auraColor, 36);
+      this.emitSound("superFlash");
+      const superClips = {
+        chris: "hi_vis_juggernaut",
+        reagan: "player_one_overclocked",
+        bob: "full_throttle_biker",
+        bernie: "master_baker",
+        deborah: "online_order_overload",
+        neil: "vic_and_bob_chaos",
+        alex: "viral_boss",
+        fraser: "celtic_champion",
+        olaf: "where_are_my_tools",
+        andrew: "stock_take_overlord",
+        emma: "reconciled"
+      };
+      if (superClips[fighter.def.id] && this.callbacks.onAnnounce) {
+        this.callbacks.onAnnounce([superClips[fighter.def.id]]);
+      }
+    }
+
+    spawnForceLightning(owner, target, cfg, beamKind = "forceLightning") {
+      if (!target) return;
+      this.lightningBeam = { owner, target, frames: 36, color: cfg.color || "#60a5fa", kind: beamKind };
+      this.emitSound("cadLock");
+      this.emitSound("forceLightning");
+
+      [0, 140, 280].forEach((delay, idx) => {
+        setTimeout(() => {
+          if (this.phase !== "FIGHT" && this.phase !== "FINISH_HIM") return;
+          const isFinal = idx === 2;
+          const dmg = beamKind === "stockTakeLaser" ? 8 + idx * 3 : isFinal ? 12 : 9;
+          const res = target.receiveHit(
+            { ...cfg, damage: dmg, launchY: isFinal ? -14 : 0, knockdown: isFinal, knockback: isFinal ? 16 : 4 },
+            owner.facing,
+            owner.stats.damageScale,
+            this
+          );
+          if (res.hit) {
+            if (res.blocked) {
+              this.matchStats[target.slot].blocks++;
+              this.matchStats[target.slot].score += 350;
+              target.meter = Math.min(100, target.meter + 12);
+              this.emitEffect("block", target.x, target.y - 180, cfg.color || "#60a5fa", 14);
+              this.emitSound("block");
+              if (idx === 0) this.spawnCallout("GUARD BONUS!", target.x, target.y - 285, "#67e8f9");
+            } else {
+              owner.comboCount++;
+              owner.comboDamage += res.damage || 0;
+              owner.comboTimer = 60;
+              this.matchStats[owner.slot].hits++;
+              this.matchStats[owner.slot].maxCombo = Math.max(this.matchStats[owner.slot].maxCombo, owner.comboCount);
+              this.lastHitDamage = res.damage || 0;
+              this.shake = isFinal ? 14 : 7;
+              this.emitEffect("block", target.x, target.y - 180, cfg.color || "#93c5fd", 18);
+              this.emitSound(beamKind === "cloudSyncDrain" ? "cashRegister" : "hit");
+              if (beamKind === "cloudSyncDrain") {
+                owner.health = Math.min(owner.maxHealth, owner.health + 4);
+                target.meter = Math.max(0, target.meter - 6);
+                this.emitEffect("block", owner.x, owner.y - 180, "#10b981", 10);
+              }
+            }
+          }
+        }, delay);
+      });
+    }
+
+    spawnThemedVolley(owner, cfg, baseKind, count = 3) {
+      if (baseKind === "cake" || baseKind === "parcel") this.emitSound("cashRegister");
+      else if (baseKind === "football" || baseKind === "celticBall") this.emitSound("crowdCheer");
+      for (let i = 0; i < count; i++) {
+        setTimeout(() => {
+          if (this.phase !== "FIGHT") return;
+          const isFinal = i === count - 1;
+          this.projectiles.push({
+            owner,
+            kind: baseKind,
+            isSuper: true,
+            facing: owner.facing,
+            x: owner.x + owner.facing * (cfg.offsetX || 130),
+            y: owner.y + (cfg.offsetY || -185) + (i % 2 === 0 ? -22 : 24),
+            vx: owner.facing * (cfg.speed || 16),
+            radius: cfg.radius || 24,
+            age: i * 5,
+            variant: i,
+            cfg: { ...cfg, launchY: isFinal ? -13 : 0, knockdown: isFinal, knockback: isFinal ? 16 : cfg.knockback }
+          });
+          this.emitSound(
+            baseKind === "football" || baseKind === "celticBall"
+              ? "kickBall"
+              : baseKind === "pan"
+                ? "panClang"
+                : "whooshHeavy"
+          );
+        }, i * 145);
+      }
+    }
+
+    spawnNailBurst(owner, cfg, count = 3, isSuper = false) {
+      for (let i = 0; i < count; i++) {
+        const delayMs = i * (isSuper ? 65 : 95);
+        setTimeout(() => {
+          if (this.phase !== "FIGHT") return;
+          const spreadY = isSuper ? ((i % 3) - 1) * 34 : ((i % 2) * 24 - 12);
+          const isFinal = isSuper && i === count - 1;
+          this.projectiles.push({
+            owner,
+            kind: "nail",
+            isSuper,
+            facing: owner.facing,
+            x: owner.x + owner.facing * (cfg.offsetX || 145),
+            y: owner.y + (cfg.offsetY || -214) + spreadY,
+            vx: owner.facing * (cfg.speed || 22),
+            radius: cfg.radius || 12,
+            age: 0,
+            cfg: { ...cfg, launchY: isFinal ? -13 : 0, knockdown: isFinal, knockback: isFinal ? 16 : cfg.knockback }
+          });
+          this.emitSound("nailgun");
+          this.emitEffect("block", owner.x + owner.facing * 140, owner.y - 214 + spreadY, isSuper ? "#fde047" : "#93c5fd", 4);
+        }, delayMs);
+      }
+    }
+
+    spawnPackAttack(owner, cfg) {
+      const startBase = owner.facing === 1 ? -110 : this.stage.stageWidth + 110;
+      const offset = owner.facing === 1 ? -210 : 210;
+      const superCfg = { ...cfg, damage: 15, chipDamage: 4, knockback: 14, launchY: -10.5, heavy: true, isSuper: true };
+      ["hera", "bear"].forEach((dogName, idx) => {
+        this.projectiles.push({
+          owner,
+          kind: "dogAssist",
+          dogName,
+          isSuper: true,
+          facing: owner.facing,
+          x: startBase + idx * offset,
+          y: this.stage.floorY + (cfg.offsetY || -46),
+          vx: owner.facing * 17.5,
+          radius: 48,
+          hasHit: false,
+          age: idx * 8,
+          cfg: superCfg
+        });
+      });
+      this.emitSound("whistle");
+      this.emitSound("bark");
+      setTimeout(() => this.emitSound("bark"), 220);
+    }
+
+    spawnProjectile(owner, cfg) {
+      if (cfg.kind === "dogAssist") {
+        const dogName = this.dogToggle % 2 === 0 ? "hera" : "bear";
+        this.dogToggle++;
+        this.projectiles.push({
+          owner,
+          kind: "dogAssist",
+          dogName,
+          facing: owner.facing,
+          x: owner.facing === 1 ? -130 : this.stage.stageWidth + 130,
+          y: this.stage.floorY + (cfg.offsetY || -46),
+          vx: owner.facing * cfg.speed,
+          radius: cfg.radius || 42,
+          hasHit: false,
+          age: 0,
+          cfg
+        });
+        this.emitSound("whistle");
+        this.emitSound("bark");
+        return;
+      }
+
+      if (
+        cfg.kind === "firelog" ||
+        cfg.kind === "cake" ||
+        cfg.kind === "homewares" ||
+        cfg.kind === "football" ||
+        cfg.kind === "snowboardSlash" ||
+        cfg.kind === "bbqSear" ||
+        cfg.kind === "rulerYoghurt" ||
+        cfg.kind === "stoveWave" ||
+        cfg.kind === "invoiceSlash"
+      ) {
+        this.projectiles.push({
+          owner,
+          kind: cfg.kind,
+          facing: owner.facing,
+          x: owner.x + owner.facing * (cfg.offsetX || 130),
+          y: owner.y + (cfg.offsetY || -185),
+          vx: owner.facing * (cfg.speed || 15),
+          radius: cfg.radius || 22,
+          age: 0,
+          cfg
+        });
+        this.emitSound(
+          cfg.kind === "football"
+            ? "kickBall"
+            : cfg.kind === "firelog" || cfg.kind === "bbqSear" || cfg.kind === "stoveWave"
+              ? "projectile"
+              : "whooshHeavy"
+        );
+        return;
+      }
+
+      this.projectiles.push({
+        owner,
+        kind: "energy",
+        facing: owner.facing,
+        x: owner.x + owner.facing * (cfg.offsetX || 105),
+        y: owner.y + (cfg.offsetY || -150),
+        vx: owner.facing * cfg.speed,
+        radius: cfg.radius || 16,
+        age: 0,
+        cfg
+      });
+      this.emitSound("projectile");
+    }
+
+    _updateProjectiles(p1, p2) {
+      for (let i = this.projectiles.length - 1; i >= 0; i--) {
+        const p = this.projectiles[i];
+        p.x += p.vx;
+        if (p.vy !== undefined) {
+          p.y += p.vy;
+          p.vy += p.gravity || 0.28;
+          if (p.y > this.stage.floorY - 24) {
+            p.y = this.stage.floorY - 24;
+            p.vy = -Math.abs(p.vy) * 0.35;
+          }
+        }
+        p.age = (p.age || 0) + 1;
+
+        if (p.x < -180 || p.x > this.stage.stageWidth + 180) {
+          this.projectiles.splice(i, 1);
+          continue;
+        }
+        if (p.hasHit) continue;
+        const target = p.owner === p1 ? p2 : p1;
+        const hurt = target.getHurtbox();
+        const box = { x: p.x - p.radius, y: p.y - p.radius, w: p.radius * 2, h: p.radius * 2 };
+        if (rectsOverlap(box, hurt)) {
+          const facing = p.vx >= 0 ? 1 : -1;
+          const res = target.receiveHit(p.cfg, facing, p.owner.stats.damageScale, this);
+          if (res.hit) {
+            if (res.parried) {
+              this.hitstop = 8;
+              this.shake = 7;
+              this.matchStats[target.slot].blocks++;
+              this.matchStats[target.slot].score += 600;
+              target.meter = Math.min(100, target.meter + 14); // +18 in receiveHit + 14 = +32% total!
+              this.emitEffect("block", p.x, p.y, "#fde047", 24);
+              this.emitSound("panClang");
+              if (p.kind !== "dogAssist" && !p.reflected) {
+                // DEFLECT / REFLECT the projectile straight back at the attacker!
+                p.owner = target;
+                p.vx = -p.vx * 1.25;
+                p.facing = -(p.facing || 1);
+                p.reflected = true;
+                this.spawnCallout("DEFLECTED!", target.x, target.y - 290, "#fde047");
+                if (this.callbacks.onAnnounce) this.callbacks.onAnnounce(["deflected"]);
+                continue;
+              } else {
+                this.spawnCallout("PARRIED!", target.x, target.y - 290, "#fde047");
+              }
+            } else if (res.blocked) {
+              // Big reward for blocking a 50% Special or 100% Ultimate!
+              const bonusMeter = p.isSuper ? 20 : 10; // +14 in receiveHit = +24% Special / +34% Ultimate!
+              target.meter = Math.min(100, target.meter + bonusMeter);
+              this.matchStats[target.slot].blocks++;
+              this.matchStats[target.slot].score += p.isSuper ? 500 : 350;
+              this.emitEffect("block", p.x, p.y, "#67e8f9", 16);
+              this.emitSound("block");
+              this.spawnCallout(p.isSuper ? "SUPER GUARD!" : "GUARD BONUS!", target.x, target.y - 285, "#67e8f9");
+            } else {
+              p.owner.meter = Math.min(100, p.owner.meter + (p.isSuper ? 0 : 6));
+              p.owner.comboCount++;
+              p.owner.comboDamage += res.damage || 0;
+              p.owner.comboTimer = 55;
+              this.matchStats[p.owner.slot].hits++;
+              this.matchStats[p.owner.slot].maxCombo = Math.max(this.matchStats[p.owner.slot].maxCombo, p.owner.comboCount);
+              this.lastHitDamage = res.damage || 0;
+              this.hitstop = 6;
+              this.shake = p.kind === "stageProp" ? 13 : 8;
+              const fxColor = p.kind === "cake" ? "#f472b6" : p.kind === "firelog" ? "#ff6b1a" : p.cfg.color || target.def.palette.blood;
+              this.emitEffect("blood", p.x, p.y, fxColor, p.kind === "stageProp" ? 26 : 18);
+              this.addFloorMark(target.x + (Math.random() - 0.5) * 44, p.kind === "firelog" || p.kind === "bbqSear" ? "#1c1917" : fxColor, 24);
+              this.emitSound(p.kind === "cake" ? "splat" : p.kind === "stageProp" ? "hitHeavy" : "hit");
+              if (p.kind === "stageProp" && p.propStyle === "bowling") {
+                this.spawnCallout("STRIKE!", target.x, target.y - 260, "#ec4899");
+                this.emitSound("panClang");
+                if (this.callbacks.onAnnounce) this.callbacks.onAnnounce(["strike"]);
+              }
+            }
+          }
+          if (p.kind === "dogAssist") {
+            p.hasHit = true;
+          } else {
+            this.projectiles.splice(i, 1);
+          }
+        }
+      }
+    }
+
+    _checkKO(p1, p2) {
+      if (this.phase !== "FIGHT" || this.mode === "PRACTICE") return;
+      if (p1.health > 0 && p2.health > 0) return;
+
+      const winner = p1.health > 0 ? p1 : p2;
+      const loser = winner === p1 ? p2 : p1;
+
+      const isMatchPoint = this.wins[winner.slot] + 1 >= this.roundsToWin;
+      if (FG.Diag) {
+        FG.Diag.log("KO", `winner=P${winner.slot + 1}(${winner.def.name},hp=${Math.round(winner.health)}) loser=P${loser.slot + 1}(${loser.def.name},hp=${Math.round(loser.health)}) matchPoint=${isMatchPoint} wins=[${this.wins.join(",")}]`);
+      }
+      if (isMatchPoint) {
+        this.phase = "FINISH_HIM";
+        this.finishWinnerSlot = winner.slot;
+        this.finishLoserSlot = loser.slot;
+        this.finishLockFrames = 75;
+        this.phaseTimer = 330;
+        this.projectiles = [];
+        winner.state = "idle";
+        winner.pose = "idle";
+        winner.currentMove = null;
+        winner.vx = 0;
+        loser.state = "dizzy";
+        loser.health = 1;
+        loser.vx = 0;
+        loser.vy = 0;
+        loser.y = this.stage.floorY;
+        const isHer = loser.def.pronoun === "her";
+        this.emitBanner(isHer ? "FINISH HER!" : "FINISH HIM!", "", 75);
+        this.emitSound(isHer ? "finishHer" : "finishHim");
+      } else {
+        loser.state = "dead";
+        winner.state = "victory";
+        this._finishRound(winner.slot, false);
+      }
+    }
+
+    triggerPracticeFinishHim() {
+      if (this.mode !== "PRACTICE" || this.fighters.length < 2) return;
+      const [p1, p2] = this.fighters;
+      this.phase = "FINISH_HIM";
+      this.finishWinnerSlot = 0;
+      this.finishLoserSlot = 1;
+      this.finishLockFrames = 75;
+      this.phaseTimer = 360;
+      this.projectiles = [];
+      p1.state = "idle";
+      p1.pose = "idle";
+      p1.currentMove = null;
+      p1.vx = 0;
+      p2.state = "dizzy";
+      p2.health = 1;
+      p2.vx = 0;
+      p2.vy = 0;
+      p2.y = this.stage.floorY;
+      const isHer = p2.def.pronoun === "her";
+      this.emitBanner(isHer ? "FINISH HER!" : "FINISH HIM!", "", 75);
+      this.emitSound(isHer ? "finishHer" : "finishHim");
+    }
+
+    triggerFatality(winner, loser) {
+      if (FG.Diag) FG.Diag.log("FATALITY", `winner=P${winner.slot + 1}(${winner.def.name}) loser=P${loser.slot + 1}(${loser.def.name}) eff=${winner.def.fatality.effect}`);
+      this.phase = "FATALITY";
+      this.phaseTimer = 145;
+      this.fatalityColor = winner.def.fatality.color || "#b80f0a";
+      winner.state = "fatality";
+      winner.facing = loser.x >= winner.x ? 1 : -1;
+      this.wins[winner.slot]++;
+      this.matchStats[winner.slot].score += Math.round(20000 * (this.diffMultiplier || 1));
+
+      const eff = winner.def.fatality.effect;
+      const dir = loser.x >= winner.x ? 1 : -1;
+      if (eff === "forklift") {
+        this.fatalityCinematic = { type: "forklift", dir, x: dir === 1 ? -180 : this.stage.stageWidth + 180, y: this.stage.floorY, forkLiftY: 0, stage: "approach", frame: 0 };
+        this.emitSound("engineRev");
+      } else if (eff === "motorbike") {
+        this.fatalityCinematic = { type: "motorbike", dir, x: dir === 1 ? -220 : this.stage.stageWidth + 220, y: this.stage.floorY, stage: "approach", frame: 0 };
+        this.emitSound("motoRev");
+      } else if (eff === "flueDrop") {
+        this.fatalityCinematic = { type: "flueDrop", x: loser.x, y: this.stage.floorY, dropY: -360, stage: "lock", frame: 0 };
+      } else if (eff === "cakeDrop" || eff === "homewaresDrop") {
+        this.fatalityCinematic = { type: eff, x: loser.x, y: this.stage.floorY, dropY: -300, stage: "drop", frame: 0 };
+        if (eff === "cakeDrop") this.emitSound("cashRegister");
+      } else if (eff === "fryingPan") {
+        this.fatalityCinematic = { type: "fryingPan", dir, x: loser.x, y: this.stage.floorY, angle: -1.65, stage: "swing", frame: 0 };
+        this.emitSound("whooshHeavy");
+      } else if (eff === "ctrlAltDelete") {
+        this.fatalityCinematic = { type: "ctrlAltDelete", x: loser.x, y: this.stage.floorY, stage: "lock", frame: 0 };
+      } else if (eff === "avalancheDrop") {
+        this.fatalityCinematic = { type: "avalancheDrop", dir, x: dir === 1 ? -240 : this.stage.stageWidth + 240, y: this.stage.floorY, stage: "approach", frame: 0 };
+        this.emitSound("whooshHeavy");
+      } else if (eff === "bigGreenEgg") {
+        this.fatalityCinematic = { type: "bigGreenEgg", x: loser.x, y: this.stage.floorY, dropY: -320, stage: "drop", frame: 0 };
+      } else if (eff === "yoghurtScoop") {
+        this.fatalityCinematic = { type: "yoghurtScoop", dir, x: loser.x, y: this.stage.floorY, progress: 0, stage: "swing", frame: 0 };
+        this.emitSound("whooshHeavy");
+      } else if (eff === "writtenOff") {
+        this.fatalityCinematic = { type: "writtenOff", x: loser.x, y: this.stage.floorY, dropY: -360, stage: "lock", frame: 0 };
+      } else if (eff === "finalAudit") {
+        this.fatalityCinematic = { type: "finalAudit", x: loser.x, y: this.stage.floorY, dropY: -340, stage: "lock", frame: 0 };
+      } else {
+        this.fatalityCinematic = null;
+      }
+
+      this.emitBanner("FATALITY!", `${winner.def.name} — ${winner.def.fatality.name}`, 150);
+      const fatClips = {
+        forklift: "forklift_certified",
+        flueDrop: "flue_drop",
+        ctrlAltDelete: "ctrl_alt_delete",
+        fryingPan: "frying_pan",
+        cakeDrop: "oven_fresh_finish",
+        homewaresDrop: "homewares_avalanche",
+        avalancheDrop: "avalanche_drop",
+        bigGreenEgg: "low_and_slow",
+        yoghurtScoop: "yoghurt_scoop",
+        writtenOff: "written_off",
+        finalAudit: "final_audit"
+      };
+      if (fatClips[eff] && this.callbacks.onAnnounce) {
+        this.callbacks.onAnnounce(["fatality", fatClips[eff]]);
+      } else {
+        this.emitSound("fatality");
+      }
+    }
+
+    _finishRound(winSlot, alreadyCounted) {
+      if (!alreadyCounted) this.wins[winSlot]++;
+      const winner = this.fighters[winSlot];
+      const flawless = !winner.tookDamageThisRound && winner.health >= winner.maxHealth;
+      const hpBonus = Math.round((winner.health / winner.maxHealth) * 10000);
+      const timeBonus = this.roundTime * 100;
+      const flawlessBonus = flawless ? 15000 : 0;
+      this.matchStats[winSlot].score += Math.round((hpBonus + timeBonus + flawlessBonus) * (this.diffMultiplier || 1));
+
+      this.phase = "ROUND_END";
+      this.phaseTimer = 140;
+      if (FG.Diag) {
+        FG.Diag.log("ROUND", `END winner=P${winSlot + 1}(${winner.def.name}) flawless=${flawless} wins=[${this.wins.join(",")}]`);
+      }
+      this.emitBanner(`${winner.def.name} WINS`, flawless ? "FLAWLESS VICTORY!" : `ROUND ${this.round}`, 120);
+      this.emitSound("ko");
+      if (this.callbacks.onRoundWin) this.callbacks.onRoundWin(winner, flawless);
+      this.emitHud();
+    }
+
+    _updateCamera() {
+      if (this.fighters.length < 2) return;
+      const mid = (this.fighters[0].x + this.fighters[1].x) * 0.5;
+      this.cameraX += (mid - this.cameraX) * 0.12;
+    }
+
+    addFloorMark(x, color = "#7f1d1d", size = 18) {
+      if (this.floorMarks.length > 48) this.floorMarks.shift();
+      this.floorMarks.push({
+        x,
+        y: this.stage.floorY + (Math.random() - 0.5) * 12,
+        rx: size * (0.85 + Math.random() * 0.55),
+        ry: Math.max(3, size * (0.18 + Math.random() * 0.1)),
+        color,
+        alpha: 0.42 + Math.random() * 0.22
+      });
+    }
+
+    spawnCallout(text, x, y, color = "#fde047") {
+      this.callouts.push({ text, x, y, color, life: 48, maxLife: 48 });
+    }
+
+    emitSound(name) { if (this.callbacks.onSound) this.callbacks.onSound(name); }
+    emitEffect(type, x, y, color, count) { if (this.callbacks.onEffect) this.callbacks.onEffect(type, x, y, color, count); }
+    emitBanner(title, subtitle, duration) { if (this.callbacks.onBanner) this.callbacks.onBanner(title, subtitle, duration); }
+    emitHud() { if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this); }
+  }
+
+  FG.FightEngine = FightEngine;
+})(window.FightGame);

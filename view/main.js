@@ -1,0 +1,1579 @@
+// BONK KOMBAT — Arcade & Story Mode Flow + Full Dual-Controller Menu Navigation
+window.FightGame = window.FightGame || {};
+
+(function (FG) {
+  const $ = (id) => document.getElementById(id);
+
+  const MODES = ["STORY", "1P", "2P", "PRACTICE"];
+  const DIFFS = ["easy", "medium", "hard"];
+  const SCORE_KEY = "bonk_kombat_highscores_v1";
+  let modeIdx = 0;
+  let diffIdx = 1;
+  let titleRowFocus = 0; // 0 = mode pills, 1 = difficulty pills (when 1P selected)
+  let mode = MODES[modeIdx];
+  let difficulty = DIFFS[diffIdx];
+  let storyTotalScore = 0;
+  let lastSavedMatchScore = false;
+
+  let screen = "TITLE"; // "TITLE", "FIGHTER_SELECT", "ARENA_SELECT", "STORY_CARD", "FIGHT", "ENDING"
+  let selectedP1 = 0;
+  let selectedP2 = 1;
+  let p1Locked = false;
+  let p2Locked = false;
+  let p2Joined = false;
+  let selectedStage = 0;
+
+  // Story Mode state (dynamically randomized each run!)
+  let storyStep = 0;
+  let storyPlayerWon = false;
+  let activeStory = null;
+
+  // Arcade 3-Initial Entry state
+  const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  let arcadeInitials = [0, 0, 0];
+  let activeInitialSlot = 0;
+  let arcadeInitialsSaved = false;
+
+  // Pause Menu state
+  let pauseIdx = 0;
+  const pauseButtons = Array.from(document.querySelectorAll(".pause-btn"));
+
+  let refreshQueued = false;
+  const assets = new FG.AssetManager((key) => {
+    if ((key.startsWith("portrait:") || key.startsWith("stage:") || key.endsWith(":idle")) && !refreshQueued) {
+      refreshQueued = true;
+      requestAnimationFrame(() => {
+        refreshQueued = false;
+        if (screen === "TITLE") updateTitleSpotlights();
+        else if (screen === "FIGHTER_SELECT") renderFighterSelect();
+        else if (screen === "ARENA_SELECT") renderArenaSelect();
+        else if (screen === "STORY_CARD") renderStoryCard();
+      });
+    }
+  });
+  assets.preloadAll();
+
+  const sound = new FG.SoundManager();
+  const input = new FG.InputManager((schemeId) => applyControlSchemeUI(schemeId));
+  const canvas = $("game-canvas");
+  const renderer = new FG.Renderer(canvas, assets, sound);
+  let viewedControlsScheme = "keyboard";
+
+  function renderControlsModal(schemeId) {
+    const sc = FG.CONTROL_SCHEMES[schemeId] || FG.CONTROL_SCHEMES.keyboard;
+    viewedControlsScheme = sc.id;
+    document.querySelectorAll(".scheme-tab").forEach((t) => {
+      t.classList.toggle("active", t.dataset.scheme === sc.id);
+    });
+    const activeName = input.getLabels().name;
+    $("detected-scheme-badge").textContent = `ACTIVE: ${activeName}`;
+
+    const rows = [
+      ["Move / Jump / Crouch", sc.move],
+      ["High Punch", sc.punch],
+      ["Low / Body Punch", sc.lowPunch],
+      ["High Kick", sc.kick],
+      ["Low Kick (Breaks Stand Block)", sc.lowKick],
+      ["Uppercut (Anti-Air)", sc.uppercut],
+      ["Low Sweep (Knockdown)", sc.sweep],
+      ["Counter Haymaker", `← + ${sc.punch}`],
+      ["Overhead Roundhouse", `← + ${sc.kick}`],
+      ["Flow Chain Combo", "Chain any 3 High/Low hits!"],
+      ["Jump High / Dive Kick", `Jump + ${sc.kick} / ${sc.lowKick}`],
+      ["Dash / Backdash", "Double-Tap ← / →"],
+      ["Throw (Unblockable)", sc.throwMove],
+      ["Block (Builds Meter)", sc.block],
+      ["Counter Parry", sc.parry],
+      ["Special / Ultimate / Fatality", sc.special]
+    ];
+    $("controls-visual-grid").innerHTML = rows
+      .map(([lbl, key]) => `<div class="ctrl-row"><span class="ctrl-label">${lbl}</span><span class="ctrl-key">${key}</span></div>`)
+      .join("");
+  }
+
+  function applyControlSchemeUI(schemeId) {
+    const sc = FG.CONTROL_SCHEMES[schemeId] || FG.CONTROL_SCHEMES.keyboard;
+    renderer.interactHint = sc.interact;
+    $("btn-title-continue").textContent = `${sc.move} TO NAVIGATE · ${sc.confirm} TO SELECT`;
+    const gridHints = document.querySelector(".grid-instructions");
+    if (gridHints) {
+      gridHints.innerHTML =
+        `<span><b class="txt-blue">P1:</b> ${sc.move} · <b>${sc.confirm}</b> Lock</span>` +
+        `<span><b class="txt-red">P2:</b> Arrows / P2 Stick · <b>Enter / Start</b> Join</span>`;
+    }
+    const pauseHint = document.querySelector(".pause-hint");
+    if (pauseHint) {
+      pauseHint.textContent = `Press ${sc.pause} to resume · ${sc.move} to navigate`;
+    }
+    if (!$("controls-modal").classList.contains("hidden")) {
+      renderControlsModal(sc.id);
+    }
+  }
+
+  let bannerTimer = 0;
+
+  const engine = new FG.FightEngine({
+    onSound: (name) => sound.play(name),
+    onEffect: (type, x, y, color, count) => renderer.spawnEffect(type, x, y, color, count),
+    onBanner: (title, subtitle, duration) => showBanner(title, subtitle, duration),
+    onHudUpdate: (eng) => updateHud(eng),
+    onAnnounce: (clips) => sound.announceSequence(clips),
+    isAnnouncing: () => sound.isAnnouncing(),
+    onRoundWin: (winner, flawless) => {
+      sound.announceWinner(winner.def.name, flawless, true);
+    },
+    onMatchEnd: (winner) => {
+      storyPlayerWon = winner.slot === 0;
+      if (!sound.isAnnouncing()) sound.announceWinner(winner.def.name, false, true);
+      $("post-match-bar").classList.remove("hidden");
+      $("post-match-quote").textContent = winner.def.winQuote ? `"${winner.def.winQuote}"` : "";
+      const s1 = engine.matchStats[0];
+      const s2 = engine.matchStats[1];
+      if (mode === "STORY") {
+        storyTotalScore += s1.score;
+      }
+      const displayScore = mode === "STORY" ? storyTotalScore : s1.score;
+      $("post-match-stats").textContent =
+        `SCORE: ${displayScore.toLocaleString()}   |   ` +
+        `P1 — Hits: ${s1.hits} · Blocks: ${s1.blocks} · Best Combo: ${s1.maxCombo}`;
+
+      lastSavedMatchScore = false;
+      const canSaveScore = mode === "1P" && winner.slot === 0;
+      $("score-save-row").classList.toggle("hidden", !canSaveScore || displayScore <= 0);
+      $("post-match-score").textContent = `SCORE: ${displayScore.toLocaleString()}`;
+      $("btn-save-score").disabled = false;
+      $("btn-save-score").textContent = "SAVE SCORE";
+      if (mode === "STORY" && activeStory) {
+        if (storyPlayerWon) {
+          const isFinal = storyStep + 1 >= activeStory.stages.length;
+          $("post-match-title").textContent = isFinal ? "FINAL BOSS DEFEATED!" : `STAGE ${storyStep + 1} CLEARED!`;
+          $("btn-rematch").textContent = isFinal ? "VIEW ENDING →" : "NEXT STAGE →";
+        } else {
+          $("post-match-title").textContent = `GAME OVER — DEFEATED BY ${winner.def.name}`;
+          $("btn-rematch").textContent = "RUN SUMMARY →";
+        }
+      } else {
+        $("post-match-title").textContent = `${winner.def.name} WINS THE MATCH`;
+        $("btn-rematch").textContent = "REMATCH";
+      }
+    }
+  });
+  if (FG.Diag) FG.Diag.attachEngine(engine);
+
+  function loadScores() {
+    try {
+      return JSON.parse(localStorage.getItem(SCORE_KEY) || "[]");
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveHighScore(playerName, fighterName, modeLabel, score) {
+    const scores = loadScores();
+    scores.push({
+      name: (playerName || "BONK").trim().toUpperCase().slice(0, 10) || "BONK",
+      fighter: fighterName,
+      mode: modeLabel,
+      score
+    });
+    scores.sort((a, b) => b.score - a.score);
+    localStorage.setItem(SCORE_KEY, JSON.stringify(scores.slice(0, 10)));
+  }
+
+  function renderHighScores() {
+    const scores = loadScores();
+    const tbody = $("scores-tbody");
+    if (!scores.length) {
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#9ca3af;padding:18px;">No scores yet — win a 1P Arcade or Story Mode run to claim #1!</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = scores
+      .map(
+        (s, i) =>
+          `<tr><td>${i + 1}</td><td>${s.name}</td><td>${s.fighter}</td><td>${s.mode}</td><td>${s.score.toLocaleString()}</td></tr>`
+      )
+      .join("");
+  }
+
+  // Vertical Arcade Title Menu state
+  let titleMenuIdx = 0;
+  const titleMenuItems = Array.from(document.querySelectorAll(".arcade-menu-item"));
+  let titleSpotlightIdx = 0;
+  let titleSpotlightTimer = 0;
+  const titleEmbers = Array.from({ length: 42 }, () => ({
+    x: Math.random() * 1280,
+    y: Math.random() * 720,
+    r: 1.2 + Math.random() * 3.2,
+    vy: -0.5 - Math.random() * 1.3,
+    vx: (Math.random() - 0.5) * 0.7,
+    alpha: 0.25 + Math.random() * 0.6
+  }));
+
+  function updateTitleTicker() {
+    const scores = loadScores();
+    const el = $("title-highscore-ticker");
+    if (!el) return;
+    if (scores.length > 0) {
+      const top = scores[0];
+      el.textContent = `👑 #1 HIGH SCORE: ${top.score.toLocaleString()} — ${top.name} (${top.fighter}) · 11 FIGHTERS · 6 ARENAS`;
+    } else {
+      el.textContent = "HIGHLAND SHOWROOM EDITION · 11 FIGHTERS · 6 ARENAS · CLAIM #1 HIGH SCORE!";
+    }
+  }
+
+  function updateTitleSpotlights() {
+    const fighters = FG.DATA.FIGHTERS;
+    const leftImg = $("title-spotlight-left");
+    const rightImg = $("title-spotlight-right");
+    if (!leftImg || !rightImg || fighters.length < 2) return;
+    const fL = fighters[titleSpotlightIdx % fighters.length];
+    const fR = fighters[(titleSpotlightIdx + 5) % fighters.length];
+    const pL = assets.getFighterPose(fL.id, "idle");
+    const pR = assets.getFighterPose(fR.id, "idle");
+    if (pL) leftImg.src = pL.src;
+    if (pR) rightImg.src = pR.src;
+  }
+
+  function renderTitleEmbersAndPulse() {
+    const ec = $("title-embers-canvas");
+    if (!ec) return;
+    const ectx = ec.getContext("2d");
+    ectx.clearRect(0, 0, ec.width, ec.height);
+    for (const e of titleEmbers) {
+      e.x += e.vx + Math.sin(e.y * 0.015) * 0.35;
+      e.y += e.vy;
+      if (e.y < -10) { e.y = ec.height + 10; e.x = Math.random() * ec.width; }
+      if (e.x < 0) e.x = ec.width;
+      if (e.x > ec.width) e.x = 0;
+      ectx.fillStyle = `rgba(255, ${130 + Math.floor(e.r * 25)}, 35, ${e.alpha})`;
+      ectx.beginPath();
+      ectx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+      ectx.fill();
+    }
+    const beat = sound.getBeatPulse ? sound.getBeatPulse() : 0;
+    const emblem = $("title-emblem");
+    if (emblem) {
+      emblem.style.transform = `scale(${1 + beat * 0.025})`;
+    }
+    titleSpotlightTimer++;
+    if (titleSpotlightTimer > 260) {
+      titleSpotlightTimer = 0;
+      titleSpotlightIdx = (titleSpotlightIdx + 1) % FG.DATA.FIGHTERS.length;
+      updateTitleSpotlights();
+    }
+  }
+
+  function setDiffByIndex(idx) {
+    diffIdx = (idx + DIFFS.length) % DIFFS.length;
+    difficulty = DIFFS[diffIdx];
+    const pill = $("inline-diff-pill");
+    if (pill) pill.textContent = `◄ ${difficulty.toUpperCase()} ►`;
+  }
+
+  function setTitleMenuSelection(idx) {
+    titleMenuIdx = (idx + titleMenuItems.length) % titleMenuItems.length;
+    titleMenuItems.forEach((btn, i) => btn.classList.toggle("active", i === titleMenuIdx));
+    const act = titleMenuItems[titleMenuIdx]?.dataset.action;
+    if (MODES.includes(act)) {
+      mode = act;
+      modeIdx = MODES.indexOf(act);
+    }
+  }
+
+  function executeTitleMenuAction(action) {
+    if (action === "SCORES") {
+      renderHighScores();
+      $("scores-modal").classList.remove("hidden");
+      sound.play("whoosh");
+      return;
+    }
+    if (action === "CONTROLS") {
+      renderControlsModal(input.activeScheme);
+      $("controls-modal").classList.remove("hidden");
+      sound.play("whoosh");
+      return;
+    }
+    if (action === "FULLSCREEN") {
+      toggleFullscreen();
+      sound.play("whoosh");
+      return;
+    }
+    if (MODES.includes(action)) {
+      mode = action;
+      modeIdx = MODES.indexOf(action);
+      sound.play("gong");
+      showScreen("FIGHTER_SELECT");
+    }
+  }
+
+  function setModeByIndex(idx) {
+    modeIdx = (idx + MODES.length) % MODES.length;
+    mode = MODES[modeIdx];
+    setTitleMenuSelection(modeIdx);
+  }
+
+  function showScreen(next) {
+    screen = next;
+    $("title-screen").classList.toggle("hidden", next !== "TITLE");
+    $("select-screen").classList.toggle("hidden", next !== "FIGHTER_SELECT");
+    $("arena-screen").classList.toggle("hidden", next !== "ARENA_SELECT");
+    $("story-screen").classList.toggle("hidden", next !== "STORY_CARD");
+    $("ending-screen").classList.toggle("hidden", next !== "ENDING");
+    $("arcade-summary-screen").classList.toggle("hidden", next !== "ARCADE_SUMMARY");
+    $("vs-screen").classList.toggle("hidden", next !== "VS");
+    $("hud").classList.toggle("hidden", next !== "FIGHT");
+    $("pause-modal").classList.add("hidden");
+    engine.paused = false;
+
+    if (next !== "FIGHT") {
+      engine.phase = "MENU";
+      assets.pauseAllVideos();
+      $("post-match-bar").classList.add("hidden");
+      $("announcer-banner").classList.add("hidden");
+      if (next === "TITLE" || next === "FIGHTER_SELECT" || next === "ARENA_SELECT" || next === "STORY_CARD") {
+        if (sound.ctx) sound.startStageMusic("title");
+      } else {
+        sound.stopMusic();
+      }
+    }
+    if (next === "TITLE") {
+      updateTitleTicker();
+      updateTitleSpotlights();
+      setTitleMenuSelection(titleMenuIdx);
+    } else if (next === "FIGHTER_SELECT") {
+      p1Locked = false;
+      p2Locked = false;
+      p2Joined = mode === "2P";
+      storyStep = 0;
+      storyTotalScore = 0;
+      renderFighterSelect();
+      sound.announceClip("choose_fighter");
+    } else if (next === "ARENA_SELECT") {
+      renderArenaSelect();
+      sound.announceClip("select_arena");
+    } else if (next === "STORY_CARD") {
+      renderStoryCard();
+    } else if (next === "ENDING") {
+      renderEnding();
+    } else if (next === "ARCADE_SUMMARY") {
+      renderArcadeSummary();
+    }
+  }
+
+  function showBanner(title, subtitle, duration = 60) {
+    $("banner-title").textContent = title;
+    $("banner-sub").textContent = subtitle || "";
+    $("announcer-banner").classList.remove("hidden");
+    bannerTimer = duration;
+  }
+
+  function updateHud(eng) {
+    if (eng.fighters.length < 2) return;
+    const [p1, p2] = eng.fighters;
+
+    $("p1-name").textContent = p1.def.name;
+    $("p2-name").textContent = p2.def.name;
+
+    $("p1-hp").style.width = `${Math.max(0, (p1.health / p1.maxHealth) * 100)}%`;
+    $("p2-hp").style.width = `${Math.max(0, (p2.health / p2.maxHealth) * 100)}%`;
+
+    $("p1-meter").style.width = `${Math.min(100, p1.meter)}%`;
+    $("p2-meter").style.width = `${Math.min(100, p2.meter)}%`;
+
+    $("p1-meter").classList.toggle("super-ready", p1.meter >= 100);
+    $("p2-meter").classList.toggle("super-ready", p2.meter >= 100);
+    $("p1-meter").parentElement.classList.toggle("is-full", p1.meter >= 100);
+    $("p2-meter").parentElement.classList.toggle("is-full", p2.meter >= 100);
+    $("p1-meter").classList.toggle("special-ready", p1.meter >= 50 && p1.meter < 100);
+    $("p2-meter").classList.toggle("special-ready", p2.meter >= 50 && p2.meter < 100);
+
+    const sc = input.getLabels();
+    const p1Tag = $("p1-meter-tag");
+    if (p1.meter >= 100) { p1Tag.textContent = `ULTIMATE READY! [${sc.special}]`; p1Tag.className = "meter-tag super"; }
+    else if (p1.meter >= 50) { p1Tag.textContent = `SPECIAL READY [${sc.special}]`; p1Tag.className = "meter-tag ready"; }
+    else { p1Tag.textContent = ""; p1Tag.className = "meter-tag"; }
+
+    const p2Tag = $("p2-meter-tag");
+    if (p2.meter >= 100) { p2Tag.textContent = "ULTIMATE READY!"; p2Tag.className = "meter-tag super"; }
+    else if (p2.meter >= 50) { p2Tag.textContent = "SPECIAL READY"; p2Tag.className = "meter-tag ready"; }
+    else { p2Tag.textContent = ""; p2Tag.className = "meter-tag"; }
+
+    $("round-timer").textContent = eng.mode === "PRACTICE" ? "∞" : String(eng.roundTime).padStart(2, "0");
+    if (eng.mode === "PRACTICE") {
+      $("practice-stats").textContent = `Last Hit: ${eng.lastHitDamage} · Combo: ${p1.comboDamage}`;
+    }
+
+    $("p1-pips").innerHTML = renderPips(eng.wins[0], eng.roundsToWin);
+    $("p2-pips").innerHTML = renderPips(eng.wins[1], eng.roundsToWin);
+
+    const p1Combo = $("p1-combo");
+    if (p1.comboCount >= 2) {
+      p1Combo.textContent = `${p1.comboCount} HIT COMBO`;
+      p1Combo.classList.remove("hidden");
+    } else {
+      p1Combo.classList.add("hidden");
+    }
+
+    const p2Combo = $("p2-combo");
+    if (p2.comboCount >= 2) {
+      p2Combo.textContent = `${p2.comboCount} HIT COMBO`;
+      p2Combo.classList.remove("hidden");
+    } else {
+      p2Combo.classList.add("hidden");
+    }
+  }
+
+  function renderPips(wins, total) {
+    let html = "";
+    for (let i = 0; i < total; i++) {
+      html += `<span class="pip ${i < wins ? "won" : ""}"></span>`;
+    }
+    return html;
+  }
+
+  function renderStatBars(f) {
+    const r = f.stats.ratings || { atk: 7, def: 7, spd: 7 };
+    return (
+      `<div class="stat-bars">` +
+      `<div class="stat-row"><span>ATK</span><div class="stat-track"><div class="stat-fill atk" style="width:${r.atk * 10}%"></div></div><span>${r.atk}</span></div>` +
+      `<div class="stat-row"><span>DEF</span><div class="stat-track"><div class="stat-fill def" style="width:${r.def * 10}%"></div></div><span>${r.def}</span></div>` +
+      `<div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill spd" style="width:${r.spd * 10}%"></div></div><span>${r.spd}</span></div>` +
+      `</div>`
+    );
+  }
+
+  // --- FIGHTER SELECT ---
+  function renderFighterSelect() {
+    const fighters = FG.DATA.FIGHTERS;
+    const f1 = fighters[selectedP1];
+    const f2 = fighters[selectedP2];
+
+    $("select-mode-badge").textContent =
+      mode === "STORY"
+        ? "STORY MODE"
+        : mode === "2P"
+          ? "2P VERSUS"
+          : mode === "PRACTICE"
+            ? "PRACTICE MODE"
+            : `1P ARCADE (${difficulty.toUpperCase()})`;
+
+    $("p1-preview-name").textContent = f1.name;
+    $("p1-preview-title").textContent = f1.title;
+    $("p1-preview-kit").innerHTML =
+      renderStatBars(f1) +
+      `<b>50%:</b> ${f1.specials.projectile.name}<br>` +
+      `<b>100%:</b> ${f1.superMove?.name || "SUPER"}<br>` +
+      `<b>Fatality:</b> ${f1.fatality.name}`;
+    const p1Idle = assets.getFighterPose(f1.id, "idle");
+    if (p1Idle) $("p1-preview-sprite").src = p1Idle.src;
+    $("p1-lock-badge").classList.toggle("hidden", !p1Locked);
+
+    $("p2-role-label").textContent =
+      mode === "STORY" ? "STORY LADDER" : p2Joined ? "PLAYER 2" : (mode === "PRACTICE" ? "TRAINING DUMMY" : "CPU OPPONENT");
+    $("p2-join-prompt").classList.toggle("hidden", p2Joined || mode === "STORY");
+
+    if (mode === "STORY") {
+      const meta = FG.DATA.STORY_META[f1.id];
+      $("p2-preview-name").textContent = meta.subtitle;
+      $("p2-preview-title").textContent = "6-STAGE HIGHLAND TOUR";
+      $("p2-preview-kit").innerHTML =
+        `<b>Stages 1–2:</b> Novice → Easy<br>` +
+        `<b>Stages 3–4:</b> Medium → Tough<br>` +
+        `<b>Stages 5–6:</b> Hard → Final Boss`;
+      const oppIdle = assets.getFighterPose(f2.id, "idle");
+      if (oppIdle) $("p2-preview-sprite").src = oppIdle.src;
+    } else {
+      $("p2-preview-name").textContent = f2.name;
+      $("p2-preview-title").textContent = f2.title;
+      $("p2-preview-kit").innerHTML =
+        renderStatBars(f2) +
+        `<b>50%:</b> ${f2.specials.projectile.name}<br>` +
+        `<b>100%:</b> ${f2.superMove?.name || "SUPER"}<br>` +
+        `<b>Fatality:</b> ${f2.fatality.name}`;
+      const p2Idle = assets.getFighterPose(f2.id, "idle");
+      if (p2Idle) $("p2-preview-sprite").src = p2Idle.src;
+    }
+    $("p2-lock-badge").classList.toggle("hidden", !p2Locked);
+
+    const grid = $("portrait-grid");
+    grid.innerHTML = "";
+    fighters.forEach((f, idx) => {
+      const tile = document.createElement("button");
+      tile.className = "portrait-tile";
+      const portrait = assets.getPortrait(f.id);
+      if (portrait) {
+        tile.innerHTML = `<img src="${portrait.src}" alt="${f.name}" />`;
+      }
+
+      if (idx === selectedP1) {
+        const ring = document.createElement("div");
+        ring.className = `cursor-ring p1 ${p1Locked ? "locked" : ""}`;
+        ring.innerHTML = `<span class="cursor-label">1P</span>`;
+        tile.appendChild(ring);
+      }
+
+      if (mode !== "STORY" && idx === selectedP2 && (p2Joined || p1Locked)) {
+        const ring = document.createElement("div");
+        ring.className = `cursor-ring p2 ${p2Locked ? "locked" : ""}`;
+        ring.innerHTML = `<span class="cursor-label">${p2Joined ? "2P" : "CPU"}</span>`;
+        tile.appendChild(ring);
+      }
+
+      tile.onclick = () => {
+        if (mode === "STORY") {
+          selectedP1 = idx;
+          p1Locked = true;
+          storyStep = 0;
+          activeStory = FG.buildStoryRun(f.id);
+          sound.announceClip(f.id);
+          showScreen("STORY_CARD");
+          return;
+        }
+        if (!p1Locked) {
+          selectedP1 = idx;
+          p1Locked = true;
+          sound.announceClip(f.id);
+        } else if (!p2Locked) {
+          selectedP2 = idx;
+          p2Locked = true;
+          sound.announceClip(f.id);
+          checkBothLocked();
+        }
+        renderFighterSelect();
+      };
+      grid.appendChild(tile);
+    });
+
+    const hint = $("select-status-hint");
+    if (mode === "STORY") {
+      hint.textContent = "Pick your hero (Blue) and press SPACE / J / Controller A to begin Story Mode";
+    } else if (!p1Locked) {
+      hint.textContent = "P1 (Blue): Use A/D or Stick, then press SPACE / J / A to lock in";
+    } else if (!p2Joined && !p2Locked) {
+      hint.textContent = "Pick Opponent (Red) with A/D & SPACE — or P2 press ENTER / START to join!";
+    } else if (p2Joined && !p2Locked) {
+      hint.textContent = "P2 (Red): Use Arrow Keys or P2 Stick, then press ENTER / NUM1 / A to lock in";
+    } else {
+      hint.textContent = "Fighters Locked! Advancing to Arena Select...";
+    }
+    $("btn-to-arena").classList.toggle("hidden", !(p1Locked && p2Locked) || mode === "STORY");
+  }
+
+  function checkBothLocked() {
+    if (p1Locked && p2Locked) {
+      setTimeout(() => {
+        if (screen === "FIGHTER_SELECT" && p1Locked && p2Locked) {
+          showScreen("ARENA_SELECT");
+        }
+      }, 260);
+    }
+  }
+
+  // --- STORY LADDER CARD ---
+  function renderStoryCard() {
+    const hero = FG.DATA.FIGHTERS[selectedP1];
+    if (!activeStory) activeStory = FG.buildStoryRun(hero.id);
+    const story = activeStory;
+    const st = story.stages[storyStep];
+    const opp = FG.DATA.FIGHTERS.find((f) => f.id === st.opponentId) || FG.DATA.FIGHTERS[1];
+    const stageDef = FG.DATA.STAGES.find((s) => s.id === st.stageId) || FG.DATA.STAGES[0];
+
+    $("story-chapter-title").textContent = `${hero.name}: ${story.subtitle}`;
+    $("story-stage-badge").textContent = `STAGE ${storyStep + 1} OF ${story.stages.length}`;
+
+    const p1Port = assets.getPortrait(hero.id);
+    const p2Port = assets.getPortrait(opp.id);
+    if (p1Port) $("story-p1-portrait").src = p1Port.src;
+    if (p2Port) $("story-p2-portrait").src = p2Port.src;
+    $("story-p1-name").textContent = hero.name;
+    $("story-p2-name").textContent = opp.name;
+
+    $("story-headline").textContent = st.headline;
+    $("story-location").textContent = `ARENA: ${stageDef.name} (${st.difficulty.toUpperCase()} AI)`;
+    $("story-blurb").textContent = st.blurb;
+
+    $("story-ladder").innerHTML = story.stages
+      .map((s, i) => {
+        const cls = i < storyStep ? "done" : i === storyStep ? "current" : "";
+        return `<span class="ladder-step ${cls}">${i < storyStep ? "✓ " : ""}STAGE ${i + 1}: ${s.opponentId.toUpperCase()}</span>`;
+      })
+      .join("");
+  }
+
+  function startStoryFight() {
+    const hero = FG.DATA.FIGHTERS[selectedP1];
+    if (!activeStory) activeStory = FG.buildStoryRun(hero.id);
+    const st = activeStory.stages[storyStep];
+    const oppIdx = FG.DATA.FIGHTERS.findIndex((f) => f.id === st.opponentId);
+    const stgIdx = FG.DATA.STAGES.findIndex((s) => s.id === st.stageId);
+
+    selectedP2 = oppIdx >= 0 ? oppIdx : 1;
+    selectedStage = stgIdx >= 0 ? stgIdx : 0;
+    difficulty = st.difficulty;
+    startFight("1P");
+  }
+
+  function renderEnding() {
+    const hero = FG.DATA.FIGHTERS[selectedP1];
+    const story = activeStory || FG.buildStoryRun(hero.id);
+    const vic = assets.getFighterPose(hero.id, "victory") || assets.getFighterPose(hero.id, "idle");
+    if (vic) $("ending-sprite").src = vic.src;
+    $("ending-title").textContent = `${hero.name} — ${story.endingTitle}`;
+    $("ending-text").textContent = story.endingText;
+    sound.play("gong");
+  }
+
+  function renderInitialsReels() {
+    for (let i = 0; i < 3; i++) {
+      $(`init-char-${i}`).textContent = ALPHABET[arcadeInitials[i]];
+    }
+    document.querySelectorAll(".initial-slot").forEach((el) => {
+      el.classList.toggle("active", Number(el.dataset.slot) === activeInitialSlot);
+    });
+  }
+
+  function stepInitialSlot(slot, dir) {
+    if (arcadeInitialsSaved) return;
+    arcadeInitials[slot] = (arcadeInitials[slot] + dir + 26) % 26;
+    renderInitialsReels();
+    sound.play("whoosh");
+  }
+
+  function saveArcadeInitials() {
+    if (arcadeInitialsSaved) return;
+    const tag = arcadeInitials.map((i) => ALPHABET[i]).join("");
+    const hero = FG.DATA.FIGHTERS[selectedP1];
+    const defeatedCount = storyPlayerWon && activeStory ? activeStory.stages.length : storyStep;
+    const modeLabel = storyPlayerWon ? "STORY CLEAR" : `STAGE ${defeatedCount + 1}`;
+    saveHighScore(tag, hero.name, modeLabel, storyTotalScore);
+    arcadeInitialsSaved = true;
+    $("btn-arcade-save-initials").disabled = true;
+    $("btn-arcade-save-initials").textContent = `SAVED AS ${tag} ✓`;
+    const scores = loadScores();
+    const rank = scores.findIndex((s) => s.name === tag && s.score === storyTotalScore) + 1;
+    $("arcade-rank-feedback").textContent = rank > 0 ? `🏆 RANK #${rank} ON THE HIGH SCORES!` : "SCORE RECORDED!";
+    sound.play("cashRegister");
+  }
+
+  function renderArcadeSummary() {
+    const hero = FG.DATA.FIGHTERS[selectedP1];
+    const story = activeStory || FG.buildStoryRun(hero.id);
+    const totalStages = story.stages.length;
+    const clearedAll = storyPlayerWon && storyStep + 1 >= totalStages;
+    const defeatedCount = clearedAll ? totalStages : storyStep;
+    const killerStage = !clearedAll ? story.stages[storyStep] : null;
+    const killer = killerStage ? FG.DATA.FIGHTERS.find((f) => f.id === killerStage.opponentId) : null;
+
+    $("arcade-summary-heading").textContent = clearedAll ? "BONK KOMBAT CHAMPION — RUN COMPLETE" : "GAME OVER — ARCADE RUN SUMMARY";
+    $("arcade-summary-badge").textContent = clearedAll ? `ALL ${totalStages} STAGES CLEARED` : `REACHED STAGE ${storyStep + 1} OF ${totalStages}`;
+
+    const banner = $("arcade-outcome-banner");
+    banner.textContent = clearedAll ? "🏆 TOWER CONQUERED!" : `DEFEATED BY ${killer ? killer.name : "RIVAL"}`;
+    banner.classList.toggle("champ", clearedAll);
+    $("arcade-hero-summary").textContent = `${hero.name} · ${defeatedCount} OF ${totalStages} OPPONENTS DEFEATED`;
+    $("arcade-final-score").textContent = storyTotalScore.toLocaleString();
+
+    // Build bottom-to-top tower rungs (Stage 1 at bottom -> Stage 6 Final Boss at top!)
+    const track = $("arcade-tower-track");
+    track.innerHTML = "";
+    story.stages.forEach((st, idx) => {
+      const opp = FG.DATA.FIGHTERS.find((f) => f.id === st.opponentId) || FG.DATA.FIGHTERS[0];
+      const stageDef = FG.DATA.STAGES.find((s) => s.id === st.stageId) || FG.DATA.STAGES[0];
+      const port = assets.getPortrait(opp.id);
+      const isDefeated = idx < defeatedCount;
+      const isLostHere = !clearedAll && idx === storyStep;
+      const cls = isDefeated ? "defeated" : isLostHere ? "lost-here" : "locked";
+      const statusHtml = isDefeated
+        ? `<span class="tower-status win">DEFEATED ✓</span>`
+        : isLostHere
+          ? `<span class="tower-status loss">BEAT YOU ✖</span>`
+          : `<span class="tower-status dim">LOCKED</span>`;
+
+      const rung = document.createElement("div");
+      rung.className = `tower-rung ${cls}`;
+      rung.dataset.stageIdx = String(idx);
+      rung.innerHTML =
+        `<img src="${port ? port.src : ""}" alt="${opp.name}" />` +
+        `<div class="tower-rung-info"><strong>${idx === totalStages - 1 ? "FINAL BOSS" : `STAGE ${idx + 1}`}: ${opp.name}</strong>` +
+        `<span>${stageDef.name} · ${st.difficulty.toUpperCase()}</span></div>` +
+        statusHtml;
+      track.appendChild(rung);
+    });
+
+    // Reset 3-initial arcade entry
+    arcadeInitials = [0, 0, 0];
+    activeInitialSlot = 0;
+    arcadeInitialsSaved = false;
+    $("btn-arcade-save-initials").disabled = false;
+    $("btn-arcade-save-initials").textContent = "SAVE INITIALS";
+    $("arcade-rank-feedback").textContent = "";
+    renderInitialsReels();
+
+    // Smooth bottom-to-top arcade tower scroll from Stage 1 up to where your run finished!
+    const vp = $("arcade-tower-viewport");
+    requestAnimationFrame(() => {
+      vp.scrollTop = vp.scrollHeight; // Start at bottom (Stage 1)
+      setTimeout(() => {
+        const targetIdx = Math.min(totalStages - 1, clearedAll ? totalStages - 1 : storyStep);
+        const targetEl = track.querySelector(`[data-stage-idx="${targetIdx}"]`);
+        if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 450);
+    });
+  }
+
+  function handlePostMatchPrimary() {
+    if (mode === "STORY" && activeStory) {
+      if (storyPlayerWon) {
+        if (storyStep + 1 < activeStory.stages.length) {
+          storyStep++;
+          showScreen("STORY_CARD");
+        } else {
+          showScreen("ENDING");
+        }
+      } else {
+        // True Arcade Permadeath: No Retry Stage — straight to Tower Summary & Initials!
+        showScreen("ARCADE_SUMMARY");
+      }
+    } else {
+      startFight();
+    }
+  }
+
+  // --- PAUSE MENU (Start / Esc / P during Fight) ---
+  function setPauseSelection(idx) {
+    pauseIdx = (idx + pauseButtons.length) % pauseButtons.length;
+    pauseButtons.forEach((b, i) => b.classList.toggle("active", i === pauseIdx));
+  }
+
+  function togglePause() {
+    if (screen !== "FIGHT" || engine.phase === "MATCH_END") return;
+    if (!$("controls-modal").classList.contains("hidden")) {
+      $("controls-modal").classList.add("hidden");
+      return;
+    }
+    engine.paused = !engine.paused;
+    $("pause-modal").classList.toggle("hidden", !engine.paused);
+    if (engine.paused) {
+      setPauseSelection(0);
+      sound.play("block");
+    } else {
+      sound.play("whoosh");
+    }
+  }
+
+  function toggleFullscreen() {
+    const shell = document.querySelector(".arena-shell");
+    if (!document.fullscreenElement) {
+      (shell.requestFullscreen || shell.webkitRequestFullscreen || (() => {})).call(shell);
+    } else {
+      (document.exitFullscreen || document.webkitExitFullscreen || (() => {})).call(document);
+    }
+  }
+
+  function executePauseAction(action) {
+    if (action === "resume") {
+      togglePause();
+    } else if (action === "fullscreen") {
+      toggleFullscreen();
+    } else if (action === "controls") {
+      renderControlsModal(input.activeScheme);
+      $("controls-modal").classList.remove("hidden");
+    } else if (action === "restart") {
+      $("pause-modal").classList.add("hidden");
+      engine.paused = false;
+      if (mode === "STORY") startStoryFight();
+      else startFight();
+    } else if (action === "savelog") {
+      if (FG.Diag) {
+        const fname = FG.Diag.download();
+        showBanner("DIAGNOSTIC LOG SAVED", fname, 90);
+      }
+    } else if (action === "select") {
+      showScreen("FIGHTER_SELECT");
+    } else if (action === "title") {
+      showScreen("TITLE");
+    }
+  }
+
+  // --- ARENA SELECT ---
+  function renderArenaSelect() {
+    const stages = FG.DATA.STAGES;
+    const f1 = FG.DATA.FIGHTERS[selectedP1];
+    const f2 = FG.DATA.FIGHTERS[selectedP2];
+    $("arena-matchup-badge").textContent = `${f1.name}  VS  ${f2.name}`;
+
+    const grid = $("arena-grid");
+    grid.innerHTML = "";
+    stages.forEach((s, idx) => {
+      const card = document.createElement("button");
+      card.className = `arena-card ${idx === selectedStage ? "selected" : ""}`;
+      const bgImg = assets.getStageBg(s.id);
+      if (bgImg) {
+        card.style.backgroundImage = `url(${bgImg.src})`;
+      } else {
+        card.style.background = `linear-gradient(135deg, ${s.skyTop}, ${s.skyBottom})`;
+      }
+      card.innerHTML = `<strong>${s.name}</strong><span>${s.subtitle}</span>`;
+      card.onclick = () => {
+        if (selectedStage === idx) {
+          startFight();
+        } else {
+          selectedStage = idx;
+          sound.play("block");
+          renderArenaSelect();
+        }
+      };
+      grid.appendChild(card);
+    });
+  }
+
+  function moveArenaCursor(dx, dy) {
+    const len = FG.DATA.STAGES.length;
+    const cols = 3;
+    let next = selectedStage;
+    if (dx !== 0) {
+      next = (selectedStage + dx + len) % len;
+    } else if (dy !== 0) {
+      next = (selectedStage + dy * cols + len) % len;
+    }
+    if (next !== selectedStage) {
+      selectedStage = next;
+      sound.play("whoosh");
+      renderArenaSelect();
+    }
+  }
+
+  function startFight(overrideEngineMode) {
+    const f1 = FG.DATA.FIGHTERS[selectedP1];
+    const f2 = FG.DATA.FIGHTERS[selectedP2];
+    const stage = FG.DATA.STAGES[selectedStage];
+    const engMode = overrideEngineMode || (mode === "STORY" ? "1P" : mode);
+
+    // Classic 1.5s MK VS Splash Screen before launching into combat
+    const p1Port = assets.getPortrait(f1.id);
+    const p2Port = assets.getPortrait(f2.id);
+    if (p1Port) $("vs-p1-portrait").src = p1Port.src;
+    if (p2Port) $("vs-p2-portrait").src = p2Port.src;
+    $("vs-p1-name").textContent = f1.name;
+    $("vs-p2-name").textContent = f2.name;
+    $("vs-stage-name").textContent = stage.name;
+    showScreen("VS");
+    sound.play("vsClash");
+
+    const launchRound = () => {
+      if (screen !== "VS") return;
+      showScreen("FIGHT");
+      $("post-match-bar").classList.add("hidden");
+      $("practice-bar").classList.toggle("hidden", mode !== "PRACTICE");
+      input.clearBuffers();
+      engine.practiceDummy = $("dummy-mode").value;
+      engine.startMatch(f1, f2, stage, { mode: engMode, difficulty });
+      assets.playStageVideo(stage.id);
+      sound.startStageMusic(stage.id);
+    };
+
+    sound.announceMatchup(f1.name, f2.name, launchRound);
+  }
+
+  // --- UNIFIED MENU NAVIGATION (Keyboard + Dual Controllers) ---
+  function moveFighterCursor(player, delta) {
+    const len = FG.DATA.FIGHTERS.length;
+    if (player === 1) {
+      if (!p1Locked) {
+        selectedP1 = (selectedP1 + delta + len) % len;
+        sound.play("whoosh");
+        renderFighterSelect();
+      } else if (mode !== "STORY" && !p2Joined && !p2Locked) {
+        selectedP2 = (selectedP2 + delta + len) % len;
+        sound.play("whoosh");
+        renderFighterSelect();
+      }
+    } else if (player === 2 && mode !== "STORY" && p2Joined && !p2Locked) {
+      selectedP2 = (selectedP2 + delta + len) % len;
+      sound.play("whoosh");
+      renderFighterSelect();
+    }
+  }
+
+  function confirmAction(player) {
+    if (screen === "TITLE") {
+      if (!$("scores-modal").classList.contains("hidden")) {
+        $("scores-modal").classList.add("hidden");
+        return;
+      }
+      if (!$("controls-modal").classList.contains("hidden")) {
+        $("controls-modal").classList.add("hidden");
+        return;
+      }
+      const act = titleMenuItems[titleMenuIdx]?.dataset.action || "STORY";
+      executeTitleMenuAction(act);
+      return;
+    }
+    if (screen === "FIGHTER_SELECT") {
+      if (mode === "STORY") {
+        p1Locked = true;
+        storyStep = 0;
+        const hero = FG.DATA.FIGHTERS[selectedP1];
+        activeStory = FG.buildStoryRun(hero.id);
+        sound.announceClip(hero.id);
+        showScreen("STORY_CARD");
+        return;
+      }
+      if (player === 1) {
+        if (!p1Locked) {
+          p1Locked = true;
+          sound.announceClip(FG.DATA.FIGHTERS[selectedP1].id);
+          renderFighterSelect();
+        } else if (!p2Joined && !p2Locked) {
+          p2Locked = true;
+          sound.announceClip(FG.DATA.FIGHTERS[selectedP2].id);
+          renderFighterSelect();
+          checkBothLocked();
+        }
+      } else if (player === 2) {
+        if (!p2Joined) {
+          p2Joined = true;
+          mode = "2P";
+          p2Locked = false;
+          sound.play("gong");
+          renderFighterSelect();
+        } else if (!p2Locked) {
+          p2Locked = true;
+          sound.announceClip(FG.DATA.FIGHTERS[selectedP2].id);
+          renderFighterSelect();
+          checkBothLocked();
+        }
+      }
+      return;
+    }
+    if (screen === "STORY_CARD") {
+      startStoryFight();
+      return;
+    }
+    if (screen === "ARENA_SELECT") {
+      startFight();
+      return;
+    }
+    if (screen === "ENDING") {
+      showScreen("ARCADE_SUMMARY");
+      return;
+    }
+    if (screen === "ARCADE_SUMMARY") {
+      if (!arcadeInitialsSaved) {
+        if (activeInitialSlot < 2) {
+          activeInitialSlot++;
+          renderInitialsReels();
+          sound.play("whoosh");
+        } else {
+          saveArcadeInitials();
+        }
+      } else {
+        showScreen("TITLE");
+      }
+      return;
+    }
+    if (screen === "FIGHT" && engine.phase === "MATCH_END") {
+      handlePostMatchPrimary();
+    }
+  }
+
+  function backAction(player) {
+    if (screen === "TITLE") {
+      if (!$("scores-modal").classList.contains("hidden")) {
+        $("scores-modal").classList.add("hidden");
+        sound.play("whoosh");
+        return;
+      }
+      if (!$("controls-modal").classList.contains("hidden")) {
+        $("controls-modal").classList.add("hidden");
+        sound.play("whoosh");
+        return;
+      }
+      return;
+    }
+    if (screen === "ARENA_SELECT" || screen === "STORY_CARD") {
+      showScreen("FIGHTER_SELECT");
+      return;
+    }
+    if (screen === "ENDING") {
+      showScreen("ARCADE_SUMMARY");
+      return;
+    }
+    if (screen === "ARCADE_SUMMARY") {
+      if (!arcadeInitialsSaved) {
+        if (activeInitialSlot < 2) {
+          activeInitialSlot++;
+          renderInitialsReels();
+          sound.play("whoosh");
+        } else {
+          saveArcadeInitials();
+        }
+      } else {
+        showScreen("TITLE");
+      }
+      return;
+    }
+    if (screen === "FIGHTER_SELECT") {
+      if (player === 2 && p2Locked) {
+        p2Locked = false;
+        renderFighterSelect();
+      } else if (player === 1 && p1Locked) {
+        p1Locked = false;
+        p2Locked = false;
+        renderFighterSelect();
+      } else {
+        showScreen("TITLE");
+      }
+    }
+  }
+
+  // Keyboard Navigation
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "F9") {
+      e.preventDefault();
+      if (FG.Diag) {
+        const fname = FG.Diag.download();
+        showBanner("DIAGNOSTIC LOG SAVED", fname, 90);
+      }
+      return;
+    }
+    if (e.code === "KeyF") {
+      toggleFullscreen();
+      return;
+    }
+
+    if (screen === "FIGHT") {
+      if (engine.phase === "MATCH_END" && (e.code === "Space" || e.code === "Enter" || e.code === "KeyJ")) {
+        e.preventDefault();
+        handlePostMatchPrimary();
+        return;
+      }
+      if (e.code === "Escape" || e.code === "KeyP") {
+        e.preventDefault();
+        togglePause();
+        return;
+      }
+      if (engine.paused) {
+        if (e.code === "KeyW" || e.code === "ArrowUp") { setPauseSelection(pauseIdx - 1); sound.play("whoosh"); }
+        else if (e.code === "KeyS" || e.code === "ArrowDown") { setPauseSelection(pauseIdx + 1); sound.play("whoosh"); }
+        else if (e.code === "Space" || e.code === "Enter" || e.code === "KeyJ") {
+          e.preventDefault();
+          executePauseAction(pauseButtons[pauseIdx].dataset.action);
+        }
+      }
+      return;
+    }
+
+    if (screen === "TITLE") {
+      if (!$("scores-modal").classList.contains("hidden")) {
+        if (e.code === "Escape" || e.code === "Space" || e.code === "Enter") {
+          $("scores-modal").classList.add("hidden");
+        }
+        return;
+      }
+      if (!$("controls-modal").classList.contains("hidden")) {
+        if (e.code === "Escape" || e.code === "Space" || e.code === "Enter") {
+          $("controls-modal").classList.add("hidden");
+        }
+        return;
+      }
+      const act = titleMenuItems[titleMenuIdx]?.dataset.action;
+      if (e.code === "KeyS" || e.code === "ArrowDown") {
+        e.preventDefault();
+        setTitleMenuSelection(titleMenuIdx + 1);
+        sound.play("whoosh");
+      } else if (e.code === "KeyW" || e.code === "ArrowUp") {
+        e.preventDefault();
+        setTitleMenuSelection(titleMenuIdx - 1);
+        sound.play("whoosh");
+      } else if ((e.code === "KeyA" || e.code === "ArrowLeft") && act === "1P") {
+        setDiffByIndex(diffIdx - 1);
+        sound.play("whoosh");
+      } else if ((e.code === "KeyD" || e.code === "ArrowRight") && act === "1P") {
+        setDiffByIndex(diffIdx + 1);
+        sound.play("whoosh");
+      } else if (e.code === "Space" || e.code === "Enter" || e.code === "KeyJ" || e.code === "NumpadEnter") {
+        e.preventDefault();
+        confirmAction(1);
+      }
+      return;
+    }
+
+    if (screen === "FIGHTER_SELECT") {
+      if (e.code === "KeyA") moveFighterCursor(1, -1);
+      else if (e.code === "KeyD") moveFighterCursor(1, 1);
+      else if (e.code === "KeyW") moveFighterCursor(1, -4);
+      else if (e.code === "KeyS") moveFighterCursor(1, 4);
+      else if (e.code === "Space" || e.code === "KeyJ") { e.preventDefault(); confirmAction(1); }
+      else if (mode !== "STORY" && (e.code === "ArrowLeft" || e.code === "ArrowRight" || e.code === "ArrowUp" || e.code === "ArrowDown")) {
+        if (!p2Joined) { p2Joined = true; mode = "2P"; sound.play("gong"); }
+        const d = e.code === "ArrowLeft" ? -1 : e.code === "ArrowRight" ? 1 : e.code === "ArrowUp" ? -4 : 4;
+        moveFighterCursor(2, d);
+      } else if (mode !== "STORY" && (e.code === "Enter" || e.code === "NumpadEnter" || e.code === "Numpad1")) {
+        e.preventDefault();
+        confirmAction(2);
+      } else if (mode === "STORY" && (e.code === "ArrowLeft" || e.code === "ArrowRight" || e.code === "ArrowUp" || e.code === "ArrowDown")) {
+        const d = e.code === "ArrowLeft" ? -1 : e.code === "ArrowRight" ? 1 : e.code === "ArrowUp" ? -4 : 4;
+        moveFighterCursor(1, d);
+      } else if (e.code === "Escape" || e.code === "Backspace") {
+        backAction(1);
+      }
+      return;
+    }
+
+    if (screen === "STORY_CARD" || screen === "ENDING") {
+      if (e.code === "Space" || e.code === "Enter" || e.code === "KeyJ" || e.code === "NumpadEnter") {
+        e.preventDefault();
+        confirmAction(1);
+      } else if (e.code === "Escape" || e.code === "Backspace") {
+        backAction(1);
+      }
+      return;
+    }
+
+    if (screen === "ARCADE_SUMMARY") {
+      if (!arcadeInitialsSaved && /^[a-zA-Z]$/.test(e.key) && !e.ctrlKey && !e.altKey) {
+        const idx = ALPHABET.indexOf(e.key.toUpperCase());
+        if (idx >= 0) {
+          arcadeInitials[activeInitialSlot] = idx;
+          if (activeInitialSlot < 2) activeInitialSlot++;
+          renderInitialsReels();
+          sound.play("whoosh");
+        }
+        return;
+      }
+      if (e.code === "ArrowUp") { e.preventDefault(); stepInitialSlot(activeInitialSlot, 1); }
+      else if (e.code === "ArrowDown") { e.preventDefault(); stepInitialSlot(activeInitialSlot, -1); }
+      else if (e.code === "ArrowLeft" || e.code === "Backspace") {
+        e.preventDefault();
+        activeInitialSlot = Math.max(0, activeInitialSlot - 1);
+        renderInitialsReels();
+      } else if (e.code === "ArrowRight") {
+        e.preventDefault();
+        activeInitialSlot = Math.min(2, activeInitialSlot + 1);
+        renderInitialsReels();
+      } else if (e.code === "Enter" || e.code === "NumpadEnter") {
+        e.preventDefault();
+        if (!arcadeInitialsSaved) saveArcadeInitials();
+        else showScreen("TITLE");
+      } else if (e.code === "Escape") {
+        showScreen("TITLE");
+      }
+      return;
+    }
+
+    if (screen === "ARENA_SELECT") {
+      if (e.code === "KeyA" || e.code === "ArrowLeft") moveArenaCursor(-1, 0);
+      else if (e.code === "KeyD" || e.code === "ArrowRight") moveArenaCursor(1, 0);
+      else if (e.code === "KeyW" || e.code === "ArrowUp") moveArenaCursor(0, -1);
+      else if (e.code === "KeyS" || e.code === "ArrowDown") moveArenaCursor(0, 1);
+      else if (e.code === "Space" || e.code === "Enter" || e.code === "KeyJ" || e.code === "NumpadEnter") {
+        e.preventDefault();
+        startFight();
+      } else if (e.code === "Escape" || e.code === "Backspace") {
+        backAction(1);
+      }
+    }
+  });
+
+  // Dual-Controller (Gamepad 1 & 2) Full 2D Menu Navigation
+  const padPrev = [
+    { left: false, right: false, up: false, down: false, confirm: false, back: false, start: false },
+    { left: false, right: false, up: false, down: false, confirm: false, back: false, start: false }
+  ];
+
+  function pollGamepadsForMenus() {
+    input.detectGamepadActivity();
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let connectedCount = 0;
+
+    for (let i = 0; i < 2; i++) {
+      const pad = pads[i];
+      if (!pad || !pad.connected) continue;
+      connectedCount++;
+
+      const axX = pad.axes[0] || 0;
+      const axY = pad.axes[1] || 0;
+      const curr = {
+        left: axX < -0.5 || !!pad.buttons[14]?.pressed,
+        right: axX > 0.5 || !!pad.buttons[15]?.pressed,
+        up: axY < -0.5 || !!pad.buttons[12]?.pressed,
+        down: axY > 0.5 || !!pad.buttons[13]?.pressed,
+        confirm: !!pad.buttons[0]?.pressed, // A / Cross
+        back: !!pad.buttons[1]?.pressed,    // B / Circle
+        start: !!pad.buttons[9]?.pressed    // Start / Options
+      };
+      const prev = padPrev[i];
+      const pNum = i + 1;
+
+      // Controller Start button toggles Pause during active combat!
+      if (screen === "FIGHT" && engine.phase !== "MATCH_END") {
+        if (curr.start && !prev.start) {
+          togglePause();
+        } else if (engine.paused) {
+          if (curr.up && !prev.up) { setPauseSelection(pauseIdx - 1); sound.play("whoosh"); }
+          if (curr.down && !prev.down) { setPauseSelection(pauseIdx + 1); sound.play("whoosh"); }
+          if (curr.confirm && !prev.confirm) {
+            executePauseAction(pauseButtons[pauseIdx].dataset.action);
+          }
+          if (curr.back && !prev.back) {
+            togglePause();
+          }
+        }
+      }
+
+      const allowMenu = screen !== "FIGHT" || engine.phase === "MATCH_END";
+      if (allowMenu) {
+        if (curr.left && !prev.left) {
+          if (screen === "TITLE") {
+            if (titleMenuItems[titleMenuIdx]?.dataset.action === "1P") {
+              setDiffByIndex(diffIdx - 1);
+              sound.play("whoosh");
+            }
+          } else if (screen === "FIGHTER_SELECT") moveFighterCursor(pNum, -1);
+          else if (screen === "ARENA_SELECT") moveArenaCursor(-1, 0);
+          else if (screen === "ARCADE_SUMMARY" && !arcadeInitialsSaved) {
+            activeInitialSlot = Math.max(0, activeInitialSlot - 1);
+            renderInitialsReels();
+            sound.play("whoosh");
+          }
+        }
+        if (curr.right && !prev.right) {
+          if (screen === "TITLE") {
+            if (titleMenuItems[titleMenuIdx]?.dataset.action === "1P") {
+              setDiffByIndex(diffIdx + 1);
+              sound.play("whoosh");
+            }
+          } else if (screen === "FIGHTER_SELECT") moveFighterCursor(pNum, 1);
+          else if (screen === "ARENA_SELECT") moveArenaCursor(1, 0);
+          else if (screen === "ARCADE_SUMMARY" && !arcadeInitialsSaved) {
+            activeInitialSlot = Math.min(2, activeInitialSlot + 1);
+            renderInitialsReels();
+            sound.play("whoosh");
+          }
+        }
+        if (curr.up && !prev.up) {
+          if (screen === "TITLE") {
+            setTitleMenuSelection(titleMenuIdx - 1);
+            sound.play("whoosh");
+          } else if (screen === "FIGHTER_SELECT") moveFighterCursor(pNum, -4);
+          else if (screen === "ARENA_SELECT") moveArenaCursor(0, -1);
+          else if (screen === "ARCADE_SUMMARY") stepInitialSlot(activeInitialSlot, 1);
+        }
+        if (curr.down && !prev.down) {
+          if (screen === "TITLE") {
+            setTitleMenuSelection(titleMenuIdx + 1);
+            sound.play("whoosh");
+          } else if (screen === "FIGHTER_SELECT") moveFighterCursor(pNum, 4);
+          else if (screen === "ARENA_SELECT") moveArenaCursor(0, 1);
+          else if (screen === "ARCADE_SUMMARY") stepInitialSlot(activeInitialSlot, -1);
+        }
+        if ((curr.confirm && !prev.confirm) || (curr.start && !prev.start)) {
+          confirmAction(pNum);
+        }
+        if (curr.back && !prev.back && screen !== "FIGHT") {
+          backAction(pNum);
+        }
+      }
+
+      padPrev[i] = curr;
+    }
+
+    const statusEl = $("gamepad-status");
+    if (connectedCount > 0) {
+      statusEl.textContent = `🎮 ${connectedCount} CONTROLLER${connectedCount > 1 ? "S" : ""} CONNECTED — D-PAD TO PICK MODE · START / A TO CONTINUE`;
+      statusEl.classList.add("connected");
+    } else {
+      statusEl.textContent = "KEYBOARD & USB / BLUETOOTH CONTROLLERS SUPPORTED";
+      statusEl.classList.remove("connected");
+    }
+  }
+
+  // Click Bindings (Vertical Arcade Title Menu)
+  titleMenuItems.forEach((btn, idx) => {
+    btn.onmouseenter = () => setTitleMenuSelection(idx);
+    btn.onclick = (e) => {
+      if (e.target && e.target.id === "inline-diff-pill") {
+        e.stopPropagation();
+        setDiffByIndex(diffIdx + 1);
+        sound.play("whoosh");
+        return;
+      }
+      setTitleMenuSelection(idx);
+      executeTitleMenuAction(btn.dataset.action);
+    };
+  });
+
+  $("btn-close-scores").onclick = () => $("scores-modal").classList.add("hidden");
+  document.querySelectorAll(".scheme-tab").forEach((tab) => {
+    tab.onclick = () => {
+      renderControlsModal(tab.dataset.scheme);
+      sound.play("whoosh");
+    };
+  });
+
+  $("btn-save-score").onclick = () => {
+    if (lastSavedMatchScore) return;
+    const f1 = FG.DATA.FIGHTERS[selectedP1];
+    const total = mode === "STORY" ? storyTotalScore : engine.matchStats[0].score;
+    const label = mode === "STORY" ? "STORY" : `1P (${difficulty.toUpperCase()})`;
+    saveHighScore($("score-name-input").value, f1.name, label, total);
+    lastSavedMatchScore = true;
+    $("btn-save-score").textContent = "SAVED ✓";
+    $("btn-save-score").disabled = true;
+    sound.play("cashRegister");
+  };
+
+  $("btn-title-continue").onclick = () => confirmAction(1);
+  $("btn-back-title").onclick = () => showScreen("TITLE");
+  $("btn-to-arena").onclick = () => showScreen("ARENA_SELECT");
+  $("btn-back-fighters").onclick = () => showScreen("FIGHTER_SELECT");
+  $("btn-fight").onclick = () => startFight();
+  $("btn-story-quit").onclick = () => showScreen("TITLE");
+  $("btn-story-fight").onclick = startStoryFight;
+  $("btn-ending-title").onclick = () => showScreen("TITLE");
+  $("btn-ending-again").onclick = () => showScreen("ARCADE_SUMMARY");
+  $("btn-arcade-title").onclick = () => showScreen("TITLE");
+  $("btn-arcade-again").onclick = () => showScreen("FIGHTER_SELECT");
+  $("btn-arcade-save-initials").onclick = saveArcadeInitials;
+  document.querySelectorAll(".reel-arrow").forEach((btn) => {
+    btn.onclick = () => {
+      activeInitialSlot = Number(btn.dataset.slot);
+      stepInitialSlot(activeInitialSlot, Number(btn.dataset.dir));
+    };
+  });
+  document.querySelectorAll(".initial-slot").forEach((slotEl) => {
+    slotEl.onclick = () => {
+      activeInitialSlot = Number(slotEl.dataset.slot);
+      renderInitialsReels();
+    };
+  });
+  $("btn-rematch").onclick = handlePostMatchPrimary;
+  $("btn-select-return").onclick = () => showScreen("FIGHTER_SELECT");
+  $("btn-back-menu").onclick = () => showScreen("FIGHTER_SELECT");
+
+  pauseButtons.forEach((btn, i) => {
+    btn.onclick = () => executePauseAction(btn.dataset.action);
+    btn.onmouseenter = () => setPauseSelection(i);
+  });
+
+  $("btn-fullscreen-hud").onclick = toggleFullscreen;
+  $("btn-controls").onclick = () => {
+    renderControlsModal(input.activeScheme);
+    $("controls-modal").classList.toggle("hidden");
+  };
+  $("btn-close-controls").onclick = () => {
+    $("controls-modal").classList.add("hidden");
+    engine.paused = false;
+  };
+  $("btn-music").onclick = () => {
+    sound.musicMuted = !sound.musicMuted;
+    $("btn-music").textContent = sound.musicMuted ? "MUSIC: OFF" : "MUSIC: ON";
+    if (sound.musicMuted) sound.stopMusic();
+    else if (screen === "FIGHT") sound.startStageMusic(engine.stage.id);
+  };
+  $("btn-mute").onclick = () => {
+    sound.muted = !sound.muted;
+    $("btn-mute").textContent = sound.muted ? "SFX: OFF" : "SFX: ON";
+    if (sound.muted) sound.stopMusic();
+    else if (!sound.musicMuted && screen === "FIGHT") sound.startStageMusic(engine.stage.id);
+  };
+  $("dummy-mode").onchange = (e) => { engine.practiceDummy = e.target.value; };
+  $("btn-test-fatality").onclick = () => { engine.triggerPracticeFinishHim(); };
+
+  // Fixed 60 FPS Loop
+  const STEP = 1000 / 60;
+  let lastTime = performance.now();
+  let acc = 0;
+
+  function loop(now) {
+    const dt = Math.min(50, now - lastTime);
+    lastTime = now;
+    acc += dt;
+
+    pollGamepadsForMenus();
+
+    while (acc >= STEP) {
+      engine.step(input);
+      if (bannerTimer > 0) {
+        bannerTimer--;
+        if (bannerTimer === 0) {
+          $("announcer-banner").classList.add("hidden");
+        }
+      }
+      acc -= STEP;
+    }
+
+    if (screen === "TITLE") {
+      renderTitleEmbersAndPulse();
+    }
+    syncTouchControls();
+    renderer.render(engine);
+    requestAnimationFrame(loop);
+  }
+
+  // --- MOBILE TOUCH CONTROLS (Auto-enabled on touch devices during active fights) ---
+  let isTouchDevice =
+    ("ontouchstart" in window) ||
+    (navigator.maxTouchPoints > 0) ||
+    (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  let rotateDismissed = false;
+
+  window.addEventListener("touchstart", () => { isTouchDevice = true; }, { passive: true, once: true });
+
+  const touchOverlay = $("touch-controls");
+  const dpadEl = $("touch-dpad");
+  const dpadKnob = $("touch-dpad-knob");
+  const touchSpecialBtn = $("touch-btn-special");
+  const rotateOverlay = $("rotate-phone-overlay");
+  if ($("btn-dismiss-rotate")) {
+    $("btn-dismiss-rotate").onclick = () => {
+      rotateDismissed = true;
+      rotateOverlay.classList.add("hidden");
+    };
+  }
+
+  function updateRotatePrompt() {
+    if (!rotateOverlay) return;
+    const narrowPortrait = isTouchDevice && !rotateDismissed && window.innerHeight > window.innerWidth && window.innerWidth < 760;
+    rotateOverlay.classList.toggle("hidden", !narrowPortrait);
+  }
+
+  // Multi-touch virtual stick (supports smooth thumb sliding & diagonals!)
+  let dpadPointerId = null;
+  function updateDpadFromPoint(clientX, clientY) {
+    if (!dpadEl) return;
+    const rect = dpadEl.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    const maxR = rect.width * 0.38;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const clampedR = Math.min(dist, maxR);
+    const angle = Math.atan2(dy, dx);
+    const kx = dist > 2 ? Math.cos(angle) * clampedR : 0;
+    const ky = dist > 2 ? Math.sin(angle) * clampedR : 0;
+    if (dpadKnob) dpadKnob.style.transform = `translate(${kx.toFixed(1)}px, ${ky.toFixed(1)}px)`;
+
+    const dead = rect.width * 0.12;
+    input.setVirtualAction("left", dx < -dead);
+    input.setVirtualAction("right", dx > dead);
+    input.setVirtualAction("up", dy < -dead * 1.15);
+    input.setVirtualAction("down", dy > dead * 1.05);
+  }
+  function resetDpad() {
+    dpadPointerId = null;
+    if (dpadKnob) dpadKnob.style.transform = "translate(0px, 0px)";
+    input.setVirtualAction("left", false);
+    input.setVirtualAction("right", false);
+    input.setVirtualAction("up", false);
+    input.setVirtualAction("down", false);
+  }
+  if (dpadEl) {
+    dpadEl.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      isTouchDevice = true;
+      dpadPointerId = e.pointerId;
+      try { dpadEl.setPointerCapture(e.pointerId); } catch (_) {}
+      updateDpadFromPoint(e.clientX, e.clientY);
+    });
+    dpadEl.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== dpadPointerId) return;
+      e.preventDefault();
+      updateDpadFromPoint(e.clientX, e.clientY);
+    });
+    const endDpad = (e) => {
+      if (e.pointerId !== dpadPointerId) return;
+      resetDpad();
+    };
+    dpadEl.addEventListener("pointerup", endDpad);
+    dpadEl.addEventListener("pointercancel", endDpad);
+  }
+
+  // Multi-touch arcade buttons (HP, LP, HK, LK, Guard/Parry, Throw, Special/Ultimate/Fatality)
+  document.querySelectorAll("#touch-controls [data-action]").forEach((btn) => {
+    const act = btn.dataset.action;
+    const activePtrs = new Set();
+    btn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      isTouchDevice = true;
+      activePtrs.add(e.pointerId);
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+      btn.classList.add("pressed");
+      input.setVirtualAction(act, true);
+    });
+    const release = (e) => {
+      activePtrs.delete(e.pointerId);
+      if (activePtrs.size === 0) {
+        btn.classList.remove("pressed");
+        input.setVirtualAction(act, false);
+      }
+    };
+    btn.addEventListener("pointerup", release);
+    btn.addEventListener("pointercancel", release);
+  });
+
+  function syncTouchControls() {
+    if (!touchOverlay) return;
+    const show =
+      isTouchDevice &&
+      screen === "FIGHT" &&
+      !engine.paused &&
+      (engine.phase === "FIGHT" || engine.phase === "FINISH_HIM" || engine.phase === "INTRO");
+    const wasHidden = touchOverlay.classList.contains("hidden");
+    touchOverlay.classList.toggle("hidden", !show);
+    if (!show && !wasHidden) {
+      resetDpad();
+      input.clearVirtual();
+    }
+    if (show && touchSpecialBtn && engine.fighters && engine.fighters[0]) {
+      const p1 = engine.fighters[0];
+      const lbl = touchSpecialBtn.querySelector(".ts-label");
+      const sub = touchSpecialBtn.querySelector(".ts-sub");
+      touchSpecialBtn.classList.remove("ready-special", "ready-ultimate", "ready-fatality");
+      if (engine.phase === "FINISH_HIM" && engine.finishWinnerSlot === 0) {
+        touchSpecialBtn.classList.add("ready-fatality");
+        if (lbl) lbl.textContent = "FATALITY!";
+        if (sub) sub.textContent = "TAP NOW";
+      } else if (p1.meter >= 100) {
+        touchSpecialBtn.classList.add("ready-ultimate");
+        if (lbl) lbl.textContent = "ULTIMATE!";
+        if (sub) sub.textContent = "100%";
+      } else if (p1.meter >= 50) {
+        touchSpecialBtn.classList.add("ready-special");
+        if (lbl) lbl.textContent = "SPECIAL";
+        if (sub) sub.textContent = "READY";
+      } else {
+        if (lbl) lbl.textContent = "SPECIAL";
+        if (sub) sub.textContent = `${Math.floor(p1.meter)}%`;
+      }
+    }
+  }
+
+  const onViewportResize = () => {
+    updateRotatePrompt();
+    requestAnimationFrame(() => renderer.resizeResolution());
+  };
+  updateRotatePrompt();
+  window.addEventListener("resize", onViewportResize);
+  document.addEventListener("fullscreenchange", onViewportResize);
+  document.addEventListener("webkitfullscreenchange", onViewportResize);
+
+  // Start Title Theme + "BONK KOMBAT!" callout on first user interaction
+  const unlockTitleAudio = () => {
+    if (screen === "TITLE" && !sound.muted) {
+      sound.announceClip("bonk_kombat");
+    }
+    if (screen !== "FIGHT" && screen !== "VS" && !sound.musicMuted && !sound.muted) {
+      sound.startStageMusic("title");
+    }
+  };
+  window.addEventListener("pointerdown", unlockTitleAudio, { once: true });
+  window.addEventListener("keydown", unlockTitleAudio, { once: true });
+
+  applyControlSchemeUI(input.activeScheme);
+  setModeByIndex(0);
+  showScreen("TITLE");
+  requestAnimationFrame(loop);
+})(window.FightGame);
