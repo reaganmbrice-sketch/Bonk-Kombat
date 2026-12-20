@@ -1419,12 +1419,25 @@ window.FightGame = window.FightGame || {};
     (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
   let rotateDismissed = false;
 
-  window.addEventListener("touchstart", () => { isTouchDevice = true; }, { passive: true, once: true });
+  const markMobile = () => {
+    isTouchDevice = true;
+    document.body.classList.add("is-mobile");
+  };
+  if (isTouchDevice) document.body.classList.add("is-mobile");
+  window.addEventListener("touchstart", markMobile, { passive: true, once: true });
 
   const touchOverlay = $("touch-controls");
   const dpadEl = $("touch-dpad");
   const dpadKnob = $("touch-dpad-knob");
   const touchSpecialBtn = $("touch-btn-special");
+  const touchPauseBtn = $("touch-btn-pause");
+  if (touchPauseBtn) {
+    touchPauseBtn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      togglePause();
+    });
+  }
   const rotateOverlay = $("rotate-phone-overlay");
   if ($("btn-dismiss-rotate")) {
     $("btn-dismiss-rotate").onclick = () => {
@@ -1560,12 +1573,16 @@ window.FightGame = window.FightGame || {};
   document.addEventListener("fullscreenchange", onViewportResize);
   document.addEventListener("webkitfullscreenchange", onViewportResize);
 
-  // Start Title Theme + "BONK KOMBAT!" callout on first user interaction
+  // Start Title Theme + "BONK KOMBAT!" callout + auto-fullscreen on very first click/tap!
   const unlockTitleAudio = () => {
-    if (isTouchDevice && !document.fullscreenElement) {
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
       const shell = document.querySelector(".arena-shell");
-      if (shell && shell.requestFullscreen) {
-        shell.requestFullscreen().catch(() => {});
+      const req = shell && (shell.requestFullscreen || shell.webkitRequestFullscreen);
+      if (req) {
+        try {
+          const p = req.call(shell);
+          if (p && p.catch) p.catch(() => {});
+        } catch (_) {}
       }
     }
     if (screen === "TITLE" && !sound.muted) {
