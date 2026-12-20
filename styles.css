@@ -14,9 +14,11 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
-  background: radial-gradient(circle at top, #1b0f14 0%, var(--bg) 72%);
+  background: #000;
   color: var(--text);
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  width: 100vw;
+  height: 100dvh;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -27,14 +29,31 @@ body {
 }
 
 .arena-shell {
-  --u: calc(min(1280px, 98vw) * 9 / 1600);
+  --u: min(1dvh, calc(1vw * 9 / 16));
   position: relative;
-  width: min(1280px, 98vw);
-  aspect-ratio: 16 / 9;
+  width: 100vw;
+  height: 100dvh;
   background: #000;
-  border: 2px solid #2b2327;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.85), 0 0 45px rgba(200, 30, 30, 0.22);
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
+}
+.arena-shell #game-canvas {
+  width: min(100vw, calc(100dvh * 16 / 9));
+  height: min(100dvh, calc(100vw * 9 / 16));
+}
+.arena-shell #hud,
+.arena-shell .overlay-screen,
+.arena-shell #announcer-banner,
+.arena-shell #pause-modal,
+.arena-shell #controls-modal,
+.arena-shell #scores-modal,
+.arena-shell #touch-controls {
+  width: min(100vw, calc(100dvh * 16 / 9));
+  height: min(100dvh, calc(100vw * 9 / 16));
+  margin: auto;
 }
 .arena-shell:fullscreen,
 .arena-shell:-webkit-full-screen {
@@ -58,12 +77,14 @@ body {
 .arena-shell:fullscreen #pause-modal,
 .arena-shell:fullscreen #controls-modal,
 .arena-shell:fullscreen #scores-modal,
+.arena-shell:fullscreen #touch-controls,
 .arena-shell:-webkit-full-screen #hud,
 .arena-shell:-webkit-full-screen .overlay-screen,
 .arena-shell:-webkit-full-screen #announcer-banner,
 .arena-shell:-webkit-full-screen #pause-modal,
 .arena-shell:-webkit-full-screen #controls-modal,
-.arena-shell:-webkit-full-screen #scores-modal {
+.arena-shell:-webkit-full-screen #scores-modal,
+.arena-shell:-webkit-full-screen #touch-controls {
   width: min(100vw, calc(100vh * 16 / 9));
   height: min(100vh, calc(100vw * 9 / 16));
   margin: auto;

@@ -1562,6 +1562,12 @@ window.FightGame = window.FightGame || {};
 
   // Start Title Theme + "BONK KOMBAT!" callout on first user interaction
   const unlockTitleAudio = () => {
+    if (isTouchDevice && !document.fullscreenElement) {
+      const shell = document.querySelector(".arena-shell");
+      if (shell && shell.requestFullscreen) {
+        shell.requestFullscreen().catch(() => {});
+      }
+    }
     if (screen === "TITLE" && !sound.muted) {
       sound.announceClip("bonk_kombat");
     }
@@ -1575,5 +1581,6 @@ window.FightGame = window.FightGame || {};
   applyControlSchemeUI(input.activeScheme);
   setModeByIndex(0);
   showScreen("TITLE");
+  renderer.resizeResolution();
   requestAnimationFrame(loop);
 })(window.FightGame);
