@@ -542,8 +542,9 @@ window.FightGame = window.FightGame || {};
     }
 
     _drawFlairArc(ctx, f) {
-      if (f.state !== "attack" || !f.currentMove || !f.currentMove.flair) return;
+      if (f.state !== "attack" || !f.currentMove) return;
       const m = f.currentMove;
+      const M = FG.DATA.MOVES;
       if (f.stateFrame < m.startup - 1 || f.stateFrame > m.startup + m.active + 2) return;
       const accent = f.def.palette?.accent || "#fde047";
 
@@ -577,6 +578,53 @@ window.FightGame = window.FightGame || {};
         ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.arc(48, -225, 132, -1.1, 0.18);
+        ctx.stroke();
+      } else if (m.flair === "diveKick") {
+        // Diagonal downward dive-kick streak
+        const grad = ctx.createLinearGradient(10, -220, 145, -75);
+        grad.addColorStop(0, "rgba(255,255,255,0)");
+        grad.addColorStop(0.6, "#34d399");
+        grad.addColorStop(1, "#ffffff");
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 10;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(15, -210);
+        ctx.lineTo(140, -82);
+        ctx.stroke();
+      } else if (m === M.lowPunch) {
+        // Crisp mid/body-level jab streak
+        const grad = ctx.createLinearGradient(35, -210, 165, -210);
+        grad.addColorStop(0, "rgba(255,255,255,0)");
+        grad.addColorStop(0.6, "rgba(251, 146, 60, 0.65)");
+        grad.addColorStop(1, "rgba(255,255,255,0.85)");
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 7;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(40, -212);
+        ctx.lineTo(162, -206);
+        ctx.stroke();
+      } else if (m === M.lowKick) {
+        // Low shin-height sweeping arc (readable low attack cue!)
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.68)";
+        ctx.lineWidth = 8;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(48, -110, 118, 0.05, 0.82);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(255,255,255,0.8)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(48, -110, 118, 0.15, 0.76);
+        ctx.stroke();
+      } else if (m === M.highKick) {
+        // High head-level kick arc
+        ctx.strokeStyle = "rgba(96, 165, 250, 0.62)";
+        ctx.lineWidth = 8;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(44, -225, 128, -0.95, -0.15);
         ctx.stroke();
       }
       ctx.restore();
@@ -638,6 +686,28 @@ window.FightGame = window.FightGame || {};
           const fatigue = 1 + (f.battleWear || 0) * 1.1;
           const breath = Math.sin(this.tick * (0.08 * fatigue) + f.slot) * (0.008 * fatigue);
           ctx.scale(1 - breath * 0.5, 1 + breath);
+        } else if (f.state === "attack" && f.currentMove) {
+          // Distinct procedural posture for High vs Low attacks & Dive Kick (zero extra sprites needed!)
+          const m = f.currentMove;
+          const M = FG.DATA.MOVES;
+          if (m === M.lowPunch) {
+            ctx.translate(8, 12);
+            ctx.rotate(0.11);
+            ctx.scale(1.03, 0.90);
+          } else if (m === M.highPunch) {
+            ctx.translate(4, -3);
+            ctx.rotate(-0.02);
+          } else if (m === M.lowKick) {
+            ctx.translate(6, 15);
+            ctx.rotate(0.14);
+            ctx.scale(1.04, 0.88);
+          } else if (m === M.highKick) {
+            ctx.translate(-5, -5);
+            ctx.rotate(-0.10);
+            ctx.scale(1.02, 1.03);
+          } else if (m === M.jumpLowKick) {
+            ctx.rotate(0.32);
+          }
         }
 
         if (f.hitFlash > 0) {
