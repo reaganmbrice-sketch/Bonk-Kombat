@@ -230,6 +230,7 @@ window.FightGame.DATA.MOVES = {
     heavy: true,
     flair: "dashSlide",
     callout: "SLIDE TRIP!",
+    announcerClip: "slide_trip",
     calloutColor: "#34d399",
     meterGain: 10,
     hitbox: { x: 46, y: -82, w: 168, h: 58 }
@@ -251,6 +252,7 @@ window.FightGame.DATA.MOVES = {
     heavy: true,
     flair: "snapCounter",
     callout: "SNAP COUNTER!",
+    announcerClip: "snap_counter",
     calloutColor: "#60a5fa",
     meterGain: 12,
     hitbox: { x: 48, y: -290, w: 160, h: 86 }
@@ -272,6 +274,7 @@ window.FightGame.DATA.MOVES = {
     heavy: true,
     flair: "meteorSlam",
     callout: "METEOR SLAM!",
+    announcerClip: "meteor_slam",
     calloutColor: "#f97316",
     meterGain: 12,
     hitbox: { x: 26, y: -175, w: 146, h: 124 }
@@ -294,6 +297,7 @@ window.FightGame.DATA.MOVES = {
     heavy: true,
     flair: "haymaker",
     callout: "ONE-TWO KNOCKOUT!",
+    announcerClip: "one_two_knockout",
     calloutColor: "#fde047",
     meterGain: 12,
     hitbox: { x: 44, y: -345, w: 122, h: 175 }
@@ -315,6 +319,7 @@ window.FightGame.DATA.MOVES = {
     heavy: true,
     flair: "overheadKick",
     callout: "HIGHLAND ROUNDHOUSE!",
+    announcerClip: "highland_roundhouse",
     calloutColor: "#38bdf8",
     meterGain: 12,
     hitbox: { x: 48, y: -305, w: 164, h: 92 }
@@ -336,6 +341,7 @@ window.FightGame.DATA.MOVES = {
     heavy: true,
     flair: "haymaker",
     callout: "MIXUP BREAKER!",
+    announcerClip: "mixup_breaker",
     calloutColor: "#c084fc",
     meterGain: 22,
     hitbox: { x: 52, y: -285, w: 150, h: 74 }

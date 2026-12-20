@@ -743,8 +743,10 @@ window.FightGame = window.FightGame || {};
           this.spawnCallout("THROW!", hitX, hitY - 40, "#facc15");
         } else if (move.type === "overhead") {
           this.spawnCallout(move.callout || "OVERHEAD!", hitX, hitY - 40, move.calloutColor || "#38bdf8");
+          if (move.announcerClip && !move.dashStyle && this.callbacks.onAnnounce) this.callbacks.onAnnounce([move.announcerClip]);
         } else if (move.callout && !move.dashStyle) {
           this.spawnCallout(move.callout, hitX, hitY - 48, move.calloutColor || "#fde047");
+          if (move.announcerClip && this.callbacks.onAnnounce) this.callbacks.onAnnounce([move.announcerClip]);
         }
         if (move.meterSteal) {
           defender.meter = Math.max(0, defender.meter - move.meterSteal);
