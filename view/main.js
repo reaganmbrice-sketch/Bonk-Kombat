@@ -1412,14 +1412,16 @@ window.FightGame = window.FightGame || {};
     requestAnimationFrame(loop);
   }
 
-  // --- MOBILE TOUCH CONTROLS (Auto-enabled on touch devices during active fights) ---
+  // --- MOBILE TOUCH CONTROLS (Strictly Mobile/Tablet only — never triggers on desktop laptops!) ---
   let isTouchDevice =
-    ("ontouchstart" in window) ||
-    (navigator.maxTouchPoints > 0) ||
-    (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") ||
+    (window.matchMedia && window.matchMedia("(pointer: coarse) and (hover: none)").matches);
   let rotateDismissed = false;
 
   const markMobile = () => {
+    if (window.matchMedia && window.matchMedia("(pointer: fine)").matches && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")) {
+      return; // Ignore desktop touchscreen laptops using a mouse
+    }
     isTouchDevice = true;
     document.body.classList.add("is-mobile");
   };
@@ -1477,6 +1479,7 @@ window.FightGame = window.FightGame || {};
   }
   function resetDpad() {
     dpadPointerId = null;
+    if (dpadEl) dpadEl.classList.remove("active");
     if (dpadKnob) dpadKnob.style.transform = "translate(0px, 0px)";
     input.setVirtualAction("left", false);
     input.setVirtualAction("right", false);
@@ -1486,8 +1489,9 @@ window.FightGame = window.FightGame || {};
   if (dpadEl) {
     dpadEl.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      isTouchDevice = true;
+      markMobile();
       dpadPointerId = e.pointerId;
+      dpadEl.classList.add("active");
       try { dpadEl.setPointerCapture(e.pointerId); } catch (_) {}
       updateDpadFromPoint(e.clientX, e.clientY);
     });
