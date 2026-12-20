@@ -9,10 +9,10 @@ window.FightGame = window.FightGame || {};
     up: ["KeyW"],
     down: ["KeyS"],
     block: ["Space", "ShiftLeft"],
-    punch: ["KeyJ"],
-    kick: ["KeyK"],
-    lowPunch: ["KeyI"],
-    lowKick: ["KeyO"],
+    punch: ["KeyI"],
+    kick: ["KeyO"],
+    lowPunch: ["KeyJ"],
+    lowKick: ["KeyK"],
     special: ["KeyL"],
     throwBtn: ["KeyU"],
     interact: ["KeyE"]
@@ -24,10 +24,10 @@ window.FightGame = window.FightGame || {};
     up: ["ArrowUp"],
     down: ["ArrowDown"],
     block: ["ShiftRight", "Numpad0"],
-    punch: ["Numpad1"],
-    kick: ["Numpad2"],
-    lowPunch: ["Numpad4"],
-    lowKick: ["Numpad5"],
+    punch: ["Numpad4"],
+    kick: ["Numpad5"],
+    lowPunch: ["Numpad1"],
+    lowKick: ["Numpad2"],
     special: ["Numpad3"],
     throwBtn: ["NumpadEnter"],
     interact: ["Numpad6", "ControlRight"]
@@ -44,12 +44,12 @@ window.FightGame = window.FightGame || {};
       id: "keyboard",
       name: "KEYBOARD",
       move: "W A S D",
-      punch: "J",
-      lowPunch: "I (or → + J)",
-      kick: "K",
-      lowKick: "O (or → + K)",
-      uppercut: "S + J",
-      sweep: "S + K",
+      punch: "I",
+      lowPunch: "J",
+      kick: "O",
+      lowKick: "K",
+      uppercut: "S + I",
+      sweep: "S + O",
       throwMove: "U",
       block: "SPACE / SHIFT",
       parry: "TAP SPACE ON IMPACT",
@@ -63,12 +63,12 @@ window.FightGame = window.FightGame || {};
       id: "xbox",
       name: "XBOX CONTROLLER",
       move: "L-STICK / D-PAD",
-      punch: "A",
-      lowPunch: "X",
-      kick: "B",
-      lowKick: "Y",
-      uppercut: "↓ + A",
-      sweep: "↓ + B",
+      punch: "X",
+      lowPunch: "A",
+      kick: "Y",
+      lowKick: "B",
+      uppercut: "↓ + X",
+      sweep: "↓ + Y",
       throwMove: "LT",
       block: "LB / RB",
       parry: "TAP LB/RB ON IMPACT",
@@ -82,12 +82,12 @@ window.FightGame = window.FightGame || {};
       id: "playstation",
       name: "PLAYSTATION CONTROLLER",
       move: "L-STICK / D-PAD",
-      punch: "✕",
-      lowPunch: "□",
-      kick: "○",
-      lowKick: "△",
-      uppercut: "↓ + ✕",
-      sweep: "↓ + ○",
+      punch: "□",
+      lowPunch: "✕",
+      kick: "△",
+      lowKick: "○",
+      uppercut: "↓ + □",
+      sweep: "↓ + △",
       throwMove: "L2",
       block: "L1 / R1",
       parry: "TAP L1/R1 ON IMPACT",
@@ -178,10 +178,10 @@ window.FightGame = window.FightGame || {};
         if (axY > 0.45 || pad.buttons[13]?.pressed) state.down = true;
         if (pad.buttons[4]?.pressed || pad.buttons[5]?.pressed) state.block = true;
         if (pad.buttons[5]?.pressed) state.interact = true;
-        if (pad.buttons[0]?.pressed) state.punch = true;
-        if (pad.buttons[2]?.pressed) state.lowPunch = true;
-        if (pad.buttons[1]?.pressed) state.kick = true;
-        if (pad.buttons[3]?.pressed) state.lowKick = true;
+        if (pad.buttons[2]?.pressed) state.punch = true;    // X / Square = High Punch (upper-left)
+        if (pad.buttons[3]?.pressed) state.kick = true;     // Y / Triangle = High Kick (top)
+        if (pad.buttons[0]?.pressed) state.lowPunch = true; // A / Cross = Low Punch (bottom)
+        if (pad.buttons[1]?.pressed) state.lowKick = true;  // B / Circle = Low Kick (lower-right)
         if (pad.buttons[6]?.pressed) state.throwBtn = true; // LT / L2 = Dedicated Throw!
         if (pad.buttons[7]?.pressed) state.special = true;  // RT / R2 = Special / Ultimate / Fatality!
       }

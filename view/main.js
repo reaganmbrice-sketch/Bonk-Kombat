@@ -973,20 +973,62 @@ window.FightGame = window.FightGame || {};
   }
 
   // --- UNIFIED MENU NAVIGATION (Keyboard + Dual Controllers) ---
-  function moveFighterCursor(player, delta) {
+  function _stepFighterGrid(curIdx, delta) {
     const len = FG.DATA.FIGHTERS.length;
+    if (delta === -1 || delta === 1) {
+      return (curIdx + delta + len) % len;
+    }
+    // Visual spatial up/down navigation based on actual rendered tile positions (works for 4-4-3, 3-3-3-2, etc.!)
+    const tiles = Array.from(document.querySelectorAll("#portrait-grid .portrait-tile"));
+    if (tiles.length === len && tiles[curIdx]) {
+      const rects = tiles.map((el, idx) => {
+        const r = el.getBoundingClientRect();
+        return { idx, cx: r.left + r.width * 0.5, cy: r.top + r.height * 0.5 };
+      });
+      // Group tiles into visual rows
+      const rows = [];
+      for (const item of rects) {
+        let row = rows.find((rw) => Math.abs(rw.cy - item.cy) < 18);
+        if (!row) {
+          row = { cy: item.cy, items: [] };
+          rows.push(row);
+        }
+        row.items.push(item);
+      }
+      rows.sort((a, b) => a.cy - b.cy);
+      const curRowIdx = rows.findIndex((rw) => rw.items.some((it) => it.idx === curIdx));
+      if (curRowIdx >= 0 && rows.length > 1) {
+        const step = delta > 0 ? 1 : -1;
+        const targetRow = rows[(curRowIdx + step + rows.length) % rows.length];
+        const curX = rects[curIdx].cx;
+        let best = targetRow.items[0];
+        let bestDist = Math.abs(best.cx - curX);
+        for (const cand of targetRow.items) {
+          const d = Math.abs(cand.cx - curX);
+          if (d < bestDist) {
+            bestDist = d;
+            best = cand;
+          }
+        }
+        return best.idx;
+      }
+    }
+    return (curIdx + delta + len) % len;
+  }
+
+  function moveFighterCursor(player, delta) {
     if (player === 1) {
       if (!p1Locked) {
-        selectedP1 = (selectedP1 + delta + len) % len;
+        selectedP1 = _stepFighterGrid(selectedP1, delta);
         sound.play("whoosh");
         renderFighterSelect();
       } else if (mode !== "STORY" && !p2Joined && !p2Locked) {
-        selectedP2 = (selectedP2 + delta + len) % len;
+        selectedP2 = _stepFighterGrid(selectedP2, delta);
         sound.play("whoosh");
         renderFighterSelect();
       }
     } else if (player === 2 && mode !== "STORY" && p2Joined && !p2Locked) {
-      selectedP2 = (selectedP2 + delta + len) % len;
+      selectedP2 = _stepFighterGrid(selectedP2, delta);
       sound.play("whoosh");
       renderFighterSelect();
     }
