@@ -908,7 +908,7 @@ window.FightGame = window.FightGame || {};
     const moods = stage.moods || [];
     const stageMood = presetMood || (moods.length ? moods[Math.floor(Math.random() * moods.length)] : null);
 
-    // Classic 1.5s MK VS Splash Screen before launching into combat
+    // Classic MK VS Splash Screen with Pre-Fight Trash Talk (min 3.4s so both quotes are easy to read!)
     const p1Port = assets.getPortrait(f1.id);
     const p2Port = assets.getPortrait(f2.id);
     if (p1Port) $("vs-p1-portrait").src = p1Port.src;
@@ -916,11 +916,23 @@ window.FightGame = window.FightGame || {};
     $("vs-p1-name").textContent = f1.name;
     $("vs-p2-name").textContent = f2.name;
     $("vs-stage-name").textContent = stageMood ? `${stage.name} · ${stageMood.label}` : stage.name;
+    const banter = FG.getIntroBanter ? FG.getIntroBanter(f1.id, f2.id) : null;
+    if ($("vs-p1-quote")) $("vs-p1-quote").textContent = banter ? `"${banter.p1}"` : "";
+    if ($("vs-p2-quote")) $("vs-p2-quote").textContent = banter ? `"${banter.p2}"` : "";
     showScreen("VS");
     sound.play("vsClash");
 
+    const vsStart = performance.now();
+    const minVsMs = 3400;
+    let launched = false;
     const launchRound = () => {
-      if (screen !== "VS") return;
+      if (launched || screen !== "VS") return;
+      const waitLeft = minVsMs - (performance.now() - vsStart);
+      if (waitLeft > 40) {
+        setTimeout(launchRound, waitLeft);
+        return;
+      }
+      launched = true;
       showScreen("FIGHT");
       $("post-match-bar").classList.add("hidden");
       $("practice-bar").classList.toggle("hidden", mode !== "PRACTICE");

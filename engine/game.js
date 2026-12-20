@@ -168,7 +168,7 @@ window.FightGame = window.FightGame || {};
           this.slowMoRate = 1.0;
           this.cameraZoomTarget = 1.0;
         }
-      } else if (!this.ultimateCutIn) {
+      } else {
         this.cameraZoomTarget = 1.0;
       }
       this.cameraZoom += (this.cameraZoomTarget - this.cameraZoom) * 0.14;
@@ -756,9 +756,6 @@ window.FightGame = window.FightGame || {};
         frames: 42,
         maxFrames: 42
       };
-      this.cameraZoomTarget = 1.08;
-      this.zoomFocusX = fighter.x;
-      this.zoomFocusY = fighter.y - 180;
       this.emitEffect("block", fighter.x, fighter.y - 180, auraColor, 36);
       this.emitSound("superFlash");
       const superClips = {

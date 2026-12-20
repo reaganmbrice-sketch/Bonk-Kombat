@@ -102,11 +102,13 @@ window.FightGame = window.FightGame || {};
       ctx.imageSmoothingQuality = "high";
       ctx.save();
 
-      // Screen shake + Tekken/MK-style dramatic camera zoom
+      // Screen shake + strictly edge-clamped Tekken/MK-style KO/Parry camera zoom (NEVER off-center!)
       if (engine.cameraZoom && engine.cameraZoom > 1.002) {
         const z = engine.cameraZoom;
-        const fx = Math.max(W * 0.25, Math.min(W * 0.75, engine.zoomFocusX || W * 0.5));
-        const fy = Math.max(H * 0.28, Math.min(H * 0.76, engine.zoomFocusY || H * 0.6));
+        const halfW = W / (2 * z);
+        const halfH = H / (2 * z);
+        const fx = Math.max(halfW, Math.min(W - halfW, engine.zoomFocusX || W * 0.5));
+        const fy = Math.max(halfH, Math.min(H - halfH, engine.zoomFocusY || H * 0.55));
         ctx.translate(W * 0.5, H * 0.5);
         ctx.scale(z, z);
         ctx.translate(-fx, -fy);
@@ -172,12 +174,9 @@ window.FightGame = window.FightGame || {};
         this._drawFatalityCinematic(ctx, engine.fatalityCinematic);
       }
 
-      // 5. Impact / Blood / Spark Particles + Foreground Weather + Pre-Fight Trash Talk + Callouts
+      // 5. Impact / Blood / Spark Particles + Foreground Weather + Callouts
       this._updateAndDrawParticles(ctx);
       this._drawMoodFrontLayer(ctx, W, H, stage, engine);
-      if (engine.phase === "INTRO" && engine.round === 1 && engine.introBanter) {
-        this._drawIntroBanter(ctx, engine);
-      }
       if (engine.slowMoFrames > 0) {
         // Dramatic cinematic vignette pulse during Slow-Mo KO / Counter Parry
         const vig = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.22, W * 0.5, H * 0.5, W * 0.68);
@@ -215,7 +214,7 @@ window.FightGame = window.FightGame || {};
         for (let i = 0; i < 3; i++) {
           const sx = 180 + i * 370 + Math.sin(t * 0.006 + i) * 35;
           const grad = ctx.createLinearGradient(sx, 0, sx + 220, H * 0.85);
-          grad.addColorStop(0, w === "sunset" ? "rgba(255, 148, 52, 0.16)" : "rgba(254, 240, 138, 0.11)");
+          grad.addColorStop(0, w === "sunset" ? "rgba(255, 148, 52, 0.09)" : "rgba(254, 240, 138, 0.05)");
           grad.addColorStop(1, "rgba(255, 220, 120, 0)");
           ctx.fillStyle = grad;
           ctx.beginPath();
@@ -234,7 +233,7 @@ window.FightGame = window.FightGame || {};
         for (let i = 0; i < 2; i++) {
           const bx = i === 0 ? 320 : 960;
           const sway = Math.sin(t * (0.018 + i * 0.007) + i * 2.1) * 180;
-          const a = 0.09 + beat * 0.05;
+          const a = 0.06 + beat * 0.035;
           const grad = ctx.createLinearGradient(bx, 0, bx + sway, H);
           grad.addColorStop(0, `${i === 0 ? c1 : c2} ${a * 1.4})`);
           grad.addColorStop(1, `${i === 0 ? c1 : c2} 0)`);
@@ -2014,10 +2013,10 @@ window.FightGame = window.FightGame || {};
       // Floor shadow under forklift
       ctx.fillStyle = "rgba(0, 0, 0, 0.58)";
       ctx.beginPath();
-      ctx.ellipse(fc.x, fc.y + 6, 175, 22, 0, 0, Math.PI * 2);
+      ctx.ellipse(fc.x, fc.y + 14, 175, 22, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.translate(fc.x, fc.y);
+      ctx.translate(fc.x, fc.y + 18);
       ctx.scale(fc.dir, 1);
 
       // Flashing amber warehouse safety beacon

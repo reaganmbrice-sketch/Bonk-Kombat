@@ -433,47 +433,7 @@ window.FightGame.DATA = window.FightGame.DATA || {};
     }
   };
 
-  // 6 Rotating Bonk & Co. Office Episode Plots (rolled fresh for every Story Run!)
-  const EPISODE_PLOTS = [
-    {
-      id: "early_finish",
-      title: "THE GREAT FRIDAY EARLY FINISH",
-      hook: "One early-finish pass is up for grabs — winner clocks off at lunchtime!",
-      epilogue: "The Friday lunchtime pass is officially yours — enjoy the head start on the weekend!"
-    },
-    {
-      id: "missing_kettle",
-      title: "THE MISSING KETTLE CRISIS",
-      hook: "Someone broke the staff-room kettle and nobody's confessing — time to get answers!",
-      epilogue: "The mystery of the broken staff-room kettle is finally solved — and a shiny new one's on order!"
-    },
-    {
-      id: "stock_take",
-      title: "STOCK TAKE EMERGENCY",
-      hook: "Andrew's stock count is 1 cast-iron stove short and everyone's a prime suspect!",
-      epilogue: "The missing cast-iron stove turned up behind Pallet 4 — Bonk & Co.'s stock take is saved!"
-    },
-    {
-      id: "bar_tab",
-      title: "THE GELLIONS BAR TAB",
-      hook: "Loser buys the first round for the whole showroom at The Gellions tonight!",
-      epilogue: "Not a penny spent at The Gellions — the rest of the showroom is buying your drinks all night!"
-    },
-    {
-      id: "thermostat_war",
-      title: "THE THERMOSTAT WAR",
-      hook: "Someone cranked the showroom display stove to 400°C — settle it with fists!",
-      epilogue: "Showroom temperature restored to a crisp 21°C — nobody dares touch the vents again!"
-    },
-    {
-      id: "moy_vip",
-      title: "MOY GAME FAIR VIP PASS",
-      hook: "There's only one VIP lanyard left for Moy Game Fair weekend!",
-      epilogue: "The VIP Moy Game Fair lanyard hangs proudly round your neck — best seat in the Highlands!"
-    }
-  ];
-
-  // Punchy 1-line character-specific trash talk & special rivalry exchanges for in-arena ROUND 1 bubbles!
+  // Punchy 1-line character-specific trash talk & special rivalry exchanges for the VS Screen!
   const CHARACTER_TAUNTS = {
     chris: ["Hera & Bear, guard the forklift!", "Pallet's loaded — watch your toes!", "Warehouse rules apply here!"],
     reagan: ["Time to Ctrl+Alt+Delete you.", "My CAD specs say you're losing!", "Player One is overclocked!"],
@@ -527,7 +487,6 @@ window.FightGame.DATA = window.FightGame.DATA || {};
     const heroName = heroDef ? heroDef.name : heroId.toUpperCase();
     const allFighters = FG.DATA.FIGHTERS.map((f) => f.id).filter((id) => id !== heroId);
     const allStages = FG.DATA.STAGES.map((s) => s.id);
-    const episode = EPISODE_PLOTS[Math.floor(Math.random() * EPISODE_PLOTS.length)];
 
     // 100% pure random 6-stage draw — every single one of all 55 coworker pairs now has custom banter!
     const rivals = shuffle(allFighters).slice(0, 6);
@@ -535,7 +494,7 @@ window.FightGame.DATA = window.FightGame.DATA || {};
     const diffs = ["novice", "easy", "medium", "tough", "hard", "boss"];
     const labels = ["STAGE 1", "STAGE 2", "STAGE 3", "STAGE 4", "SEMI-FINAL", "FINAL BOSS"];
     const stakes = [
-      episode.hook,
+      "First stop on the Bonk Kombat tour — warm up your fists.",
       "Word is spreading around the showroom — this challenger isn't holding back.",
       "Things are heating up across the Highlands — stay sharp.",
       "Past the halfway mark — only the toughest Bonk veterans remain.",
@@ -545,32 +504,26 @@ window.FightGame.DATA = window.FightGame.DATA || {};
 
     const stages = rivals.map((oppId, i) => {
       const stageId = venues[i % venues.length];
-      const stageObj = FG.DATA.STAGES.find((s) => s.id === stageId);
-      const moods = stageObj && stageObj.moods ? stageObj.moods : [];
-      const stageMood = moods.length ? moods[Math.floor(Math.random() * moods.length)] : null;
       const sh = STAGE_HOOKS[stageId] || { tag: "SHOWDOWN", setting: "In the arena," };
-      const settingText = (stageMood && stageMood.setting) || sh.setting;
       const pair = PAIR_BANTER[`${heroId}:${oppId}`] || PAIR_BANTER[`${oppId}:${heroId}`];
       const rivalLine = RIVAL_HOOKS[oppId] || `${oppId.toUpperCase()} stepped up to challenge`;
 
       return {
         opponentId: oppId,
         stageId,
-        stageMood,
         difficulty: diffs[i],
         headline: `${labels[i]}: ${pair ? pair.tag : sh.tag}`,
         blurb: pair
-          ? `${settingText} ${pair.blurb}${i === 0 ? ` (${episode.hook})` : ""}`
-          : `${settingText} ${heroName} ran straight into trouble — ${rivalLine}. ${stakes[i]}`
+          ? `${sh.setting} ${pair.blurb}`
+          : `${sh.setting} ${heroName} ran straight into trouble — ${rivalLine}. ${stakes[i]}`
       };
     });
 
     return {
-      subtitle: `${meta.subtitle} · ${episode.title}`,
-      episode,
+      subtitle: meta.subtitle,
       stages,
       endingTitle: meta.endingTitle,
-      endingText: `${meta.endingText} ${episode.epilogue}`
+      endingText: meta.endingText
     };
   }
 
