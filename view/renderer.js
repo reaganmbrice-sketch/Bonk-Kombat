@@ -280,99 +280,30 @@ window.FightGame = window.FightGame || {};
       const g = c.getContext("2d");
       g.drawImage(spriteImg, 0, 0);
 
-      try {
-        const imgData = g.getImageData(0, 0, c.width, c.height);
-        const d = imgData.data;
-        const w = c.width;
-        const h = c.height;
-
-        // Deterministic organic blotch noise (no random flicker, zero sliding!)
-        const noise = (x, y) => {
-          const s1 = Math.sin(x * 0.11 + y * 0.07) * Math.cos(x * 0.06 - y * 0.13);
-          const s2 = Math.sin(x * 0.27 - y * 0.21) * 0.5;
-          return (s1 + s2 + 1.5) / 3.0; // 0..1
-        };
-
-        for (let y = 0; y < h; y++) {
-          const yNorm = y / h;
-          for (let x = 0; x < w; x++) {
-            const idx = (y * w + x) * 4;
-            const a = d[idx + 3];
-            if (a < 40) continue;
-
-            const r = d[idx];
-            const gr = d[idx + 1];
-            const b = d[idx + 2];
-
-            // Detect natural human skin pixels (face, neck, forearms, knuckles)
-            const maxC = Math.max(r, gr, b);
-            const minC = Math.min(r, gr, b);
-            const isSkin =
-              r > 98 && gr > 48 && b > 26 &&
-              r > gr && r > b &&
-              (maxC - minC) > 18 &&
-              (r - gr) > 12 &&
-              yNorm < 0.62;
-
-            const n = noise(x, y);
-
-            if (isSkin) {
-              // SKIN ONLY: realistic bruising + subtle crimson grazes/blood streaks
-              if (tier >= 2 && n > (tier === 3 ? 0.58 : 0.68)) {
-                const k = tier === 3 ? 0.52 : 0.34;
-                // Deep crimson graze / blood scrape on skin
-                d[idx]     = Math.round(r * (1 - k) + 128 * k);
-                d[idx + 1] = Math.round(gr * (1 - k) + 14 * k);
-                d[idx + 2] = Math.round(b * (1 - k) + 18 * k);
-              } else if (n > 0.52) {
-                // Purplish-brown bruise darkening on skin
-                const k = tier * 0.1;
-                d[idx]     = Math.round(r * (1 - k * 0.65));
-                d[idx + 1] = Math.round(gr * (1 - k * 1.15));
-                d[idx + 2] = Math.round(b * (1 - k * 0.55));
-              }
-            } else {
-              // CLOTHING ONLY: gritty soot, dusty knee/chest scuffs & fabric wear (NO red blood blobs!)
-              const wearZone = yNorm > 0.24 && yNorm < 0.88;
-              if (wearZone && n > (tier === 3 ? 0.54 : tier === 2 ? 0.62 : 0.7)) {
-                const scuff = tier === 3 ? 0.34 : tier === 2 ? 0.24 : 0.15;
-                // Dusty charcoal/ashy scuff on dark clothes, soot smudge on light clothes
-                const lum = (r + gr + b) / 3;
-                const target = lum < 85 ? 115 : 32;
-                d[idx]     = Math.round(r * (1 - scuff) + target * scuff);
-                d[idx + 1] = Math.round(gr * (1 - scuff) + (target - 3) * scuff);
-                d[idx + 2] = Math.round(b * (1 - scuff) + (target - 6) * scuff);
-              }
-            }
-          }
-        }
-        g.putImageData(imgData, 0, 0);
-      } catch (_) {
-        // file:// fallback (tainted canvas): realistic source-atop scuffs on clothing + skin grazes on face/hands
-        g.globalCompositeOperation = "source-atop";
-        const w = c.width;
-        const h = c.height;
-        const sc = tier === 3 ? 0.36 : tier === 2 ? 0.25 : 0.15;
-        // Dusty/soot fabric scuffs strictly on torso & knees (no red on clothing!)
-        for (const [fx, fy, fr] of [[0.46, 0.42, 0.24], [0.54, 0.56, 0.2], [0.42, 0.72, 0.22], [0.58, 0.74, 0.2]]) {
-          const grd = g.createRadialGradient(w * fx, h * fy, 2, w * fx, h * fy, w * fr);
-          grd.addColorStop(0, `rgba(38, 30, 24, ${sc})`);
-          grd.addColorStop(1, "rgba(38, 30, 24, 0)");
-          g.fillStyle = grd;
-          g.fillRect(0, 0, w, h);
-        }
-        // Subtle bruise + crimson graze on upper face/cheek zone only (Tier 2 & 3)
-        if (tier >= 2) {
-          const ba = tier === 3 ? 0.42 : 0.26;
-          const fg = g.createRadialGradient(w * 0.48, h * 0.13, 2, w * 0.48, h * 0.13, w * 0.12);
-          fg.addColorStop(0, `rgba(135, 16, 18, ${ba})`);
-          fg.addColorStop(0.6, `rgba(72, 20, 28, ${ba * 0.5})`);
-          fg.addColorStop(1, "rgba(0,0,0,0)");
-          g.fillStyle = fg;
-          g.fillRect(0, 0, w, h);
-        }
-        g.globalCompositeOperation = "source-over";
+      // Smooth, natural source-atop scuffs on clothing + subtle face/cheek graze (fast & artifact-free on web & mobile)
+      g.globalCompositeOperation = "source-atop";
+      const w = c.width;
+      const h = c.height;
+      const sc = tier === 3 ? 0.34 : tier === 2 ? 0.22 : 0.12;
+      // Soft dusty/soot fabric scuffs strictly on torso & knees (no red blobs on clothing!)
+      for (const [fx, fy, fr] of [[0.46, 0.42, 0.22], [0.54, 0.56, 0.19], [0.42, 0.72, 0.20], [0.58, 0.74, 0.19]]) {
+        const grd = g.createRadialGradient(w * fx, h * fy, 2, w * fx, h * fy, w * fr);
+        grd.addColorStop(0, `rgba(38, 30, 24, ${sc})`);
+        grd.addColorStop(1, "rgba(38, 30, 24, 0)");
+        g.fillStyle = grd;
+        g.fillRect(0, 0, w, h);
       }
+      // Subtle bruise + crimson graze on upper face/cheek zone only (Tier 2 & 3)
+      if (tier >= 2) {
+        const ba = tier === 3 ? 0.38 : 0.24;
+        const fg = g.createRadialGradient(w * 0.48, h * 0.13, 2, w * 0.48, h * 0.13, w * 0.11);
+        fg.addColorStop(0, `rgba(135, 16, 18, ${ba})`);
+        fg.addColorStop(0.6, `rgba(72, 20, 28, ${ba * 0.45})`);
+        fg.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = fg;
+        g.fillRect(0, 0, w, h);
+      }
+      g.globalCompositeOperation = "source-over";
 
       if (this.damageCache.size > 90) this.damageCache.clear();
       this.damageCache.set(key, c);
