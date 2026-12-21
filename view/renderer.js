@@ -66,6 +66,27 @@ window.FightGame = window.FightGame || {};
     spawnEffect(type, x, y, color = "#b80f0a", count = 14) {
       if (type === "blood" || type === "fatalityBurst") {
         this.crowdExcitement = Math.min(1, this.crowdExcitement + (type === "fatalityBurst" ? 1.0 : 0.45));
+        // Spawn photorealistic crimson blood splash / mist decal on impact!
+        const isCrimson = !color || /^#(?:b8|dc|99|ef|7f|a8|c8|e1)/i.test(color);
+        if (isCrimson) {
+          const isHeavy = type === "fatalityBurst" || count >= 20;
+          const vfxKey = type === "fatalityBurst" ? "blood_mist" : Math.random() < 0.5 ? "blood_burst" : "blood_spray";
+          this.particles.push({
+            kind: "decal",
+            vfxKey,
+            x: x + (Math.random() - 0.5) * 14,
+            y: y + (Math.random() - 0.5) * 14,
+            vx: (Math.random() - 0.5) * 2.2,
+            vy: -0.6 - Math.random() * 1.2,
+            gravity: 0.04,
+            size: isHeavy ? 175 : 112,
+            grow: isHeavy ? 3.2 : 2.1,
+            rot: (Math.random() - 0.5) * 0.75,
+            flip: Math.random() < 0.5 ? -1 : 1,
+            life: isHeavy ? 26 : 16,
+            maxLife: isHeavy ? 26 : 16
+          });
+        }
       }
 
       // Soft expanding dust plumes (for landings, dashes, heavy knockdowns — no neon ring!)
@@ -728,9 +749,21 @@ window.FightGame = window.FightGame || {};
     }
 
     _drawFloorMarks(ctx, marks) {
-      // Organic feathered multi-lobe floor splatters (no flat solid circles!)
+      // Photorealistic blood pool decals for crimson splatters + organic feathered marks for soot/cake/yoghurt
+      const poolImg = this.assets.getVfx ? this.assets.getVfx("blood_pool") : null;
       ctx.save();
       for (const m of marks) {
+        const isBlood = poolImg && (!m.color || /^#(?:b8|dc|99|ef|7f|a8|c8|e1)/i.test(m.color));
+        if (isBlood) {
+          ctx.save();
+          ctx.translate(m.x, m.y);
+          ctx.globalAlpha = Math.min(0.88, m.alpha * 0.92);
+          const w = m.rx * 2.4;
+          const h = Math.max(14, m.ry * 2.2);
+          ctx.drawImage(poolImg, -w / 2, -h / 2, w, h);
+          ctx.restore();
+          continue;
+        }
         ctx.save();
         ctx.translate(m.x, m.y);
         ctx.scale(1, Math.max(0.16, m.ry / Math.max(1, m.rx)));
@@ -3010,6 +3043,22 @@ window.FightGame = window.FightGame || {};
           continue;
         }
         const ratio = Math.min(1, pt.life / Math.max(10, pt.maxLife * 0.5));
+
+        if (pt.kind === "decal") {
+          const vImg = this.assets.getVfx ? this.assets.getVfx(pt.vfxKey) : null;
+          if (vImg) {
+            const w = pt.size;
+            const h = w * (vImg.height / Math.max(1, vImg.width));
+            ctx.save();
+            ctx.globalAlpha = Math.min(0.95, ratio);
+            ctx.translate(pt.x, pt.y);
+            ctx.scale(pt.flip || 1, 1);
+            ctx.rotate(pt.rot || 0);
+            ctx.drawImage(vImg, -w / 2, -h / 2, w, h);
+            ctx.restore();
+          }
+          continue;
+        }
 
         if (pt.kind === "dust") {
           ctx.save();

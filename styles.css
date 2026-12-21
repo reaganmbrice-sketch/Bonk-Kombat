@@ -10,8 +10,8 @@
   --text: #f3f4f6;
   --muted: #9ca3af;
   --font-display: "Cinzel", Georgia, "Times New Roman", serif;
-  --font-arcade: "Teko", "Impact", "Arial Narrow", sans-serif;
-  --font-ui: "Chakra Petch", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-arcade: "Bebas Neue", "Impact", "Arial Narrow", sans-serif;
+  --font-ui: "Exo 2", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -199,28 +199,34 @@ html, body {
   margin: calc(0.3 * var(--u)) 0;
 }
 .arcade-menu-item {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: calc(1.1 * var(--u));
+  gap: calc(1 * var(--u));
   background: url("assets/ui/btn_normal.png") center / 100% 100% no-repeat;
   color: #e2e8f0;
   border: none;
   box-shadow: none;
-  padding: calc(1.15 * var(--u)) calc(5.2 * var(--u));
+  padding: calc(1.1 * var(--u)) calc(6.2 * var(--u));
   min-height: calc(5.8 * var(--u));
-  font-size: calc(1.95 * var(--u));
-  font-weight: 900;
-  letter-spacing: 0.16em;
+  font-size: calc(2.35 * var(--u));
+  font-weight: 400;
+  letter-spacing: 0.14em;
   text-shadow: 0 2px 6px #000;
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.78));
   cursor: pointer;
   transition: transform 0.1s ease, filter 0.12s ease, color 0.1s ease;
 }
 .arcade-menu-item .menu-arrow {
+  position: absolute;
+  left: calc(5.4 * var(--u));
+  top: 50%;
+  transform: translateY(-52%);
   opacity: 0;
   color: var(--gold);
-  font-size: 0.85em;
+  font-size: 0.65em;
+  pointer-events: none;
   transition: opacity 0.1s ease;
 }
 .arcade-menu-item.active,
@@ -492,11 +498,19 @@ html, body {
   width: calc(15.2 * var(--u));
   height: calc(15.2 * var(--u));
   background: #11131a;
-  border: calc(0.4 * var(--u)) solid #374151;
+  border: none;
   cursor: pointer;
   overflow: visible;
-  padding: 0;
+  padding: calc(0.95 * var(--u));
   transition: transform 0.12s ease;
+}
+.portrait-tile::after {
+  content: "";
+  position: absolute;
+  inset: calc(-0.35 * var(--u));
+  background: url("assets/ui/portrait_frame.png") center / 100% 100% no-repeat;
+  pointer-events: none;
+  z-index: 2;
 }
 .portrait-tile:hover { transform: scale(1.04); }
 .portrait-tile img {
@@ -938,20 +952,29 @@ html, body {
 }
 .fighter-hud.p2 .hud-bars-col { align-items: flex-end; }
 
-/* AAA Reactive HUD Portraits */
+/* AAA Reactive HUD Portraits with Forged Celtic Bezel */
 .hud-portrait-frame {
-  width: calc(9.2 * var(--u));
-  height: calc(9.2 * var(--u));
+  position: relative;
+  width: calc(10 * var(--u));
+  height: calc(10 * var(--u));
   flex-shrink: 0;
-  border-radius: 6px;
-  overflow: hidden;
+  border-radius: 4px;
+  overflow: visible;
   background: #0b0e16;
-  border: calc(0.32 * var(--u)) solid rgba(203, 213, 225, 0.55);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.8), inset 0 0 10px rgba(0, 0, 0, 0.6);
-  transition: transform 0.08s ease, filter 0.14s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  padding: calc(0.75 * var(--u));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.85);
+  transition: transform 0.08s ease, filter 0.14s ease, box-shadow 0.2s ease;
 }
-.hud-portrait-frame.p1-frame { border-color: rgba(96, 165, 250, 0.82); }
-.hud-portrait-frame.p2-frame { border-color: rgba(248, 113, 113, 0.82); }
+.hud-portrait-frame::after {
+  content: "";
+  position: absolute;
+  inset: calc(-0.4 * var(--u));
+  background: url("assets/ui/portrait_frame.png") center / 100% 100% no-repeat;
+  pointer-events: none;
+  z-index: 3;
+}
+.hud-portrait-frame.p1-frame { filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.55)); }
+.hud-portrait-frame.p2-frame { filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.55)); }
 .hud-portrait-frame img {
   width: 100%;
   height: 100%;
@@ -985,50 +1008,57 @@ html, body {
   text-shadow: 0 2px 6px #000;
 }
 
-.pips { display: flex; gap: calc(0.8 * var(--u)); }
+.pips { display: flex; gap: calc(0.65 * var(--u)); align-items: center; }
 .pip {
-  width: calc(2 * var(--u));
-  height: calc(2 * var(--u));
+  width: calc(2.8 * var(--u));
+  height: calc(2.8 * var(--u));
   border-radius: 50%;
-  border: calc(0.28 * var(--u)) solid var(--gold);
-  background: rgba(0, 0, 0, 0.65);
+  border: none;
+  background: url("assets/ui/win_pip_empty.png") center / contain no-repeat;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.8));
 }
-.pip.won { background: var(--crimson-bright); box-shadow: 0 0 10px var(--crimson-bright); }
+.pip.won {
+  background: url("assets/ui/win_pip_lit.png") center / contain no-repeat;
+  filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.9));
+}
 
 .bar-frame {
   position: relative;
   width: 100%;
-  height: calc(3.4 * var(--u));
-  background: linear-gradient(180deg, rgba(16, 18, 26, 0.94), rgba(6, 7, 11, 0.96));
-  border: calc(0.28 * var(--u)) solid #94a3b8;
-  transform: skewX(-12deg);
-  overflow: hidden;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  height: calc(4.4 * var(--u));
+  padding: calc(0.82 * var(--u)) calc(3.1 * var(--u));
+  background: rgba(8, 10, 15, 0.78);
+  border: none;
+  transform: none;
+  overflow: visible;
+  box-shadow: none;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.85));
 }
 .bar-frame::after {
   content: "";
   position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.04) 44%, transparent 50%);
+  inset: calc(-0.35 * var(--u)) calc(-0.5 * var(--u));
+  background: url("assets/ui/hud_bar_frame.png") center / 100% 100% no-repeat;
   pointer-events: none;
-  z-index: 3;
+  z-index: 4;
 }
-.fighter-hud.p2 .bar-frame { transform: skewX(12deg); }
+.fighter-hud.p2 .bar-frame { transform: none; }
 
 /* Delayed "Damage Drain" Ghost Bar behind live HP */
 .hp-trail {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 100%;
+  top: calc(0.82 * var(--u));
+  bottom: calc(0.82 * var(--u));
+  left: calc(3.1 * var(--u));
+  width: calc(100% - 6.2 * var(--u));
+  max-width: calc(100% - 6.2 * var(--u));
   background: linear-gradient(90deg, #ffffff, #fca5a5 40%, #ef4444);
   transition: width 0.68s cubic-bezier(0.22, 1, 0.36, 1);
   z-index: 1;
 }
 .fighter-hud.p2 .hp-trail {
   left: auto;
-  right: 0;
+  right: calc(3.1 * var(--u));
   background: linear-gradient(270deg, #ffffff, #fca5a5 40%, #ef4444);
 }
 
@@ -1130,14 +1160,22 @@ html, body {
 .fighter-hud.p2 .meter-fill { margin-left: auto; }
 
 .timer-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(11.6 * var(--u));
+  height: calc(11.6 * var(--u));
+  margin: calc(-1 * var(--u)) auto 0;
   text-align: center;
-  font-size: calc(5.1 * var(--u));
-  font-weight: 900;
-  color: var(--gold);
-  background: rgba(8, 8, 12, 0.82);
-  border: calc(0.28 * var(--u)) solid #52525b;
-  padding: calc(0.55 * var(--u)) 0;
-  text-shadow: 0 3px 10px #000;
+  font-size: calc(5.2 * var(--u));
+  font-weight: 400;
+  line-height: 1;
+  color: #fef08a;
+  background: url("assets/ui/timer_frame.png") center / contain no-repeat;
+  border: none;
+  padding: calc(0.3 * var(--u)) 0 0;
+  text-shadow: 0 3px 10px #000, 0 0 12px rgba(234, 179, 8, 0.55);
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.85));
 }
 
 .combo-badge {
@@ -1208,13 +1246,25 @@ html, body {
   justify-content: center;
   pointer-events: none;
   text-align: center;
+  z-index: 12;
+}
+.banner-plate-box {
+  min-width: calc(68 * var(--u));
+  padding: calc(2.4 * var(--u)) calc(11 * var(--u));
+  background: url("assets/ui/banner_plate.png") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 10px 28px rgba(0, 0, 0, 0.92));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 #banner-title {
-  font-size: calc(10.5 * var(--u));
+  font-size: calc(7.6 * var(--u));
   font-weight: 900;
   letter-spacing: 0.12em;
+  line-height: 1.05;
   color: #fef08a;
-  text-shadow: 0 0 calc(3.2 * var(--u)) rgba(220, 38, 38, 0.9), 0 calc(0.8 * var(--u)) calc(2 * var(--u)) #000;
+  text-shadow: 0 0 calc(2.8 * var(--u)) rgba(220, 38, 38, 0.95), 0 calc(0.5 * var(--u)) calc(1.4 * var(--u)) #000;
 }
 #banner-sub {
   margin-top: calc(1 * var(--u));
