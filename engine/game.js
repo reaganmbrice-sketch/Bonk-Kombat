@@ -708,15 +708,35 @@ window.FightGame = window.FightGame || {};
         }
       } else if (fc && (fc.type === "bsod" || fc.type === "accountFrozen")) {
         fc.frame++;
+        fc.freezeProgress = Math.min(1, fc.frame / 22);
         if (fc.frame === 1 || fc.frame === 20) this.emitSound("cadLock");
-        if (fc.frame >= 42 && fc.stage !== "shatter") {
+        if (fc.frame === 10 && fc.type === "accountFrozen") {
+          this.emitEffect("dust", victim.x, victim.y - 80, "#bae6fd", 14);
+        }
+        if (fc.frame >= 44 && fc.stage !== "shatter") {
           fc.stage = "shatter";
+          fc.shards = Array.from({ length: 16 }, () => ({
+            x: victim.x + (Math.random() - 0.5) * 140,
+            y: victim.y - 40 - Math.random() * 260,
+            vx: (Math.random() - 0.5) * 24,
+            vy: -10 - Math.random() * 14,
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() - 0.5) * 0.4,
+            size: 14 + Math.random() * 24
+          }));
           this.emitEffect("fatalityBurst", victim.x, victim.y - 150, fc.type === "bsod" ? "#2563eb" : "#38bdf8");
-          this.emitEffect("block", victim.x, victim.y - 150, "#e0f2fe", 36);
+          this.emitEffect("block", victim.x, victim.y - 150, "#e0f2fe", 42);
           this.emitSound("fatalityHit");
-          this.shake = 24;
+          this.shake = 26;
           victim.state = "dead";
           victim.dissolveProgress = 0.96;
+        } else if (fc.stage === "shatter" && fc.shards) {
+          for (const s of fc.shards) {
+            s.x += s.vx;
+            s.y += s.vy;
+            s.vy += 0.65;
+            s.rot += s.vrot;
+          }
         }
       } else if (fc && fc.type === "nailPinup") {
         // Bob's Secondary Fatality: NAILGUN PIN-UP!

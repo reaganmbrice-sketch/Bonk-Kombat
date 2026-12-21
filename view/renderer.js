@@ -2208,19 +2208,103 @@ window.FightGame = window.FightGame || {};
       }
 
       if (fc.type === "bsod" || fc.type === "accountFrozen") {
+        const isIce = fc.type === "accountFrozen";
+        const iceImg = isIce ? this.assets.getProp("ice_block") : null;
+        const prog = Math.min(1, fc.freezeProgress ?? fc.frame / 22);
         ctx.save();
         if (fc.stage !== "shatter") {
-          ctx.fillStyle = fc.type === "bsod" ? "rgba(29, 78, 216, 0.88)" : "rgba(56, 189, 248, 0.62)";
-          ctx.strokeStyle = "#e0f2fe";
-          ctx.lineWidth = 4;
-          ctx.fillRect(fc.x - 135, fc.y - 340, 270, 325);
-          ctx.strokeRect(fc.x - 135, fc.y - 340, 270, 325);
-          ctx.fillStyle = "#ffffff";
-          ctx.font = "bold 42px monospace";
-          ctx.fillText(fc.type === "bsod" ? ":(" : "❄", fc.x - 115, fc.y - 280);
-          ctx.font = "bold 14px monospace";
-          ctx.fillText(fc.type === "bsod" ? "CRITICAL_BONK_ERROR" : "XERO ACCOUNT FROZEN", fc.x - 115, fc.y - 235);
-          ctx.fillText(fc.type === "bsod" ? "REBOOTING RIVAL..." : "BALANCE LOCKED: £0", fc.x - 115, fc.y - 210);
+          if (isIce) {
+            // Emma's ACCOUNT FROZEN: Photorealistic glacier ice block freezes UP from the floor!
+            const h = 365;
+            const w = iceImg ? h * (iceImg.width / Math.max(1, iceImg.height)) : 230;
+            const clipH = h * prog;
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(fc.x - w * 0.65, fc.y - clipH, w * 1.3, clipH + 10);
+            ctx.clip();
+            if (iceImg) {
+              ctx.globalAlpha = 0.88;
+              ctx.drawImage(iceImg, fc.x - w / 2, fc.y - h, w, h);
+            } else {
+              ctx.fillStyle = "rgba(56, 189, 248, 0.68)";
+              ctx.fillRect(fc.x - 115, fc.y - h, 230, h);
+            }
+            ctx.restore();
+            // Sparkling frost aura + floating £0.00 audit lock badge
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            const fg = ctx.createRadialGradient(fc.x, fc.y - clipH * 0.5, 10, fc.x, fc.y - clipH * 0.5, 165);
+            fg.addColorStop(0, "rgba(186, 230, 253, 0.45)");
+            fg.addColorStop(1, "rgba(56, 189, 248, 0)");
+            ctx.fillStyle = fg;
+            ctx.beginPath(); ctx.arc(fc.x, fc.y - clipH * 0.5, 165, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+            if (prog > 0.65) {
+              ctx.fillStyle = "#e0f2fe";
+              ctx.font = "900 16px monospace";
+              ctx.textAlign = "center";
+              ctx.fillText("❄ XERO ACCOUNT FROZEN · £0.00 ❄", fc.x, fc.y - h - 14);
+            }
+          } else {
+            // Reagan's BLUE SCREEN OF DEATH: Glitching RGB-split BSOD monitor with scanlines & static!
+            const jx = (fc.frame % 4 === 0 ? (Math.random() - 0.5) * 14 : 0);
+            const bx = fc.x - 145 + jx;
+            const by = fc.y - 345;
+            const bw = 290, bh = 330;
+            // Chromatic glitch shadow
+            ctx.fillStyle = "rgba(239, 68, 68, 0.45)";
+            ctx.fillRect(bx - 6, by + 3, bw, bh);
+            ctx.fillStyle = "rgba(6, 182, 212, 0.45)";
+            ctx.fillRect(bx + 6, by - 3, bw, bh);
+            // Main BSOD panel
+            ctx.fillStyle = "rgba(29, 78, 216, 0.92)";
+            ctx.strokeStyle = "#93c5fd";
+            ctx.lineWidth = 4;
+            ctx.fillRect(bx, by, bw, bh);
+            ctx.strokeRect(bx, by, bw, bh);
+            // CRT scanlines
+            ctx.fillStyle = "rgba(0, 0, 0, 0.16)";
+            for (let sy = by; sy < by + bh; sy += 6) ctx.fillRect(bx, sy, bw, 2);
+            // Glitch tear slice
+            if (fc.frame % 6 < 2) {
+              ctx.fillStyle = "rgba(186, 230, 253, 0.55)";
+              ctx.fillRect(bx - 12, by + ((fc.frame * 37) % (bh - 20)), bw + 24, 10);
+            }
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 54px monospace";
+            ctx.fillText(":(", bx + 22, by + 76);
+            ctx.font = "bold 14px monospace";
+            ctx.fillText("CRITICAL_BONK_EXCEPTION", bx + 22, by + 124);
+            ctx.fillText("STOP CODE: 0x000STOVE", bx + 22, by + 148);
+            ctx.fillText(`DUMPING RIVAL: ${Math.min(100, fc.frame * 3)}%`, bx + 22, by + 184);
+          }
+        } else if (fc.shards) {
+          // Explosive flying ice chunks OR glowing blue BSOD pixel shards!
+          for (const s of fc.shards) {
+            ctx.save();
+            ctx.translate(s.x, s.y);
+            ctx.rotate(s.rot);
+            if (isIce) {
+              ctx.fillStyle = "rgba(186, 230, 253, 0.9)";
+              ctx.strokeStyle = "#ffffff";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(0, -s.size * 0.65);
+              ctx.lineTo(s.size * 0.5, 0);
+              ctx.lineTo(0, s.size * 0.65);
+              ctx.lineTo(-s.size * 0.5, 0);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+            } else {
+              ctx.fillStyle = Math.random() < 0.3 ? "#ffffff" : "#2563eb";
+              ctx.strokeStyle = "#93c5fd";
+              ctx.lineWidth = 2;
+              ctx.fillRect(-s.size / 2, -s.size / 2, s.size, s.size * 0.75);
+              ctx.strokeRect(-s.size / 2, -s.size / 2, s.size, s.size * 0.75);
+            }
+            ctx.restore();
+          }
         }
         ctx.restore();
         return;
@@ -2229,11 +2313,78 @@ window.FightGame = window.FightGame || {};
       if (fc.type === "clearanceStamp" || fc.type === "postmanDelivery" || fc.type === "viralRain" || fc.type === "toolboxStorm") {
         ctx.save();
         const sy = fc.dropY;
-        const propKey = fc.type === "postmanDelivery" ? "bonk_parcel" : fc.type === "viralRain" ? "youtube_play" : fc.type === "toolboxStorm" ? "tools" : null;
-        const img = propKey ? this.assets.getProp(propKey) : null;
+        const propKey =
+          fc.type === "postmanDelivery"
+            ? "bonk_parcel"
+            : fc.type === "viralRain"
+              ? "youtube_play"
+              : fc.type === "toolboxStorm"
+                ? "tools"
+                : "clearance_stamp";
+        const img = this.assets.getProp(propKey);
+
+        // Multi-prop cascading storm BEFORE the giant final drop for Going Viral & Toolbox Avalanche!
+        if (fc.type === "viralRain" || fc.type === "toolboxStorm") {
+          const altImg = fc.type === "toolboxStorm" ? this.assets.getProp("folding_ruler") : null;
+          const tags = ["🔥 1M VIEWS!", "❤️ +999K", "📈 VIRAL!", "🔔 SUBSCRIBED!"];
+          for (let i = 0; i < 8; i++) {
+            const pImg = altImg && i % 2 === 1 ? altImg : img;
+            const px = fc.x + Math.sin(i * 2.1) * 145;
+            const py = ((fc.frame * 26 + i * 95) % (fc.y + 180)) - 140;
+            if (pImg) {
+              const sz = 78;
+              const pw = sz * (pImg.width / Math.max(1, pImg.height));
+              ctx.save();
+              ctx.translate(px, py);
+              ctx.rotate(fc.frame * 0.14 * (i % 2 === 0 ? 1 : -1) + i);
+              ctx.drawImage(pImg, -pw / 2, -sz / 2, pw, sz);
+              ctx.restore();
+            }
+            if (fc.type === "viralRain" && i < 4) {
+              ctx.save();
+              ctx.font = "900 18px 'Exo 2', sans-serif";
+              ctx.fillStyle = i % 2 === 0 ? "#fef08a" : "#f87171";
+              ctx.textAlign = "center";
+              ctx.fillText(tags[i], fc.x + (i - 1.5) * 85, fc.y - 120 - ((fc.frame * 4 + i * 45) % 210));
+              ctx.restore();
+            }
+          }
+        }
+
+        // Giant final crushing prop (Golden Play Button / Giant Toolbox / Photorealistic Clearance Stamp / Bonk Parcel)
         if (img) {
-          const h = 290, w = h * (img.width / Math.max(1, img.height));
+          const h = fc.type === "clearanceStamp" ? 240 : 300;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.save();
+          if (fc.type === "viralRain") {
+            ctx.filter = "sepia(1) saturate(4) hue-rotate(12deg) brightness(1.18) drop-shadow(0 0 20px #facc15)";
+          }
           ctx.drawImage(img, fc.x - w / 2, sy - h, w, h);
+          ctx.filter = "none";
+          ctx.restore();
+
+          // Raining clearance price tags for Andrew's Clearance Sale!
+          if (fc.type === "clearanceStamp" && fc.stage === "impact") {
+            for (let i = 0; i < 6; i++) {
+              const ang = i * 1.05 + fc.frame * 0.12;
+              const tx = fc.x + Math.cos(ang) * (110 + (i % 2) * 55);
+              const ty = fc.y - 160 + Math.sin(ang) * 75;
+              ctx.save();
+              ctx.translate(tx, ty);
+              ctx.rotate(ang);
+              ctx.fillStyle = "#dc2626";
+              ctx.strokeStyle = "#fef08a";
+              ctx.lineWidth = 2;
+              ctx.fillRect(-34, -14, 68, 28);
+              ctx.strokeRect(-34, -14, 68, 28);
+              ctx.fillStyle = "#fef08a";
+              ctx.font = "900 13px sans-serif";
+              ctx.textAlign = "center";
+              ctx.fillText(i % 2 === 0 ? "90% OFF" : "SOLD!", 0, 5);
+              ctx.restore();
+            }
+          }
+
           // Bella's "Special Delivery!" bursts out golden dog treats & carrots around the parcel!
           if (fc.type === "postmanDelivery") {
             const treatImg = this.assets.getProp("dog_treat");
@@ -2254,21 +2405,6 @@ window.FightGame = window.FightGame || {};
               ctx.restore();
             }
           }
-        } else {
-          // Andrew's Giant Red "90% OFF — SOLD!" Clearance Stamp!
-          ctx.translate(fc.x, sy - 140);
-          ctx.rotate(-0.14);
-          ctx.fillStyle = "rgba(185, 28, 28, 0.92)";
-          ctx.strokeStyle = "#fef08a";
-          ctx.lineWidth = 6;
-          ctx.fillRect(-165, -75, 330, 150);
-          ctx.strokeRect(-165, -75, 330, 150);
-          ctx.fillStyle = "#fef08a";
-          ctx.textAlign = "center";
-          ctx.font = "900 44px 'Teko', Impact, sans-serif";
-          ctx.fillText("90% OFF — SOLD!", 0, -6);
-          ctx.font = "700 22px 'Chakra Petch', sans-serif";
-          ctx.fillText("CLEARANCE WRITTEN OFF", 0, 38);
         }
         ctx.restore();
         return;
@@ -2469,18 +2605,55 @@ window.FightGame = window.FightGame || {};
       }
 
       if (fc.type === "zoomiesStampede") {
-        // Bella's Secondary Fatality: ZOOMIES STAMPEDE! Swirling carrots & golden dog treats!
+        // Bella's Secondary Fatality: ZOOMIES STAMPEDE!
+        // Bella streaks back and forth through the opponent at hyper-speed with golden afterimages + flying treats!
+        const bellaPose = this.assets.getFighterPose("bella", "jump_kick") || this.assets.getFighterPose("bella", "idle");
         const carrotImg = this.assets.getProp("carrot");
         const treatImg = this.assets.getProp("dog_treat");
         ctx.save();
+        // Hyper-speed golden zoomies speed-streaks across the victim
+        const dashPhase = Math.sin(fc.frame * 0.36);
+        const dashDir = Math.cos(fc.frame * 0.36) >= 0 ? 1 : -1;
+        const bx = fc.x + dashPhase * 280;
+        const by = fc.y - 125 - Math.abs(Math.sin(fc.frame * 0.72)) * 55;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (let t = 0; t < 3; t++) {
+          const gy = fc.y - 90 - t * 65;
+          const sg = ctx.createLinearGradient(fc.x - 280, gy, fc.x + 280, gy);
+          sg.addColorStop(0, "rgba(250, 204, 21, 0)");
+          sg.addColorStop(0.5, "rgba(250, 204, 21, 0.55)");
+          sg.addColorStop(1, "rgba(250, 204, 21, 0)");
+          ctx.strokeStyle = sg;
+          ctx.lineWidth = 8;
+          ctx.beginPath(); ctx.moveTo(fc.x - 280, gy); ctx.lineTo(fc.x + 280, gy); ctx.stroke();
+        }
+        ctx.restore();
+        // 4 streaking Bella afterimages zooming through the opponent!
+        if (bellaPose) {
+          const bh = 215;
+          const bw = bh * (bellaPose.width / Math.max(1, bellaPose.height));
+          for (let g = 3; g >= 0; g--) {
+            const gx = bx - dashDir * g * 52;
+            ctx.save();
+            ctx.globalAlpha = g === 0 ? 0.96 : 0.25 + (3 - g) * 0.14;
+            ctx.translate(gx, by);
+            ctx.scale(dashDir, 1);
+            if (g > 0) ctx.filter = "sepia(0.8) saturate(3) hue-rotate(15deg) brightness(1.2)";
+            ctx.drawImage(bellaPose, -bw / 2, -bh / 2, bw, bh);
+            ctx.filter = "none";
+            ctx.restore();
+          }
+        }
+        // Swirling carrots & golden dog treats exploding outward
         for (let i = 0; i < 6; i++) {
           const ang = fc.frame * 0.28 + (i * Math.PI * 2) / 6;
-          const rx = 125 + Math.sin(fc.frame * 0.2 + i) * 28;
+          const rx = 135 + Math.sin(fc.frame * 0.22 + i) * 32;
           const px = fc.x + Math.cos(ang) * rx;
-          const py = fc.y - 145 + Math.sin(ang) * 58;
+          const py = fc.y - 145 + Math.sin(ang) * 62;
           const img = i % 2 === 0 ? carrotImg : treatImg;
           if (img) {
-            const w = 78;
+            const w = 82;
             const h = w * (img.height / Math.max(1, img.width));
             ctx.save();
             ctx.translate(px, py);
@@ -2508,10 +2681,26 @@ window.FightGame = window.FightGame || {};
         ctx.fillText(fc.stage === "delete" ? "> EXECUTING CTRL+ALT+DELETE..." : "> PREPARING DIGITAL WIPE...", fc.x - 125, fc.y - 364);
         if (fc.stage === "delete") {
           const scanY = fc.y - 355 + ((fc.frame * 14) % 355);
-          ctx.fillStyle = "rgba(56, 189, 248, 0.85)";
-          ctx.fillRect(fc.x - 115, scanY, 230, 8);
-          ctx.fillStyle = "rgba(56, 189, 248, 0.18)";
+          ctx.fillStyle = "rgba(56, 189, 248, 0.9)";
+          ctx.fillRect(fc.x - 118, scanY, 236, 8);
+          ctx.fillStyle = "rgba(56, 189, 248, 0.2)";
           ctx.fillRect(fc.x - 105, fc.y - 355, 210, scanY - (fc.y - 355));
+          // Glowing cyan CAD voxel cubes ripping off the opponent and ascending into the ether!
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          for (let i = 0; i < 18; i++) {
+            const age = (fc.frame * 6 + i * 29) % 180;
+            const cx = fc.x + Math.sin(i * 4.3 + fc.frame * 0.08) * 95;
+            const cy = fc.y - 40 - age * 2.1;
+            const sz = 10 + (i % 3) * 6;
+            ctx.globalAlpha = Math.max(0, 1 - age / 180);
+            ctx.strokeStyle = i % 3 === 0 ? "#ffffff" : "#38bdf8";
+            ctx.fillStyle = "rgba(56, 189, 248, 0.35)";
+            ctx.lineWidth = 2;
+            ctx.fillRect(cx - sz / 2, cy - sz / 2, sz, sz);
+            ctx.strokeRect(cx - sz / 2, cy - sz / 2, sz, sz);
+          }
+          ctx.restore();
         }
         ctx.restore();
         return;

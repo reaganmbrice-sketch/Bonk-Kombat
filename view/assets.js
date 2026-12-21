@@ -144,6 +144,8 @@ window.FightGame = window.FightGame || {};
       this.load("prop:dog_treat", "assets/props/dog_treat.png");
       this.load("prop:timber_frame", "assets/props/timber_frame.png");
       this.load("prop:framing_nail", "assets/props/framing_nail.png");
+      this.load("prop:ice_block", "assets/props/ice_block.png");
+      this.load("prop:clearance_stamp", "assets/props/clearance_stamp.png");
       // Preload photorealistic blood & impact VFX decals
       this.load("vfx:blood_burst", "assets/vfx/blood_burst.png");
       this.load("vfx:blood_spray", "assets/vfx/blood_spray.png");
