@@ -69,6 +69,12 @@ window.FightGame.DATA = window.FightGame.DATA || {};
       motive: "sync Xero, Cin7, and Shopify and balance the Bonk & Co. books by 5pm",
       endingTitle: "BOOKS BALANCED SUPREME",
       endingText: "Zero discrepancies, zero overdue invoices, and zero challengers left standing. Emma hits Reconcile All on Xero and clocks off right on the dot."
+    },
+    bella: {
+      subtitle: "GOOD GIRL GONE WILD",
+      motive: "secure unlimited crunchy carrots and greet the postman first",
+      endingTitle: "ULTIMATE SHOWROOM GOOD GIRL",
+      endingText: "Every coworker defeated, every belly rub claimed. The postman arrives right on schedule with a double-sized biscuit, and Andrew & Deborah hand over the entire bag of carrots."
     }
   };
 
@@ -83,7 +89,8 @@ window.FightGame.DATA = window.FightGame.DATA || {};
     fraser: "Fraser fired up the Big Green Egg to 400 degrees while singing Celtic anthems",
     olaf: "Olaf wandered in eating yoghurt off a 2-metre folding ruler, trying to remember why he came",
     andrew: "Andrew walked out with a stock-take clipboard and a glowing cast-iron stove",
-    emma: "Emma flagged an unreconciled invoice across Xero, Cin7, and Shopify"
+    emma: "Emma flagged an unreconciled invoice across Xero, Cin7, and Shopify",
+    bella: "Bella bounded onto the floor powered by carrots and a fresh treat from the postman"
   };
 
   const STAGE_HOOKS = {
@@ -113,8 +120,28 @@ window.FightGame.DATA = window.FightGame.DATA || {};
     }
   };
 
-  // Special Family-Dynasty Matchup Banter (Andrew & Deborah = married, Alex = their son, Alex & Emma = married!)
+  // Special Family-Dynasty Matchup Banter (Andrew & Deborah = married, Alex = their son, Alex & Emma = married, Bella = Andrew & Deborah's dog!)
   const PAIR_BANTER = {
+    "andrew:bella": {
+      tag: "WALKIES SHOWDOWN",
+      blurb: "Andrew promised Bella a carrot after the stock take — Bella isn't waiting another second!"
+    },
+    "bella:deborah": {
+      tag: "MUM'S FAVOURITE",
+      blurb: "Deborah caught Bella eyeing the showroom cushions after her postman treat — time for a playful tussle!"
+    },
+    "alex:bella": {
+      tag: "WHO'S A GOOD GIRL?",
+      blurb: "Alex tried to film Bella for the Bonk & Co. YouTube channel — she stole the tripod and wants carrots!"
+    },
+    "bella:emma": {
+      tag: "CARROT AUDIT",
+      blurb: "Emma found £400 of organic carrots expensed under 'Office Supplies' — Bella pleads innocent!"
+    },
+    "bella:chris": {
+      tag: "TOP DOG SHOWDOWN",
+      blurb: "Hera and Bear might guard the warehouse, but Bella is here to prove who really runs Bonk & Co.!"
+    },
     "alex:emma": {
       tag: "MARRIAGE COUNSELLING",
       blurb: "Alex promised his wife Emma he'd put the snowboard away and log his receipts in Xero — now they're settling who does the dishes the Bonk Kombat way!"
@@ -445,7 +472,8 @@ window.FightGame.DATA = window.FightGame.DATA || {};
     fraser: ["Low and slow on the Big Green Egg!", "Celtic steel beats everything!", "Brisket's resting — make it quick!"],
     olaf: ["Wait... where did I leave my drill?", "Let me finish my yoghurt first!", "Got my 2-metre ruler right here!"],
     andrew: ["You're getting written off today!", "Stock take says you're short!", "Cast-iron never bends!"],
-    emma: ["Your invoice is 30 days overdue!", "Xero, Cin7, Shopify — all reconciled!", "Time for the final audit!"]
+    emma: ["Your invoice is 30 days overdue!", "Xero, Cin7, Shopify — all reconciled!", "Time for the final audit!"],
+    bella: ["Woof! Got any crunchy carrots?!", "Is that the postman at the door?!", "Good girl mode: ACTIVATED!"]
   };
 
   const SPECIAL_INTROS = {
@@ -458,7 +486,13 @@ window.FightGame.DATA = window.FightGame.DATA || {};
     "alex:deborah": ["Watch the cushions, Alex!", "Smile for the vlog, Mum!"],
     "deborah:alex": ["Don't track mud in my showroom, son!", "Alright Mum, go easy on me!"],
     "fraser:neil": ["Celtic's taking this derby!", "Wait 'til Ross County hear about this!"],
-    "neil:fraser": ["Staggies all day, Fraser!", "Hope you like Big Green Egg smoke!"]
+    "neil:fraser": ["Staggies all day, Fraser!", "Hope you like Big Green Egg smoke!"],
+    "andrew:bella": ["Sit, Bella — Dad's doing the stock take!", "Woof! Carrots first, Dad!"],
+    "bella:andrew": ["Woof! Drop the clipboard and fetch a carrot!", "Not now Bella, wait for the postman!"],
+    "deborah:bella": ["Off the showroom cushions, Bella!", "Woof! Mum, the postman just arrived!"],
+    "bella:deborah": ["Woof! Mum, I want my daily treat!", "Honestly Bella, you're spoiled rotten!"],
+    "alex:bella": ["Bella, stop chewing my GoPro!", "Woof! Trade you for a carrot!"],
+    "bella:alex": ["Woof! Who's the REAL star of YouTube?!", "Alright Bella, you win the thumbnails!"]
   };
 
   function getIntroBanter(p1Id, p2Id) {
@@ -485,7 +519,8 @@ window.FightGame.DATA = window.FightGame.DATA || {};
     const meta = HERO_META[heroId] || HERO_META.chris;
     const heroDef = FG.DATA.FIGHTERS.find((f) => f.id === heroId);
     const heroName = heroDef ? heroDef.name : heroId.toUpperCase();
-    const allFighters = FG.DATA.FIGHTERS.map((f) => f.id).filter((id) => id !== heroId);
+    const isUnlocked = (f) => !f.secret || (FG.isFighterUnlocked ? FG.isFighterUnlocked(f.id) : false);
+    const allFighters = FG.DATA.FIGHTERS.filter((f) => f.id !== heroId && isUnlocked(f)).map((f) => f.id);
     const allStages = FG.DATA.STAGES.map((s) => s.id);
 
     // 100% pure random 6-stage draw — every single one of all 55 coworker pairs now has custom banter!

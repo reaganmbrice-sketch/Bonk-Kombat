@@ -483,5 +483,17 @@ window.FightGame.DATA.SIGNATURE_DASH = {
     meterSteal: 10,
     callout: "FINAL NOTICE!", calloutColor: "#06b6d4", meterGain: 14,
     hitbox: { x: 46, y: -275, w: 152, h: 86 }
+  },
+  bella: {
+    name: "ZOOMIE POUNCE!",
+    announcerClip: "dash_bella",
+    pose: "kick_high",
+    type: "mid",
+    startup: 5, active: 7, recovery: 13,
+    damage: 14, chipDamage: 3, hitstun: 28, blockstun: 12,
+    knockback: 23, launchY: -12.5, knockdown: true, heavy: true,
+    flair: "dashHop", dashStyle: "vault",
+    callout: "ZOOMIE POUNCE!", calloutColor: "#fb923c", meterGain: 15,
+    hitbox: { x: 42, y: -220, w: 146, h: 98 }
   }
 };

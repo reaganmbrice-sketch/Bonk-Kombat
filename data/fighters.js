@@ -154,6 +154,11 @@ window.FightGame.DATA.FIGHTERS = [
       color: "#facc15",
       effect: "forklift"
     },
+    fatality2: {
+      name: "PACK ATTACK!",
+      color: "#facc15",
+      effect: "packAttackFatality"
+    },
     winQuote: "Forklift certified. Hera, Bear — let's clock off early!"
   },
   {
@@ -295,6 +300,11 @@ window.FightGame.DATA.FIGHTERS = [
       inputHint: "PRESS [L] FOR FATALITY!",
       color: "#38bdf8",
       effect: "ctrlAltDelete"
+    },
+    fatality2: {
+      name: "BLUE SCREEN OF DEATH",
+      color: "#2563eb",
+      effect: "bsod"
     },
     winQuote: "System optimised. Try turning yourself off and on again."
   },
@@ -438,6 +448,11 @@ window.FightGame.DATA.FIGHTERS = [
       inputHint: "PRESS [L] FOR FATALITY!",
       color: "#ff5a1f",
       effect: "motorbike"
+    },
+    fatality2: {
+      name: "NAILGUN PIN-UP",
+      color: "#fde047",
+      effect: "nailPinup"
     },
     winQuote: "Proper job. Now pass me the nailgun."
   },
@@ -583,6 +598,11 @@ window.FightGame.DATA.FIGHTERS = [
       color: "#f472b6",
       effect: "cakeDrop"
     },
+    fatality2: {
+      name: "SCAFFOLDING HAZARD!",
+      color: "#fde047",
+      effect: "chandelierDrop"
+    },
     winQuote: "Another sale in the bag — anyone for a slice of cake?"
   },
   {
@@ -726,6 +746,11 @@ window.FightGame.DATA.FIGHTERS = [
       inputHint: "PRESS [L] FOR FATALITY!",
       color: "#fb923c",
       effect: "homewaresDrop"
+    },
+    fatality2: {
+      name: "I DON'T DO STOVES!",
+      color: "#fb923c",
+      effect: "stoveKick"
     },
     winQuote: "Lovely cushions, lovely lamps — and I DON'T do stoves!"
   },
@@ -871,6 +896,11 @@ window.FightGame.DATA.FIGHTERS = [
       color: "#60a5fa",
       effect: "fryingPan"
     },
+    fatality2: {
+      name: "PENALTY SHOOTOUT",
+      color: "#60a5fa",
+      effect: "penaltyKick"
+    },
     winQuote: "Come on the Staggies! Now — who wants an AGA?"
   },
   {
@@ -1014,6 +1044,11 @@ window.FightGame.DATA.FIGHTERS = [
       inputHint: "PRESS [L] FOR FATALITY!",
       color: "#38bdf8",
       effect: "avalancheDrop"
+    },
+    fatality2: {
+      name: "GOING VIRAL!",
+      color: "#facc15",
+      effect: "viralRain"
     },
     winQuote: "Don't forget to like, subscribe, and book your survey!"
   },
@@ -1159,6 +1194,11 @@ window.FightGame.DATA.FIGHTERS = [
       color: "#22c55e",
       effect: "bigGreenEgg"
     },
+    fatality2: {
+      name: "PARADISE VOLLEY",
+      color: "#22c55e",
+      effect: "paradiseVolley"
+    },
     winQuote: "Hail Hail — dinner's ready on the Big Green Egg!"
   },
   {
@@ -1303,6 +1343,11 @@ window.FightGame.DATA.FIGHTERS = [
       color: "#fef3c7",
       effect: "yoghurtScoop"
     },
+    fatality2: {
+      name: "TOOLBOX AVALANCHE",
+      color: "#f59e0b",
+      effect: "toolboxStorm"
+    },
     winQuote: "Wait... who was I fighting again? Pass the yoghurt."
   },
   {
@@ -1444,6 +1489,11 @@ window.FightGame.DATA.FIGHTERS = [
       inputHint: "PRESS [L] FOR FATALITY!",
       color: "#eab308",
       effect: "writtenOff"
+    },
+    fatality2: {
+      name: "CLEARANCE SALE!",
+      color: "#ef4444",
+      effect: "clearanceStamp"
     },
     winQuote: "Counted, audited, and written off."
   },
@@ -1587,6 +1637,162 @@ window.FightGame.DATA.FIGHTERS = [
       color: "#06b6d4",
       effect: "finalAudit"
     },
+    fatality2: {
+      name: "ACCOUNT FROZEN",
+      color: "#38bdf8",
+      effect: "accountFrozen"
+    },
     winQuote: "Books balanced. Xero, Cin7, Shopify — all reconciled."
+  },
+  {
+    id: "bella",
+    name: "BELLA",
+    secret: true,
+    pronoun: "her",
+    title: "The Carrot-Powered Spaniel",
+    bio: "Andrew & Deborah's beloved chocolate spaniel. Fueled by crunchy carrots and daily treats from the postman — tiny, lightning-fast, and completely unstoppable.",
+    stats: {
+      maxHealth: 98,
+      walkSpeed: 6.4,
+      jumpVelocity: -19.8,
+      gravity: 0.88,
+      height: 192,
+      width: 72,
+      damageScale: 1.04,
+      defenseScale: 0.96,
+      ratings: { atk: 8, def: 6, spd: 10 }
+    },
+    palette: {
+      primary: "#78350f",
+      secondary: "#451a03",
+      accent: "#fb923c",
+      skin: "#92400e",
+      blood: "#fb923c"
+    },
+    portrait: "assets/fighters/bella/portrait.jpg",
+    sprites: {
+      mode: "poses",
+      scale: 1.35,
+      refHeight: 450,
+      offsetY: 4,
+      facingRightByDefault: true,
+      anchors: {
+        idle: 0.456, walk: 0.562, walk_1: 0.562, walk_2: 0.548, walk_3: 0.534,
+        crouch: 0.544, jump: 0.507, block: 0.482,
+        punch_windup: 0.433, punch_high: 0.369, punch_low: 0.369, throw: 0.369,
+        kick_chamber: 0.468, kick_high: 0.476, kick_low: 0.476, jump_kick: 0.476,
+        uppercut_windup: 0.555, uppercut: 0.501, sweep: 0.417,
+        special: 0.395, hit: 0.518, victory: 0.478, ko: 0.5
+      },
+      poses: {
+        idle: "assets/fighters/bella/idle.png",
+        walk: "assets/fighters/bella/walk_1.png",
+        walk_1: "assets/fighters/bella/walk_1.png",
+        walk_2: "assets/fighters/bella/walk_2.png",
+        walk_3: "assets/fighters/bella/walk_3.png",
+        crouch: "assets/fighters/bella/crouch.png",
+        jump: "assets/fighters/bella/jump.png",
+        block: "assets/fighters/bella/block.png",
+        punch_windup: "assets/fighters/bella/punch_windup.png",
+        punch_high: "assets/fighters/bella/punch.png",
+        punch_low: "assets/fighters/bella/punch.png",
+        kick_chamber: "assets/fighters/bella/kick_chamber.png",
+        kick_high: "assets/fighters/bella/kick.png",
+        kick_low: "assets/fighters/bella/kick.png",
+        jump_kick: "assets/fighters/bella/kick.png",
+        uppercut_windup: "assets/fighters/bella/uppercut_windup.png",
+        uppercut: "assets/fighters/bella/uppercut.png",
+        sweep: "assets/fighters/bella/sweep.png",
+        throw: "assets/fighters/bella/punch.png",
+        special: "assets/fighters/bella/special.png",
+        hit: "assets/fighters/bella/hit.png",
+        victory: "assets/fighters/bella/victory.png",
+        ko: "assets/fighters/bella/ko.png"
+      }
+    },
+    specials: {
+      projectile: {
+        name: "Carrot Crunch Toss",
+        inputHint: "Press [L] at 50% Meter",
+        pose: "special",
+        startup: 8,
+        active: 4,
+        recovery: 14,
+        meterCost: 50,
+        meterGain: 0,
+        projectile: {
+          kind: "carrot",
+          speed: 17.5,
+          radius: 22,
+          damage: 14,
+          chipDamage: 3,
+          hitstun: 20,
+          blockstun: 12,
+          knockback: 11,
+          color: "#fb923c",
+          glow: "#22c55e",
+          offsetX: 115,
+          offsetY: -155
+        }
+      },
+      dashSpecial: {
+        name: "Zoomie Tackle",
+        inputHint: "Press [L] at 50% Meter",
+        pose: "kick_high",
+        startup: 6,
+        active: 10,
+        recovery: 14,
+        meterCost: 25,
+        kind: "rushStrike",
+        rushSpeed: 16.0,
+        damage: 15,
+        chipDamage: 3,
+        hitstun: 24,
+        blockstun: 12,
+        knockback: 14,
+        launchY: -10.5,
+        knockdown: true,
+        heavy: true,
+        hitbox: { x: 28, y: -165, w: 110, h: 110 }
+      }
+    },
+    superMove: {
+      name: "POSTMAN'S TREAT!",
+      ultimateForm: "ZOOMIES OVERDRIVE!",
+      ultimateColor: "#fb923c",
+      pose: "special",
+      isSuper: true,
+      healSelf: 15,
+      startup: 8,
+      active: 8,
+      recovery: 15,
+      projectile: {
+        kind: "carrotVolley",
+        speed: 19.0,
+        radius: 24,
+        damage: 9,
+        chipDamage: 3,
+        hitstun: 22,
+        blockstun: 12,
+        knockback: 13,
+        launchY: -11,
+        color: "#fb923c",
+        glow: "#fde047",
+        offsetX: 115,
+        offsetY: -155
+      }
+    },
+    fatality: {
+      name: "SPECIAL DELIVERY!",
+      inputHint: "PRESS [L] FOR FATALITY!",
+      color: "#fb923c",
+      effect: "postmanDelivery"
+    },
+    fatality2: {
+      name: "ZOOMIES STAMPEDE!",
+      color: "#fde047",
+      effect: "zoomiesStampede"
+    },
+    winQuote: "Woof! Now where's the postman with my daily treat and a carrot?!"
   }
 ];

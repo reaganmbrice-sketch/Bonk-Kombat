@@ -281,7 +281,7 @@ window.FightGame = window.FightGame || {};
           this.finishLockFrames--;
           if (this.finishLockFrames === 0) {
             const finishText = fLoser.def.pronoun === "her" ? "FINISH HER!" : "FINISH HIM!";
-            this.emitBanner(finishText, fWinner.def.fatality.inputHint, 140);
+            this.emitBanner(finishText, "TAP FATALITY (1) · HOLD FATALITY (2)", 150);
           }
           p1.update(null, p2, this);
           p2.update(null, p1, this);
@@ -564,6 +564,122 @@ window.FightGame = window.FightGame || {};
             victim.dissolveProgress = 0.85;
           }
         }
+      } else if (fc && fc.type === "chandelierDrop") {
+        // Bernie's Secondary Fatality: SCAFFOLDING HAZARD! (Crystal Chandelier drops from ceiling!)
+        fc.frame++;
+        if (fc.stage === "lock") {
+          if (fc.frame === 1 || fc.frame === 16) this.emitSound("cadLock");
+          if (fc.frame >= 30) fc.stage = "drop";
+        } else if (fc.stage === "drop") {
+          fc.dropY += 34;
+          if (fc.dropY >= fc.y) {
+            fc.dropY = fc.y;
+            fc.stage = "impact";
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 110, "#fef08a");
+            this.emitEffect("block", victim.x, victim.y - 140, "#e0f2fe", 36);
+            this.emitSound("panClang");
+            this.emitSound("fatalityHit");
+            this.shake = 26;
+            victim.state = "dead";
+            victim.dissolveProgress = 0.85;
+          }
+        }
+      } else if (fc && fc.type === "packAttackFatality") {
+        fc.frame++;
+        if (fc.stage === "approach") {
+          fc.leftX += 20;
+          fc.rightX -= 20;
+          if (fc.frame === 2) { this.emitSound("whistle"); this.emitSound("bark"); }
+          if (fc.leftX >= victim.x - 55 || fc.rightX <= victim.x + 55) {
+            fc.stage = "impact";
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 120, "#facc15");
+            this.emitSound("fatalityHit");
+            this.emitSound("bark");
+            this.shake = 24;
+            victim.state = "dead";
+            victim.vy = -27;
+            victim.vx = 0;
+          }
+        } else {
+          fc.leftX += 18;
+          fc.rightX -= 18;
+          victim.y += victim.vy;
+          victim.vy += 0.65;
+        }
+      } else if (fc && fc.type === "stoveKick") {
+        fc.frame++;
+        if (fc.stage === "drop") {
+          fc.dropY += 32;
+          if (fc.dropY >= fc.y) {
+            fc.dropY = fc.y;
+            fc.stage = "kick";
+            this.emitSound("hitHeavy");
+            this.shake = 12;
+          }
+        } else if (fc.stage === "kick") {
+          fc.x += fc.dir * 26;
+          if ((fc.dir === 1 && fc.x >= victim.x - 70) || (fc.dir === -1 && fc.x <= victim.x + 70)) {
+            fc.stage = "impact";
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 120, "#fb923c");
+            this.emitSound("fatalityHit");
+            this.shake = 26;
+            victim.state = "dead";
+            victim.vy = -25;
+            victim.vx = fc.dir * 16;
+          }
+        } else {
+          fc.x += fc.dir * 18;
+          victim.x += victim.vx;
+          victim.y += victim.vy;
+          victim.vy += 0.65;
+        }
+      } else if (fc && (fc.type === "bsod" || fc.type === "accountFrozen")) {
+        fc.frame++;
+        if (fc.frame === 1 || fc.frame === 20) this.emitSound("cadLock");
+        if (fc.frame >= 42 && fc.stage !== "shatter") {
+          fc.stage = "shatter";
+          this.emitEffect("fatalityBurst", victim.x, victim.y - 150, fc.type === "bsod" ? "#2563eb" : "#38bdf8");
+          this.emitEffect("block", victim.x, victim.y - 150, "#e0f2fe", 36);
+          this.emitSound("fatalityHit");
+          this.shake = 24;
+          victim.state = "dead";
+          victim.dissolveProgress = 0.96;
+        }
+      } else if (fc && (fc.type === "nailPinup" || fc.type === "penaltyKick" || fc.type === "paradiseVolley" || fc.type === "zoomiesStampede")) {
+        fc.frame++;
+        if (fc.frame % 10 === 2 && fc.frame < 62) {
+          this.emitEffect("block", victim.x + (Math.random() - 0.5) * 60, victim.y - 140 + (Math.random() - 0.5) * 70, fc.color || "#fde047", 14);
+          this.emitSound(fc.type === "nailPinup" ? "nailgun" : fc.type === "zoomiesStampede" ? "bark" : "kickBall");
+          this.shake = 10;
+        }
+        if (fc.frame === 66) {
+          fc.stage = "impact";
+          this.emitEffect("fatalityBurst", victim.x, victim.y - 130, fc.color || "#fde047");
+          this.emitSound("fatalityHit");
+          this.shake = 26;
+          victim.state = "dead";
+          victim.vy = -25;
+          victim.vx = fc.dir * 16;
+        } else if (fc.stage === "impact") {
+          victim.x += victim.vx;
+          victim.y += victim.vy;
+          victim.vy += 0.65;
+        }
+      } else if (fc && (fc.type === "viralRain" || fc.type === "toolboxStorm" || fc.type === "clearanceStamp" || fc.type === "postmanDelivery")) {
+        fc.frame++;
+        if (fc.stage === "drop") {
+          fc.dropY += 36;
+          if (fc.dropY >= fc.y) {
+            fc.dropY = fc.y;
+            fc.stage = "impact";
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 100, fc.color || "#facc15");
+            this.emitEffect("block", victim.x, victim.y - 120, "#ffffff", 28);
+            this.emitSound(fc.type === "postmanDelivery" ? "bark" : "fatalityHit");
+            this.shake = 26;
+            victim.state = "dead";
+            victim.dissolveProgress = 0.88;
+          }
+        }
       } else {
         victim.dissolveProgress = Math.min(1, victim.dissolveProgress + 0.025);
         if (this.phaseTimer === 75) {
@@ -576,7 +692,9 @@ window.FightGame = window.FightGame || {};
 
       const launchedVictim =
         fc &&
-        (fc.type === "forklift" || fc.type === "motorbike" || fc.type === "fryingPan" || fc.type === "avalancheDrop") &&
+        (fc.type === "forklift" || fc.type === "motorbike" || fc.type === "fryingPan" || fc.type === "avalancheDrop" ||
+          fc.type === "packAttackFatality" || fc.type === "stoveKick" || fc.type === "nailPinup" ||
+          fc.type === "penaltyKick" || fc.type === "paradiseVolley" || fc.type === "zoomiesStampede") &&
         fc.stage === "impact";
       if (launchedVictim) {
         winner.update(null, victim, this);
@@ -962,7 +1080,8 @@ window.FightGame = window.FightGame || {};
         cfg.kind === "bbqSear" ||
         cfg.kind === "rulerYoghurt" ||
         cfg.kind === "stoveWave" ||
-        cfg.kind === "invoiceSlash"
+        cfg.kind === "invoiceSlash" ||
+        cfg.kind === "carrot"
       ) {
         this.projectiles.push({
           owner,
@@ -1146,17 +1265,18 @@ window.FightGame = window.FightGame || {};
       this.emitSound(isHer ? "finishHer" : "finishHim");
     }
 
-    triggerFatality(winner, loser) {
-      if (FG.Diag) FG.Diag.log("FATALITY", `winner=P${winner.slot + 1}(${winner.def.name}) loser=P${loser.slot + 1}(${loser.def.name}) eff=${winner.def.fatality.effect}`);
+    triggerFatality(winner, loser, useSecondary = false) {
+      const fatDef = useSecondary && winner.def.fatality2 ? winner.def.fatality2 : winner.def.fatality;
+      if (FG.Diag) FG.Diag.log("FATALITY", `winner=P${winner.slot + 1}(${winner.def.name}) loser=P${loser.slot + 1}(${loser.def.name}) eff=${fatDef.effect} sec=${useSecondary}`);
       this.phase = "FATALITY";
       this.phaseTimer = 145;
-      this.fatalityColor = winner.def.fatality.color || "#b80f0a";
+      this.fatalityColor = fatDef.color || "#b80f0a";
       winner.state = "fatality";
       winner.facing = loser.x >= winner.x ? 1 : -1;
       this.wins[winner.slot]++;
-      this.matchStats[winner.slot].score += Math.round(20000 * (this.diffMultiplier || 1));
+      this.matchStats[winner.slot].score += Math.round((useSecondary ? 25000 : 20000) * (this.diffMultiplier || 1));
 
-      const eff = winner.def.fatality.effect;
+      const eff = fatDef.effect;
       const dir = loser.x >= winner.x ? 1 : -1;
       if (eff === "forklift") {
         this.fatalityCinematic = { type: "forklift", dir, x: dir === 1 ? -180 : this.stage.stageWidth + 180, y: this.stage.floorY, forkLiftY: 0, stage: "approach", frame: 0 };
@@ -1186,11 +1306,23 @@ window.FightGame = window.FightGame || {};
         this.fatalityCinematic = { type: "writtenOff", x: loser.x, y: this.stage.floorY, dropY: -360, stage: "lock", frame: 0 };
       } else if (eff === "finalAudit") {
         this.fatalityCinematic = { type: "finalAudit", x: loser.x, y: this.stage.floorY, dropY: -340, stage: "lock", frame: 0 };
+      } else if (eff === "chandelierDrop") {
+        this.fatalityCinematic = { type: "chandelierDrop", x: loser.x, y: this.stage.floorY, dropY: -360, stage: "lock", frame: 0 };
+      } else if (eff === "packAttackFatality") {
+        this.fatalityCinematic = { type: "packAttackFatality", leftX: -120, rightX: this.stage.stageWidth + 120, y: this.stage.floorY, stage: "approach", frame: 0 };
+      } else if (eff === "stoveKick") {
+        this.fatalityCinematic = { type: "stoveKick", dir, x: winner.x + dir * 110, y: this.stage.floorY, dropY: -280, stage: "drop", frame: 0 };
+      } else if (eff === "bsod" || eff === "accountFrozen") {
+        this.fatalityCinematic = { type: eff, x: loser.x, y: this.stage.floorY, stage: "freeze", frame: 0 };
+      } else if (eff === "nailPinup" || eff === "penaltyKick" || eff === "paradiseVolley" || eff === "zoomiesStampede") {
+        this.fatalityCinematic = { type: eff, dir, x: loser.x, y: this.stage.floorY, color: fatDef.color, stage: "rush", frame: 0 };
+      } else if (eff === "viralRain" || eff === "toolboxStorm" || eff === "clearanceStamp" || eff === "postmanDelivery") {
+        this.fatalityCinematic = { type: eff, x: loser.x, y: this.stage.floorY, dropY: -340, color: fatDef.color, stage: "drop", frame: 0 };
       } else {
         this.fatalityCinematic = null;
       }
 
-      this.emitBanner("FATALITY!", `${winner.def.name} — ${winner.def.fatality.name}`, 150);
+      this.emitBanner(useSecondary ? "FATALITY II!" : "FATALITY!", `${winner.def.name} — ${fatDef.name}`, 150);
       const fatClips = {
         forklift: "forklift_certified",
         flueDrop: "flue_drop",

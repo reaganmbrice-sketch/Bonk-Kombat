@@ -1794,6 +1794,46 @@ window.FightGame = window.FightGame || {};
         return;
       }
 
+      if (p.kind === "carrot") {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.age || 0) * 0.28 * (p.facing || 1));
+        // Golden zoomies glow behind carrot
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const cg = ctx.createRadialGradient(0, 0, 4, 0, 0, 44);
+        cg.addColorStop(0, "rgba(251, 146, 60, 0.72)");
+        cg.addColorStop(1, "rgba(251, 146, 60, 0)");
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(0, 0, 44, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        // Crisp orange carrot body
+        const grad = ctx.createLinearGradient(-34, -10, 34, 10);
+        grad.addColorStop(0, "#ea580c");
+        grad.addColorStop(0.55, "#fb923c");
+        grad.addColorStop(1, "#fdba74");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(36, 0);
+        ctx.lineTo(-26, -13);
+        ctx.quadraticCurveTo(-34, 0, -26, 13);
+        ctx.closePath();
+        ctx.fill();
+        // Leafy green carrot top
+        ctx.strokeStyle = "#22c55e";
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-28, 0); ctx.lineTo(-46, -12);
+        ctx.moveTo(-28, 0); ctx.lineTo(-48, 0);
+        ctx.moveTo(-28, 0); ctx.lineTo(-46, 12);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
       if (p.kind === "invoiceSlash") {
         const img = this.assets.getProp("overdue_invoice");
         ctx.save();
@@ -1910,6 +1950,137 @@ window.FightGame = window.FightGame || {};
     }
 
     _drawFatalityCinematic(ctx, fc) {
+      if (fc.type === "chandelierDrop") {
+        // Bernie's Secondary Fatality: SCAFFOLDING HAZARD! (Ornate Crystal Chandelier!)
+        ctx.save();
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 5]);
+        ctx.strokeRect(fc.x - 110, fc.y - 345, 220, 345);
+        ctx.setLineDash([]);
+        ctx.font = "bold 14px monospace";
+        ctx.fillStyle = "#fde047";
+        ctx.fillText("⚠ SCAFFOLDING HAZARD // CHANDELIER LOOSE!", fc.x - 165, fc.y - 360);
+        const cy = fc.stage === "lock" ? 90 + Math.sin(fc.frame * 0.8) * 6 : fc.dropY - 125;
+        // Golden chandelier chain & ornate tiered crystal frame
+        ctx.strokeStyle = "#eab308";
+        ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(fc.x, 0); ctx.lineTo(fc.x, cy - 85); ctx.stroke();
+        // Outer crystal glow
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const glow = ctx.createRadialGradient(fc.x, cy, 12, fc.x, cy, 155);
+        glow.addColorStop(0, "rgba(254, 249, 195, 0.88)");
+        glow.addColorStop(0.5, "rgba(250, 204, 21, 0.36)");
+        glow.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(fc.x, cy, 155, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        // Brass arms & glowing bulbs + dangling crystals
+        ctx.strokeStyle = "#f59e0b";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.ellipse(fc.x, cy, 118, 28, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(fc.x, cy - 42, 74, 18, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let i = -3; i <= 3; i++) {
+          const bx = fc.x + i * 34;
+          ctx.fillStyle = "#fef9c3";
+          ctx.beginPath(); ctx.arc(bx, cy - 18, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "rgba(224, 242, 254, 0.9)";
+          ctx.beginPath();
+          ctx.moveTo(bx, cy + 12); ctx.lineTo(bx - 7, cy + 36); ctx.lineTo(bx, cy + 54); ctx.lineTo(bx + 7, cy + 36);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "packAttackFatality") {
+        // Chris's Secondary Fatality: Hera & Bear charge from BOTH sides!
+        const hera = this.assets.getProp("hera");
+        const bear = this.assets.getProp("bear");
+        const gallop = Math.abs(Math.sin(fc.frame * 0.45)) * 12;
+        ctx.save();
+        if (hera) {
+          const h = 132, w = h * (hera.width / Math.max(1, hera.height));
+          ctx.drawImage(hera, fc.leftX - w / 2, fc.y - h - gallop, w, h);
+        }
+        if (bear) {
+          const h = 132, w = h * (bear.width / Math.max(1, bear.height));
+          ctx.save();
+          ctx.translate(fc.rightX, fc.y - gallop);
+          ctx.scale(-1, 1);
+          ctx.drawImage(bear, -w / 2, -h, w, h);
+          ctx.restore();
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "stoveKick") {
+        const img = this.assets.getProp("stove");
+        const sy = fc.stage === "drop" ? fc.dropY : fc.y;
+        ctx.save();
+        if (img) {
+          const h = 230, w = h * (img.width / Math.max(1, img.height));
+          ctx.translate(fc.x, sy - h / 2);
+          if (fc.stage !== "drop") ctx.rotate(fc.frame * 0.22 * fc.dir);
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "bsod" || fc.type === "accountFrozen") {
+        ctx.save();
+        if (fc.stage !== "shatter") {
+          ctx.fillStyle = fc.type === "bsod" ? "rgba(29, 78, 216, 0.88)" : "rgba(56, 189, 248, 0.62)";
+          ctx.strokeStyle = "#e0f2fe";
+          ctx.lineWidth = 4;
+          ctx.fillRect(fc.x - 135, fc.y - 340, 270, 325);
+          ctx.strokeRect(fc.x - 135, fc.y - 340, 270, 325);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 42px monospace";
+          ctx.fillText(fc.type === "bsod" ? ":(" : "❄", fc.x - 115, fc.y - 280);
+          ctx.font = "bold 14px monospace";
+          ctx.fillText(fc.type === "bsod" ? "CRITICAL_BONK_ERROR" : "XERO ACCOUNT FROZEN", fc.x - 115, fc.y - 235);
+          ctx.fillText(fc.type === "bsod" ? "REBOOTING RIVAL..." : "BALANCE LOCKED: £0", fc.x - 115, fc.y - 210);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "clearanceStamp" || fc.type === "postmanDelivery" || fc.type === "viralRain" || fc.type === "toolboxStorm") {
+        ctx.save();
+        const sy = fc.dropY;
+        const propKey = fc.type === "postmanDelivery" ? "bonk_parcel" : fc.type === "viralRain" ? "youtube_play" : fc.type === "toolboxStorm" ? "tools" : null;
+        const img = propKey ? this.assets.getProp(propKey) : null;
+        if (img) {
+          const h = 290, w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, fc.x - w / 2, sy - h, w, h);
+        } else {
+          // Andrew's Giant Red "90% OFF — SOLD!" Clearance Stamp!
+          ctx.translate(fc.x, sy - 140);
+          ctx.rotate(-0.14);
+          ctx.fillStyle = "rgba(185, 28, 28, 0.92)";
+          ctx.strokeStyle = "#fef08a";
+          ctx.lineWidth = 6;
+          ctx.fillRect(-165, -75, 330, 150);
+          ctx.strokeRect(-165, -75, 330, 150);
+          ctx.fillStyle = "#fef08a";
+          ctx.textAlign = "center";
+          ctx.font = "900 44px 'Teko', Impact, sans-serif";
+          ctx.fillText("90% OFF — SOLD!", 0, -6);
+          ctx.font = "700 22px 'Chakra Petch', sans-serif";
+          ctx.fillText("CLEARANCE WRITTEN OFF", 0, 38);
+        }
+        ctx.restore();
+        return;
+      }
+
       if (fc.type === "ctrlAltDelete") {
         ctx.save();
         const pulse = 0.65 + Math.sin(fc.frame * 0.4) * 0.3;

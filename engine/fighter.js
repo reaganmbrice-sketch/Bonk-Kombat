@@ -329,7 +329,8 @@ window.FightGame = window.FightGame || {};
               k === "panVolley" ||
               k === "viralVolley" ||
               k === "celticVolley" ||
-              k === "toolStorm"
+              k === "toolStorm" ||
+              k === "carrotVolley"
             ) {
               const volleyMap = {
                 cakeVolley: ["cake", 3],
@@ -339,7 +340,8 @@ window.FightGame = window.FightGame || {};
                 panVolley: ["pan", 3],
                 viralVolley: ["viralPlay", 4],
                 celticVolley: ["celticBall", 3],
-                toolStorm: ["tool", 5]
+                toolStorm: ["tool", 5],
+                carrotVolley: ["carrot", 4]
               };
               const [baseKind, count] = volleyMap[k];
               game.spawnThemedVolley(this, m.projectile, baseKind, count);
@@ -408,12 +410,27 @@ window.FightGame = window.FightGame || {};
         return;
       }
 
-      // Check Finish Him Fatality trigger (only after the 1.2s dramatic pause finishes!)
+      // Check Finish Him Fatality trigger (TAP = Fatality 1, HOLD 0.4s or DOWN+Special = Fatality 2!)
       if (game.phase === "FINISH_HIM" && opponent && opponent.state === "dizzy") {
-        if (input.pressed.special) {
-          game.triggerFatality(this, opponent);
+        if (input.held.down && input.pressed.special) {
+          this.fatalityHoldFrames = 0;
+          game.triggerFatality(this, opponent, true);
           return;
         }
+        if (input.held.special) {
+          this.fatalityHoldFrames = (this.fatalityHoldFrames || 0) + 1;
+          if (this.fatalityHoldFrames >= 24) {
+            this.fatalityHoldFrames = 0;
+            game.triggerFatality(this, opponent, true);
+            return;
+          }
+        } else if (this.fatalityHoldFrames > 0) {
+          this.fatalityHoldFrames = 0;
+          game.triggerFatality(this, opponent, false);
+          return;
+        }
+      } else {
+        this.fatalityHoldFrames = 0;
       }
 
       // Single-button Meter-Driven Special / Super (50% = Special, 100% = Ultimate Super!)
@@ -422,6 +439,11 @@ window.FightGame = window.FightGame || {};
         if (this.meter >= 100) {
           this.meter = 0;
           const superMove = this.def.superMove || { ...sp, isSuper: true, name: `${sp.name} SUPER` };
+          if (superMove.healSelf) {
+            this.health = Math.min(this.maxHealth, this.health + superMove.healSelf);
+            game.spawnCallout(`+${superMove.healSelf} HP TREAT!`, this.x, this.y - 255, "#4ade80");
+            game.emitSound("bark");
+          }
           game.triggerSuperFlash(this, superMove);
           this.startMove(superMove, "special", game);
           return;

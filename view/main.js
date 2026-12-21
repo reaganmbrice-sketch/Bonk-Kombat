@@ -163,6 +163,27 @@ window.FightGame = window.FightGame || {};
   // Shared Bonk & Co. Google Sheets Web App Leaderboard URL
   const LEADERBOARD_URL = "https://script.google.com/macros/s/AKfycbwK1B-wbw1VmKOsRJ8ukcQzXMUhlBshpuKDPvenjmiw86z7vDeTzMka98E5m13Sy5sgmA/exec";
 
+  // Personal Secret Fighter Unlock (stored per-device in localStorage when Story Mode is cleared!)
+  function isFighterUnlocked(id) {
+    const def = FG.DATA.FIGHTERS.find((f) => f.id === id);
+    if (!def || !def.secret) return true;
+    try {
+      return localStorage.getItem(`bonk_kombat_unlock_${id}`) === "1";
+    } catch (_) {
+      return false;
+    }
+  }
+  function unlockFighter(id) {
+    try {
+      const wasUnlocked = localStorage.getItem(`bonk_kombat_unlock_${id}`) === "1";
+      localStorage.setItem(`bonk_kombat_unlock_${id}`, "1");
+      return !wasUnlocked;
+    } catch (_) {
+      return false;
+    }
+  }
+  FG.isFighterUnlocked = isFighterUnlocked;
+
   function loadScores() {
     try {
       return JSON.parse(localStorage.getItem(SCORE_KEY) || "[]");
@@ -534,15 +555,20 @@ window.FightGame = window.FightGame || {};
             ? "PRACTICE MODE"
             : `1P ARCADE (${difficulty.toUpperCase()})`;
 
-    $("p1-preview-name").textContent = f1.name;
-    $("p1-preview-title").textContent = f1.title;
-    $("p1-preview-kit").innerHTML =
-      renderStatBars(f1) +
-      `<b>50%:</b> ${f1.specials.projectile.name}<br>` +
-      `<b>100%:</b> ${f1.superMove?.name || "SUPER"}<br>` +
-      `<b>Fatality:</b> ${f1.fatality.name}`;
+    const f1LockedSecret = f1.secret && !isFighterUnlocked(f1.id);
+    const f2LockedSecret = f2.secret && !isFighterUnlocked(f2.id);
+
+    $("p1-preview-name").textContent = f1LockedSecret ? "???" : f1.name;
+    $("p1-preview-title").textContent = f1LockedSecret ? "SECRET FIGHTER" : f1.title;
+    $("p1-preview-kit").innerHTML = f1LockedSecret
+      ? `<b>🔒 LOCKED MYSTERY FIGHTER</b><br>Complete <b>STORY MODE</b> (all 6 stages)<br>to permanently unlock!`
+      : renderStatBars(f1) +
+        `<b>50%:</b> ${f1.specials.projectile.name}<br>` +
+        `<b>100%:</b> ${f1.superMove?.name || "SUPER"}<br>` +
+        `<b>Fatality:</b> ${f1.fatality.name}`;
     const p1Idle = assets.getFighterPose(f1.id, "idle");
     if (p1Idle) $("p1-preview-sprite").src = p1Idle.src;
+    $("p1-preview-sprite").classList.toggle("secret-silhouette", f1LockedSecret);
     $("p1-lock-badge").classList.toggle("hidden", !p1Locked);
 
     $("p2-role-label").textContent =
@@ -550,8 +576,8 @@ window.FightGame = window.FightGame || {};
     $("p2-join-prompt").classList.toggle("hidden", p2Joined || mode === "STORY");
 
     if (mode === "STORY") {
-      const meta = FG.DATA.STORY_META[f1.id];
-      $("p2-preview-name").textContent = meta.subtitle;
+      const meta = FG.DATA.STORY_META[f1.id] || FG.DATA.STORY_META.chris;
+      $("p2-preview-name").textContent = f1LockedSecret ? "LOCKED" : meta.subtitle;
       $("p2-preview-title").textContent = "6-STAGE HIGHLAND TOUR";
       $("p2-preview-kit").innerHTML =
         `<b>Stages 1–2:</b> Novice → Easy<br>` +
@@ -559,26 +585,34 @@ window.FightGame = window.FightGame || {};
         `<b>Stages 5–6:</b> Hard → Final Boss`;
       const oppIdle = assets.getFighterPose(f2.id, "idle");
       if (oppIdle) $("p2-preview-sprite").src = oppIdle.src;
+      $("p2-preview-sprite").classList.toggle("secret-silhouette", f2LockedSecret);
     } else {
-      $("p2-preview-name").textContent = f2.name;
-      $("p2-preview-title").textContent = f2.title;
-      $("p2-preview-kit").innerHTML =
-        renderStatBars(f2) +
-        `<b>50%:</b> ${f2.specials.projectile.name}<br>` +
-        `<b>100%:</b> ${f2.superMove?.name || "SUPER"}<br>` +
-        `<b>Fatality:</b> ${f2.fatality.name}`;
+      $("p2-preview-name").textContent = f2LockedSecret ? "???" : f2.name;
+      $("p2-preview-title").textContent = f2LockedSecret ? "SECRET FIGHTER" : f2.title;
+      $("p2-preview-kit").innerHTML = f2LockedSecret
+        ? `<b>🔒 LOCKED MYSTERY FIGHTER</b><br>Complete <b>STORY MODE</b> (all 6 stages)<br>to permanently unlock!`
+        : renderStatBars(f2) +
+          `<b>50%:</b> ${f2.specials.projectile.name}<br>` +
+          `<b>100%:</b> ${f2.superMove?.name || "SUPER"}<br>` +
+          `<b>Fatality:</b> ${f2.fatality.name}`;
       const p2Idle = assets.getFighterPose(f2.id, "idle");
       if (p2Idle) $("p2-preview-sprite").src = p2Idle.src;
+      $("p2-preview-sprite").classList.toggle("secret-silhouette", f2LockedSecret);
     }
     $("p2-lock-badge").classList.toggle("hidden", !p2Locked);
 
     const grid = $("portrait-grid");
     grid.innerHTML = "";
     fighters.forEach((f, idx) => {
+      const lockedSecret = f.secret && !isFighterUnlocked(f.id);
       const tile = document.createElement("button");
-      tile.className = "portrait-tile";
+      tile.className = `portrait-tile${lockedSecret ? " is-locked-secret" : ""}`;
       const portrait = assets.getPortrait(f.id);
-      if (portrait) {
+      if (lockedSecret) {
+        tile.innerHTML =
+          (portrait ? `<img src="${portrait.src}" alt="Secret Fighter" class="secret-silhouette" />` : "") +
+          `<div class="secret-lock-overlay"><span class="secret-q">?</span><span class="secret-padlock">🔒</span></div>`;
+      } else if (portrait) {
         tile.innerHTML = `<img src="${portrait.src}" alt="${f.name}" />`;
       }
 
@@ -597,6 +631,13 @@ window.FightGame = window.FightGame || {};
       }
 
       tile.onclick = () => {
+        if (lockedSecret) {
+          sound.play("block");
+          if (!p1Locked) selectedP1 = idx;
+          else if (!p2Locked) selectedP2 = idx;
+          renderFighterSelect();
+          return;
+        }
         if (mode === "STORY") {
           selectedP1 = idx;
           p1Locked = true;
@@ -805,7 +846,14 @@ window.FightGame = window.FightGame || {};
           storyStep++;
           showScreen("STORY_CARD");
         } else {
+          // Beat Story Mode -> Permanently unlock Secret Fighter BELLA on this device!
+          const newlyUnlocked = unlockFighter("bella");
           showScreen("ENDING");
+          if (newlyUnlocked) {
+            showBanner("SECRET FIGHTER UNLOCKED!", "BELLA HAS JOINED THE ROSTER!", 220);
+            sound.play("gong");
+            sound.play("bark");
+          }
         }
       } else {
         // True Arcade Permadeath: No Retry Stage — straight to Tower Summary & Initials!
@@ -1049,7 +1097,10 @@ window.FightGame = window.FightGame || {};
       return;
     }
     if (screen === "FIGHTER_SELECT") {
+      const f1Sel = FG.DATA.FIGHTERS[selectedP1];
+      const f2Sel = FG.DATA.FIGHTERS[selectedP2];
       if (mode === "STORY") {
+        if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
         p1Locked = true;
         storyStep = 0;
         const hero = FG.DATA.FIGHTERS[selectedP1];
@@ -1060,10 +1111,12 @@ window.FightGame = window.FightGame || {};
       }
       if (player === 1) {
         if (!p1Locked) {
+          if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
           p1Locked = true;
           sound.announceClip(FG.DATA.FIGHTERS[selectedP1].id);
           renderFighterSelect();
         } else if (!p2Joined && !p2Locked) {
+          if (f2Sel.secret && !isFighterUnlocked(f2Sel.id)) { sound.play("block"); return; }
           p2Locked = true;
           sound.announceClip(FG.DATA.FIGHTERS[selectedP2].id);
           renderFighterSelect();
@@ -1077,6 +1130,7 @@ window.FightGame = window.FightGame || {};
           sound.play("gong");
           renderFighterSelect();
         } else if (!p2Locked) {
+          if (f2Sel.secret && !isFighterUnlocked(f2Sel.id)) { sound.play("block"); return; }
           p2Locked = true;
           sound.announceClip(FG.DATA.FIGHTERS[selectedP2].id);
           renderFighterSelect();
