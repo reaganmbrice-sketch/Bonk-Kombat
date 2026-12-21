@@ -300,7 +300,7 @@ window.FightGame = window.FightGame || {};
   }
 
   function updateTitleSpotlights() {
-    const fighters = FG.DATA.FIGHTERS;
+    const fighters = FG.DATA.FIGHTERS.filter((f) => !f.secret || isFighterUnlocked(f.id));
     const leftImg = $("title-spotlight-left");
     const rightImg = $("title-spotlight-right");
     if (!leftImg || !rightImg || fighters.length < 2) return;
@@ -575,18 +575,47 @@ window.FightGame = window.FightGame || {};
       mode === "STORY" ? "STORY LADDER" : p2Joined ? "PLAYER 2" : (mode === "PRACTICE" ? "TRAINING DUMMY" : "CPU OPPONENT");
     $("p2-join-prompt").classList.toggle("hidden", p2Joined || mode === "STORY");
 
+    const p2SpriteWrap = $("p2-sprite-wrap");
+    const storyTowerEl = $("story-tower-preview");
+
     if (mode === "STORY") {
       const meta = FG.DATA.STORY_META[f1.id] || FG.DATA.STORY_META.chris;
+      const bellaUnlocked = isFighterUnlocked("bella");
       $("p2-preview-name").textContent = f1LockedSecret ? "LOCKED" : meta.subtitle;
       $("p2-preview-title").textContent = "6-STAGE HIGHLAND TOUR";
       $("p2-preview-kit").innerHTML =
         `<b>Stages 1–2:</b> Novice → Easy<br>` +
         `<b>Stages 3–4:</b> Medium → Tough<br>` +
         `<b>Stages 5–6:</b> Hard → Final Boss`;
-      const oppIdle = assets.getFighterPose(f2.id, "idle");
-      if (oppIdle) $("p2-preview-sprite").src = oppIdle.src;
-      $("p2-preview-sprite").classList.toggle("secret-silhouette", f2LockedSecret);
+      if (p2SpriteWrap) p2SpriteWrap.classList.add("hidden");
+      if (storyTowerEl) {
+        storyTowerEl.classList.remove("hidden");
+        const rungs = [
+          { num: 6, label: "FINAL BOSS", diff: "BOSS", boss: true },
+          { num: 5, label: "CHALLENGER ?", diff: "HARD" },
+          { num: 4, label: "CHALLENGER ?", diff: "TOUGH" },
+          { num: 3, label: "CHALLENGER ?", diff: "MEDIUM" },
+          { num: 2, label: "CHALLENGER ?", diff: "EASY" },
+          { num: 1, label: "CHALLENGER ?", diff: "NOVICE" }
+        ];
+        storyTowerEl.innerHTML =
+          `<div class="tower-preview-reward${bellaUnlocked ? " unlocked" : ""}">` +
+          (bellaUnlocked ? "★ SECRET FIGHTER UNLOCKED!" : "🔒 BEAT STAGE 6: UNLOCK ???") +
+          `</div>` +
+          rungs
+            .map(
+              (r) =>
+                `<div class="tower-preview-rung${r.boss ? " boss" : ""}">` +
+                `<span class="tpr-stage">${r.boss ? "👑" : `S${r.num}`}</span>` +
+                `<span class="tpr-name">${r.label}</span>` +
+                `<span class="tpr-diff">${r.diff}</span>` +
+                `</div>`
+            )
+            .join("");
+      }
     } else {
+      if (p2SpriteWrap) p2SpriteWrap.classList.remove("hidden");
+      if (storyTowerEl) storyTowerEl.classList.add("hidden");
       $("p2-preview-name").textContent = f2LockedSecret ? "???" : f2.name;
       $("p2-preview-title").textContent = f2LockedSecret ? "SECRET FIGHTER" : f2.title;
       $("p2-preview-kit").innerHTML = f2LockedSecret
@@ -609,8 +638,9 @@ window.FightGame = window.FightGame || {};
       tile.className = `portrait-tile${lockedSecret ? " is-locked-secret" : ""}`;
       const portrait = assets.getPortrait(f.id);
       if (lockedSecret) {
+        const idlePose = assets.getFighterPose(f.id, "idle");
         tile.innerHTML =
-          (portrait ? `<img src="${portrait.src}" alt="Secret Fighter" class="secret-silhouette" />` : "") +
+          (idlePose ? `<img src="${idlePose.src}" alt="Secret Fighter" class="secret-silhouette secret-tile-pose" />` : "") +
           `<div class="secret-lock-overlay"><span class="secret-q">?</span><span class="secret-padlock">🔒</span></div>`;
       } else if (portrait) {
         tile.innerHTML = `<img src="${portrait.src}" alt="${f.name}" />`;

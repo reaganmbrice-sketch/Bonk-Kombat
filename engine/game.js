@@ -981,13 +981,14 @@ window.FightGame = window.FightGame || {};
 
     spawnForceLightning(owner, target, cfg, beamKind = "forceLightning") {
       if (!target) return;
+      const startRound = this.round;
       this.lightningBeam = { owner, target, frames: 36, color: cfg.color || "#60a5fa", kind: beamKind };
       this.emitSound("cadLock");
       this.emitSound("forceLightning");
 
       [0, 140, 280].forEach((delay, idx) => {
         setTimeout(() => {
-          if (this.phase !== "FIGHT" && this.phase !== "FINISH_HIM") return;
+          if (this.phase !== "FIGHT" || this.round !== startRound) return;
           const isFinal = idx === 2;
           const dmg = beamKind === "stockTakeLaser" ? 8 + idx * 3 : isFinal ? 12 : 9;
           const res = target.receiveHit(
@@ -1026,11 +1027,12 @@ window.FightGame = window.FightGame || {};
     }
 
     spawnThemedVolley(owner, cfg, baseKind, count = 3) {
+      const startRound = this.round;
       if (baseKind === "cake" || baseKind === "parcel") this.emitSound("cashRegister");
       else if (baseKind === "football" || baseKind === "celticBall") this.emitSound("crowdCheer");
       for (let i = 0; i < count; i++) {
         setTimeout(() => {
-          if (this.phase !== "FIGHT") return;
+          if (this.phase !== "FIGHT" || this.round !== startRound) return;
           const isFinal = i === count - 1;
           this.projectiles.push({
             owner,
@@ -1057,10 +1059,11 @@ window.FightGame = window.FightGame || {};
     }
 
     spawnNailBurst(owner, cfg, count = 3, isSuper = false) {
+      const startRound = this.round;
       for (let i = 0; i < count; i++) {
         const delayMs = i * (isSuper ? 65 : 95);
         setTimeout(() => {
-          if (this.phase !== "FIGHT") return;
+          if (this.phase !== "FIGHT" || this.round !== startRound) return;
           const spreadY = isSuper ? ((i % 3) - 1) * 34 : ((i % 2) * 24 - 12);
           const isFinal = isSuper && i === count - 1;
           this.projectiles.push({
@@ -1283,8 +1286,10 @@ window.FightGame = window.FightGame || {};
         winner.state = "idle";
         winner.pose = "idle";
         winner.currentMove = null;
+        winner.fatalityHoldFrames = 0;
         winner.vx = 0;
         loser.state = "dizzy";
+        loser.fatalityHoldFrames = 0;
         loser.health = 1;
         loser.vx = 0;
         loser.vy = 0;

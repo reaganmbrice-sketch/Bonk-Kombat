@@ -438,8 +438,8 @@ window.FightGame = window.FightGame || {};
           if (this.fatalityHoldFrames >= 24) {
             this.fatalityHoldFrames = 0;
             game.triggerFatality(this, opponent, true);
-            return;
           }
+          return; // Never fall through to regular Special/Super while charging Fatality!
         } else if (this.fatalityHoldFrames > 0) {
           this.fatalityHoldFrames = 0;
           game.triggerFatality(this, opponent, false);
@@ -450,7 +450,7 @@ window.FightGame = window.FightGame || {};
       }
 
       // Single-button Meter-Driven Special / Super (50% = Special, 100% = Ultimate Super!)
-      if (input.pressed.special) {
+      if (game.phase !== "FINISH_HIM" && input.pressed.special) {
         const sp = this.def.specials.projectile;
         if (this.meter >= 100) {
           this.meter = 0;
@@ -656,6 +656,9 @@ window.FightGame = window.FightGame || {};
 
     receiveHit(move, attackerFacing, damageScale, game) {
       if (this.invulnFrames > 0 || this.state === "dead") return { blocked: false, hit: false };
+      if (game && game.phase === "FINISH_HIM" && this.slot === game.finishWinnerSlot) {
+        return { blocked: false, hit: false };
+      }
 
       // Check block (standing block blocks high/mid/overhead; crouch block blocks low/mid)
       const isBlocking = this.state === "block" && move.type !== "unblockable";

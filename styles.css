@@ -1991,13 +1991,79 @@ body.is-mobile .vs-quote {
 
 /* Secret Fighter Locked Mystery Silhouette Tile */
 .secret-silhouette {
-  filter: brightness(0) contrast(1.2) drop-shadow(0 0 12px rgba(250, 204, 21, 0.45)) !important;
-  opacity: 0.78;
+  filter: brightness(0) contrast(1.2) drop-shadow(0 0 12px rgba(250, 204, 21, 0.55)) !important;
+  opacity: 0.84;
+}
+.portrait-tile img.secret-tile-pose {
+  object-fit: contain;
+  padding: calc(0.9 * var(--u));
 }
 .portrait-tile.is-locked-secret {
   background: radial-gradient(circle at 50% 45%, rgba(185, 28, 28, 0.45), #09090e 75%);
   border-color: rgba(250, 204, 21, 0.55);
 }
+
+/* Story Mode 6-Stage Mini Arcade Tower Preview (Right Panel on Fighter Select) */
+.story-tower-preview {
+  width: 100%;
+  height: calc(30 * var(--u));
+  margin: calc(0.4 * var(--u)) 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(0.55 * var(--u));
+  padding: calc(0.4 * var(--u)) calc(0.6 * var(--u));
+}
+.tower-preview-reward {
+  font-size: calc(1.22 * var(--u));
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #fde047;
+  background: rgba(185, 28, 28, 0.35);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  padding: calc(0.35 * var(--u)) calc(0.6 * var(--u));
+  text-align: center;
+  border-radius: 3px;
+}
+.tower-preview-reward.unlocked {
+  color: #86efac;
+  background: rgba(22, 163, 74, 0.25);
+  border-color: rgba(74, 222, 128, 0.55);
+}
+.tower-preview-rung {
+  display: grid;
+  grid-template-columns: calc(3.2 * var(--u)) 1fr auto;
+  align-items: center;
+  gap: calc(0.7 * var(--u));
+  padding: calc(0.5 * var(--u)) calc(0.9 * var(--u));
+  background: rgba(17, 24, 39, 0.85);
+  border: 1px solid rgba(75, 85, 99, 0.65);
+  border-left: calc(0.35 * var(--u)) solid #6b7280;
+  font-size: calc(1.32 * var(--u));
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #d1d5db;
+  text-align: left;
+}
+.tower-preview-rung.boss {
+  background: linear-gradient(90deg, rgba(153, 27, 27, 0.72), rgba(30, 12, 16, 0.92));
+  border-color: rgba(250, 204, 21, 0.75);
+  border-left: calc(0.4 * var(--u)) solid #facc15;
+  color: #fef08a;
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.45);
+}
+.tpr-stage {
+  color: #f87171;
+  font-weight: 900;
+  text-align: center;
+}
+.tower-preview-rung.boss .tpr-stage { color: #fde047; }
+.tpr-diff {
+  font-size: calc(1.08 * var(--u));
+  color: #9ca3af;
+  font-weight: 700;
+}
+.tower-preview-rung.boss .tpr-diff { color: #fde047; }
 .secret-lock-overlay {
   position: absolute;
   inset: 0;
