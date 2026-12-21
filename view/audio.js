@@ -671,8 +671,10 @@ window.FightGame = window.FightGame || {};
 
     _runClipSequence(clipIds, onDone, fallbackText) {
       let idx = 0;
+      if (this.mp3Player) this.mp3Player.volume = 0.24; // Duck music cleanly while announcer speaks
       const finishSeq = () => {
         this._activeAnnouncer = null;
+        if (this.mp3Player) this.mp3Player.volume = 0.56;
         if (onDone) setTimeout(onDone, 240);
         if (this._announcerQueue.length > 0) {
           const next = this._announcerQueue.shift();
@@ -727,7 +729,7 @@ window.FightGame = window.FightGame || {};
       this._playClipSequence(seq, null, `${this._spokenName(name)}, wins!`, queueIfBusy);
     }
 
-    // --- MUSIC ENGINE (Optional MP3 override + Rich 64-step Multi-Instrument Synth) ---
+    // --- MUSIC ENGINE (Studio MP3/OGG Tracks + Auto-Ducking + Fallback Synth) ---
     startStageMusic(trackId) {
       if (this.currentTrack === trackId && (this.musicTimer || this.mp3Player)) return;
       this.stopMusic();
@@ -736,15 +738,32 @@ window.FightGame = window.FightGame || {};
 
       const mp3 = new Audio(`assets/music/${trackId}.mp3`);
       mp3.loop = true;
-      mp3.volume = 0.52;
+      mp3.volume = 0.56;
+      let settled = false;
       mp3.oncanplaythrough = () => {
-        if (this.currentTrack === trackId) {
+        if (settled) return;
+        settled = true;
+        if (this.currentTrack === trackId && !this.musicMuted && !this.muted) {
           this.stopSynthOnly();
           this.mp3Player = mp3;
-          mp3.play().catch(() => this._startSynthTrack(trackId));
+          mp3.play().catch(() => {
+            if (this.currentTrack === trackId) this._startSynthTrack(trackId);
+          });
         }
       };
-      this._startSynthTrack(trackId);
+      mp3.onerror = () => {
+        if (settled) return;
+        settled = true;
+        if (this.currentTrack === trackId && !this.musicMuted && !this.muted) {
+          this._startSynthTrack(trackId);
+        }
+      };
+      // If browser blocks preload or takes > 1.2s without loading, fall back to synth cleanly
+      setTimeout(() => {
+        if (!settled && this.currentTrack === trackId && !this.mp3Player && !this.musicTimer) {
+          this._startSynthTrack(trackId);
+        }
+      }, 1200);
     }
 
     _startSynthTrack(trackId) {
