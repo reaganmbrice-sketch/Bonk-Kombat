@@ -206,9 +206,11 @@ window.FightGame = window.FightGame || {};
         const backSlot = 1 - (engine.frontSlot || 0);
         const ordered = [engine.fighters[backSlot], engine.fighters[engine.frontSlot || 0]];
         for (const f of ordered) {
+          if (f.state === "victory") this._drawVictorySpotlight(ctx, f, stage.floorY);
           this._drawAfterimages(ctx, f);
           this._drawFighter(ctx, f, stageLight, engine);
           this._drawFlairArc(ctx, f);
+          if (f.state === "dizzy") this._drawDizzyStars(ctx, f);
           if (this.showHitboxes) this._drawDebugBoxes(ctx, f);
         }
       }
@@ -1178,6 +1180,11 @@ window.FightGame = window.FightGame || {};
           }
         }
 
+        if (f.squashFrames > 0) {
+          const sq = f.squashFrames / 7;
+          ctx.scale(1 + sq * 0.08, 1 - sq * 0.09);
+        }
+
         if (f.hitFlash > 0) {
           ctx.filter = "brightness(2.2) contrast(1.2)";
         } else if (f.ultimateAuraFrames > 0) {
@@ -1250,6 +1257,67 @@ window.FightGame = window.FightGame || {};
         this._drawProceduralFighter(ctx, f);
       }
 
+      ctx.restore();
+    }
+
+    _drawVictorySpotlight(ctx, f, floorY) {
+      // Dramatic overhead arcade victory spotlight beam shining onto the winner
+      const accent = f.def.palette?.accent || "#facc15";
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const beam = ctx.createLinearGradient(f.x, 0, f.x, floorY + 25);
+      beam.addColorStop(0, "rgba(254, 249, 195, 0.24)");
+      beam.addColorStop(0.65, "rgba(254, 240, 138, 0.11)");
+      beam.addColorStop(1, "rgba(254, 240, 138, 0)");
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(f.x - 42, 0);
+      ctx.lineTo(f.x + 42, 0);
+      ctx.lineTo(f.x + 175, floorY + 25);
+      ctx.lineTo(f.x - 175, floorY + 25);
+      ctx.closePath();
+      ctx.fill();
+
+      // Floor spotlight pool
+      const pool = ctx.createRadialGradient(f.x, floorY, 10, f.x, floorY, 155);
+      pool.addColorStop(0, accent + "44");
+      pool.addColorStop(0.55, "rgba(254, 240, 138, 0.16)");
+      pool.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = pool;
+      ctx.beginPath();
+      ctx.ellipse(f.x, floorY + 2, 155, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    _drawDizzyStars(ctx, f) {
+      // Classic orbiting golden arcade stars above stunned fighter during FINISH HIM/HER!
+      const headY = f.y - (f.stats.height * (f.def.sprites?.scale || 1.35)) - 12;
+      ctx.save();
+      for (let i = 0; i < 4; i++) {
+        const ang = this.tick * 0.12 + (i * Math.PI * 2) / 4;
+        const sx = f.x + Math.cos(ang) * 52;
+        const sy = headY + Math.sin(ang) * 14;
+        const sc = 0.72 + (Math.sin(ang) + 1) * 0.25;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.scale(sc, sc);
+        ctx.rotate(this.tick * 0.15 + i);
+        ctx.fillStyle = "#fef08a";
+        ctx.strokeStyle = "#b45309";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let k = 0; k < 10; k++) {
+          const r = k % 2 === 0 ? 10 : 4.5;
+          const a = (k * Math.PI) / 5 - Math.PI / 2;
+          if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.restore();
     }
 

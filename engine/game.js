@@ -131,8 +131,9 @@ window.FightGame = window.FightGame || {};
 
       const keepMeter = this.round > 1 && this.mode !== "PRACTICE";
       const carryWear = this.round > 1 && this.mode !== "PRACTICE";
-      this.fighters[0].reset(370, 1, keepMeter, carryWear);
-      this.fighters[1].reset(910, -1, keepMeter, carryWear);
+      const walkIn = this.round === 1 && this.mode !== "PRACTICE";
+      this.fighters[0].reset(walkIn ? 140 : 370, 1, keepMeter, carryWear);
+      this.fighters[1].reset(walkIn ? 1140 : 910, -1, keepMeter, carryWear);
 
       if (this.mode === "PRACTICE") {
         this.fighters[0].meter = 100;
@@ -217,6 +218,39 @@ window.FightGame = window.FightGame || {};
 
       if (this.phase === "INTRO") {
         this.phaseTimer--;
+        // Dramatic Round 1 Walk-In Entrances (fighters stride/bound to their marks before FIGHT!)
+        if (this.round === 1 && this.phaseTimer > 50) {
+          const targets = [370, 910];
+          [p1, p2].forEach((f, idx) => {
+            const tx = targets[idx];
+            const diff = tx - f.x;
+            if (Math.abs(diff) > 4) {
+              const spd = Math.min(Math.abs(diff), f.stats.walkSpeed * 0.95);
+              f.x += Math.sign(diff) * spd;
+              f.state = "walk";
+              f.pose = "walk";
+              f.walkCycle += 0.24;
+              // Bella does happy bounding hops on her entrance!
+              if (f.def.id === "bella" && f.isGrounded() && this.phaseTimer % 18 === 0) {
+                f.vy = -8.5;
+              }
+              if (f.y < f.floorY || f.vy < 0) {
+                f.y += f.vy;
+                f.vy += f.stats.gravity;
+                if (f.y >= f.floorY) { f.y = f.floorY; f.vy = 0; }
+              }
+            } else {
+              f.x = tx;
+              f.y = f.floorY;
+              f.vy = 0;
+              f.state = "idle";
+              f.pose = "idle";
+            }
+          });
+        } else {
+          p1.state = "idle"; p1.pose = "idle"; p1.y = p1.floorY; p1.vy = 0;
+          p2.state = "idle"; p2.pose = "idle"; p2.y = p2.floorY; p2.vy = 0;
+        }
         if (this.phaseTimer === 50) {
           this.emitBanner("FIGHT!", "", 50);
           this.emitSound("fight");
@@ -338,8 +372,10 @@ window.FightGame = window.FightGame || {};
 
       this._updateDepthOrder(p1, p2);
       this._resolvePushboxes(p1, p2);
-      this._resolveMelee(p1, p2);
-      this._resolveMelee(p2, p1);
+      if (!this._resolveClash(p1, p2)) {
+        this._resolveMelee(p1, p2);
+        this._resolveMelee(p2, p1);
+      }
       this._updateProjectiles(p1, p2);
 
       this._checkKO(p1, p2);
@@ -775,6 +811,26 @@ window.FightGame = window.FightGame || {};
 
       dead.x = Math.max(margin, Math.min(maxX, clampedDead - aliveLeftover));
       alive.x = Math.max(margin, Math.min(maxX, clampedAlive - deadLeftover));
+    }
+
+    _resolveClash(p1, p2) {
+      const h1 = p1.getActiveHitbox();
+      const h2 = p2.getActiveHitbox();
+      if (!h1 || !h2 || !rectsOverlap(h1, h2)) return false;
+      // Simultaneous Strike CLASH!
+      p1.moveHasHit = true;
+      p2.moveHasHit = true;
+      p1.vx = -p1.facing * 11;
+      p2.vx = -p2.facing * 11;
+      const cx = (h1.x + h1.w * 0.5 + h2.x + h2.w * 0.5) * 0.5;
+      const cy = (h1.y + h1.h * 0.5 + h2.y + h2.h * 0.5) * 0.5;
+      this.hitstop = 10;
+      this.shake = 10;
+      this.emitEffect("block", cx, cy, "#fde047", 28);
+      this.emitSound("panClang");
+      this.triggerDramaticSlowMo(10, 0.4, 1.07, cx, cy);
+      this.spawnCallout("CLASH!", cx, cy - 45, "#fde047");
+      return true;
     }
 
     _resolveMelee(attacker, defender) {

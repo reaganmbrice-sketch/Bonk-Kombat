@@ -51,6 +51,8 @@ window.FightGame = window.FightGame || {};
       this.lastTapDir = 0;
       this.lastTapTimer = 0;
       this.afterimages = [];
+      this.squashFrames = 0;
+      this.hasBounced = false;
     }
 
     isGrounded() {
@@ -105,6 +107,7 @@ window.FightGame = window.FightGame || {};
       this.stateFrame++;
       this.framesSinceDamaged++;
       if (this.hitFlash > 0) this.hitFlash--;
+      if (this.squashFrames > 0) this.squashFrames--;
       if (this.invulnFrames > 0) this.invulnFrames--;
       if (this.parryWindow > 0) this.parryWindow--;
       if (this.ultimateAuraFrames > 0) this.ultimateAuraFrames--;
@@ -166,11 +169,21 @@ window.FightGame = window.FightGame || {};
 
       if (this.state === "knockdown") {
         const wasAir = !this.isGrounded();
+        const prevVy = this.vy;
         this.vx *= 0.86;
         this._applyPhysics(game.stage.stageWidth);
         if (this.isGrounded()) {
           if (wasAir) {
             game.emitEffect("dust", this.x, this.y - 6, "#cbd5e1", 10);
+            if (!this.hasBounced && prevVy > 9.5) {
+              // Crisp arcade ground bounce on heavy slams & uppercuts!
+              this.hasBounced = true;
+              this.vy = -Math.min(9.0, prevVy * 0.42);
+              this.y = this.floorY - 2;
+              game.shake = Math.max(game.shake, 7);
+              game.emitSound("block");
+              return;
+            }
           }
           this.pose = "ko";
           this.stunFrames--;
@@ -178,6 +191,7 @@ window.FightGame = window.FightGame || {};
             this.state = "idle";
             this.pose = "idle";
             this.invulnFrames = 14;
+            this.hasBounced = false;
             this.stateFrame = 0;
           }
         } else {
@@ -406,6 +420,8 @@ window.FightGame = window.FightGame || {};
           this.state = "idle";
           this.pose = "idle";
           this.vx = 0;
+          this.squashFrames = 7;
+          game.emitEffect("dust", this.x, this.y - 4, "#cbd5e1", 6);
         }
         return;
       }
@@ -691,6 +707,7 @@ window.FightGame = window.FightGame || {};
       if (move.knockdown || !this.isGrounded()) {
         this.state = "knockdown";
         this.pose = "hit";
+        this.hasBounced = false;
         this.stunFrames = 26;
       } else {
         this.state = "hitstun";
