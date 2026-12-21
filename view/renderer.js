@@ -1251,6 +1251,23 @@ window.FightGame = window.FightGame || {};
           ctx.ellipse(edgeX + 25, midY, 130 * pulse, 72 * pulse, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
+
+          // Bella's "Postman's Treat!" — glowing golden dog biscuit floating above her head!
+          if (f.def.id === "bella") {
+            const treatImg = this.assets.getProp("dog_treat");
+            if (treatImg) {
+              const bob = Math.sin(this.tick * 0.28) * 8;
+              const tw = 96;
+              const th = tw * (treatImg.height / Math.max(1, treatImg.width));
+              ctx.save();
+              ctx.translate(0, -drawH - 26 + bob);
+              ctx.rotate(Math.sin(this.tick * 0.16) * 0.14);
+              ctx.filter = "drop-shadow(0 0 14px #facc15)";
+              ctx.drawImage(treatImg, -tw / 2, -th / 2, tw, th);
+              ctx.filter = "none";
+              ctx.restore();
+            }
+          }
         }
       } else {
         // Articulated shaded placeholder fighter (looks clean and readable immediately)
@@ -1863,6 +1880,7 @@ window.FightGame = window.FightGame || {};
       }
 
       if (p.kind === "carrot") {
+        const img = this.assets.getProp("carrot");
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate((p.age || 0) * 0.28 * (p.facing || 1));
@@ -1877,27 +1895,32 @@ window.FightGame = window.FightGame || {};
         ctx.arc(0, 0, 44, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
-        // Crisp orange carrot body
-        const grad = ctx.createLinearGradient(-34, -10, 34, 10);
-        grad.addColorStop(0, "#ea580c");
-        grad.addColorStop(0.55, "#fb923c");
-        grad.addColorStop(1, "#fdba74");
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(36, 0);
-        ctx.lineTo(-26, -13);
-        ctx.quadraticCurveTo(-34, 0, -26, 13);
-        ctx.closePath();
-        ctx.fill();
-        // Leafy green carrot top
-        ctx.strokeStyle = "#22c55e";
-        ctx.lineWidth = 4;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(-28, 0); ctx.lineTo(-46, -12);
-        ctx.moveTo(-28, 0); ctx.lineTo(-48, 0);
-        ctx.moveTo(-28, 0); ctx.lineTo(-46, 12);
-        ctx.stroke();
+        if (img) {
+          const w = p.isSuper ? 104 : 86;
+          const h = w * (img.height / Math.max(1, img.width));
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        } else {
+          // Crisp orange carrot fallback
+          const grad = ctx.createLinearGradient(-34, -10, 34, 10);
+          grad.addColorStop(0, "#ea580c");
+          grad.addColorStop(0.55, "#fb923c");
+          grad.addColorStop(1, "#fdba74");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(36, 0);
+          ctx.lineTo(-26, -13);
+          ctx.quadraticCurveTo(-34, 0, -26, 13);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = "#22c55e";
+          ctx.lineWidth = 4;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(-28, 0); ctx.lineTo(-46, -12);
+          ctx.moveTo(-28, 0); ctx.lineTo(-48, 0);
+          ctx.moveTo(-28, 0); ctx.lineTo(-46, 12);
+          ctx.stroke();
+        }
         ctx.restore();
         return;
       }
@@ -2019,7 +2042,8 @@ window.FightGame = window.FightGame || {};
 
     _drawFatalityCinematic(ctx, fc) {
       if (fc.type === "chandelierDrop") {
-        // Bernie's Secondary Fatality: SCAFFOLDING HAZARD! (Ornate Crystal Chandelier!)
+        // Bernie's Secondary Fatality: SCAFFOLDING HAZARD! (Photorealistic Antique Brass & Crystal Chandelier!)
+        const img = this.assets.getProp("chandelier");
         ctx.save();
         ctx.strokeStyle = "#facc15";
         ctx.lineWidth = 2;
@@ -2029,38 +2053,31 @@ window.FightGame = window.FightGame || {};
         ctx.font = "bold 14px monospace";
         ctx.fillStyle = "#fde047";
         ctx.fillText("⚠ SCAFFOLDING HAZARD // CHANDELIER LOOSE!", fc.x - 165, fc.y - 360);
-        const cy = fc.stage === "lock" ? 90 + Math.sin(fc.frame * 0.8) * 6 : fc.dropY - 125;
-        // Golden chandelier chain & ornate tiered crystal frame
+        const cy = fc.stage === "lock" ? 130 + Math.sin(fc.frame * 0.8) * 6 : fc.dropY - 125;
+        // Golden chandelier chain from ceiling
         ctx.strokeStyle = "#eab308";
         ctx.lineWidth = 5;
-        ctx.beginPath(); ctx.moveTo(fc.x, 0); ctx.lineTo(fc.x, cy - 85); ctx.stroke();
-        // Outer crystal glow
+        ctx.beginPath(); ctx.moveTo(fc.x, 0); ctx.lineTo(fc.x, cy - 115); ctx.stroke();
+        // Outer warm crystal glow
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-        const glow = ctx.createRadialGradient(fc.x, cy, 12, fc.x, cy, 155);
-        glow.addColorStop(0, "rgba(254, 249, 195, 0.88)");
-        glow.addColorStop(0.5, "rgba(250, 204, 21, 0.36)");
+        const glow = ctx.createRadialGradient(fc.x, cy, 12, fc.x, cy, 165);
+        glow.addColorStop(0, "rgba(254, 249, 195, 0.82)");
+        glow.addColorStop(0.5, "rgba(250, 204, 21, 0.34)");
         glow.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = glow;
-        ctx.beginPath(); ctx.arc(fc.x, cy, 155, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(fc.x, cy, 165, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
-        // Brass arms & glowing bulbs + dangling crystals
-        ctx.strokeStyle = "#f59e0b";
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.ellipse(fc.x, cy, 118, 28, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.ellipse(fc.x, cy - 42, 74, 18, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        for (let i = -3; i <= 3; i++) {
-          const bx = fc.x + i * 34;
-          ctx.fillStyle = "#fef9c3";
-          ctx.beginPath(); ctx.arc(bx, cy - 18, 9, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = "rgba(224, 242, 254, 0.9)";
+        if (img) {
+          const h = 300;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, fc.x - w / 2, cy - h / 2, w, h);
+        } else {
+          ctx.strokeStyle = "#f59e0b";
+          ctx.lineWidth = 6;
           ctx.beginPath();
-          ctx.moveTo(bx, cy + 12); ctx.lineTo(bx - 7, cy + 36); ctx.lineTo(bx, cy + 54); ctx.lineTo(bx + 7, cy + 36);
-          ctx.closePath(); ctx.fill();
+          ctx.ellipse(fc.x, cy, 118, 28, 0, 0, Math.PI * 2);
+          ctx.stroke();
         }
         ctx.restore();
         return;
@@ -2129,6 +2146,26 @@ window.FightGame = window.FightGame || {};
         if (img) {
           const h = 290, w = h * (img.width / Math.max(1, img.height));
           ctx.drawImage(img, fc.x - w / 2, sy - h, w, h);
+          // Bella's "Special Delivery!" bursts out golden dog treats & carrots around the parcel!
+          if (fc.type === "postmanDelivery") {
+            const treatImg = this.assets.getProp("dog_treat");
+            const carrotImg = this.assets.getProp("carrot");
+            for (let i = 0; i < 4; i++) {
+              const pImg = i % 2 === 0 ? treatImg : carrotImg;
+              if (!pImg) continue;
+              const ang = (i - 1.5) * 0.55 + fc.frame * 0.09;
+              const dist = fc.stage === "impact" ? 115 + (i % 2) * 35 : 75;
+              const px = fc.x + Math.cos(ang) * dist;
+              const py = sy - h * 0.72 + Math.sin(ang) * 48 - (fc.stage === "impact" ? 28 : 0);
+              const pw = 88;
+              const ph = pw * (pImg.height / Math.max(1, pImg.width));
+              ctx.save();
+              ctx.translate(px, py);
+              ctx.rotate(ang);
+              ctx.drawImage(pImg, -pw / 2, -ph / 2, pw, ph);
+              ctx.restore();
+            }
+          }
         } else {
           // Andrew's Giant Red "90% OFF — SOLD!" Clearance Stamp!
           ctx.translate(fc.x, sy - 140);
@@ -2144,6 +2181,31 @@ window.FightGame = window.FightGame || {};
           ctx.fillText("90% OFF — SOLD!", 0, -6);
           ctx.font = "700 22px 'Chakra Petch', sans-serif";
           ctx.fillText("CLEARANCE WRITTEN OFF", 0, 38);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "zoomiesStampede") {
+        // Bella's Secondary Fatality: ZOOMIES STAMPEDE! Swirling carrots & golden dog treats!
+        const carrotImg = this.assets.getProp("carrot");
+        const treatImg = this.assets.getProp("dog_treat");
+        ctx.save();
+        for (let i = 0; i < 6; i++) {
+          const ang = fc.frame * 0.28 + (i * Math.PI * 2) / 6;
+          const rx = 125 + Math.sin(fc.frame * 0.2 + i) * 28;
+          const px = fc.x + Math.cos(ang) * rx;
+          const py = fc.y - 145 + Math.sin(ang) * 58;
+          const img = i % 2 === 0 ? carrotImg : treatImg;
+          if (img) {
+            const w = 78;
+            const h = w * (img.height / Math.max(1, img.width));
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(ang + Math.PI * 0.5);
+            ctx.drawImage(img, -w / 2, -h / 2, w, h);
+            ctx.restore();
+          }
         }
         ctx.restore();
         return;

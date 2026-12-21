@@ -971,7 +971,8 @@ window.FightGame = window.FightGame || {};
         fraser: "celtic_champion",
         olaf: "where_are_my_tools",
         andrew: "stock_take_overlord",
-        emma: "reconciled"
+        emma: "reconciled",
+        bella: "postmans_treat"
       };
       if (superClips[fighter.def.id] && this.callbacks.onAnnounce) {
         this.callbacks.onAnnounce([superClips[fighter.def.id]]);
@@ -1390,7 +1391,20 @@ window.FightGame = window.FightGame || {};
         bigGreenEgg: "low_and_slow",
         yoghurtScoop: "yoghurt_scoop",
         writtenOff: "written_off",
-        finalAudit: "final_audit"
+        finalAudit: "final_audit",
+        postmanDelivery: "special_delivery",
+        zoomiesStampede: "zoomies_stampede",
+        packAttackFatality: "pack_attack",
+        bsod: "bsod",
+        nailPinup: "nail_pinup",
+        chandelierDrop: "scaffolding_hazard",
+        stoveKick: "i_dont_do_stoves",
+        penaltyKick: "penalty_shootout",
+        viralRain: "going_viral",
+        paradiseVolley: "paradise_volley",
+        toolboxStorm: "toolbox_avalanche",
+        clearanceStamp: "clearance_sale",
+        accountFrozen: "account_frozen"
       };
       if (fatClips[eff] && this.callbacks.onAnnounce) {
         this.callbacks.onAnnounce(["fatality", fatClips[eff]]);

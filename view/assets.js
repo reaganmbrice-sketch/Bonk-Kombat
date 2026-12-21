@@ -137,6 +137,9 @@ window.FightGame = window.FightGame || {};
       this.load("prop:tools", "assets/props/tools.png");
       this.load("prop:bonk_parcel", "assets/props/bonk_parcel.png");
       this.load("prop:overdue_invoice", "assets/props/overdue_invoice.png");
+      this.load("prop:chandelier", "assets/props/chandelier.png");
+      this.load("prop:carrot", "assets/props/carrot.png");
+      this.load("prop:dog_treat", "assets/props/dog_treat.png");
     }
 
     load(key, src) {
