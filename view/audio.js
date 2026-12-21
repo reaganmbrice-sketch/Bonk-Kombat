@@ -1008,7 +1008,7 @@ window.FightGame = window.FightGame || {};
       this.currentTrack = trackId;
       if (this.musicMuted || this.muted) return;
 
-      const mp3 = new Audio(`assets/music/${trackId}.mp3`);
+      const mp3 = new Audio(`assets/audio/music/${trackId}.mp3`);
       mp3.loop = true;
       mp3.volume = 0.56;
       let settled = false;
