@@ -718,7 +718,71 @@ window.FightGame = window.FightGame || {};
           victim.state = "dead";
           victim.dissolveProgress = 0.96;
         }
-      } else if (fc && (fc.type === "nailPinup" || fc.type === "penaltyKick" || fc.type === "paradiseVolley" || fc.type === "zoomiesStampede")) {
+      } else if (fc && fc.type === "nailPinup") {
+        // Bob's Secondary Fatality: NAILGUN PIN-UP!
+        // Act 1: Heavy Scottish pine framing board slams down from above with dust & shake!
+        // Act 2: Rapid-fire 6-nail Paslode barrage pins victim onto the timber board!
+        // Act 3: Giant golden railway-spike shatters the timber board into flying splinters!
+        fc.frame++;
+        if (fc.stage === "dropBoard") {
+          fc.boardY = (fc.boardY ?? -360) + 46;
+          if (fc.boardY >= fc.y) {
+            fc.boardY = fc.y;
+            fc.stage = "pinning";
+            fc.pinFrame = 0;
+            this.emitEffect("dust", fc.x, fc.y, "#d6d3d1", 18);
+            this.emitSound("hitHeavy");
+            this.shake = 16;
+          }
+        } else if (fc.stage === "pinning") {
+          fc.pinFrame = (fc.pinFrame || 0) + 1;
+          if (fc.pinFrame % 8 === 1 && fc.pinFrame <= 49) {
+            const shotIdx = Math.floor(fc.pinFrame / 8);
+            const hitY = victim.y - 265 + (shotIdx % 6) * 38;
+            this.emitSound("nailgun");
+            this.emitEffect("block", victim.x + fc.dir * 18, hitY, "#fde047", 12);
+            this.emitEffect("blood", victim.x, hitY, victim.def.palette.blood || "#b80f0a", 10);
+            this.shake = 9;
+          }
+          if (fc.pinFrame === 62) {
+            fc.stage = "impact";
+            fc.shatterFrame = 0;
+            // Create 8 flying wooden plank splinters for the shattering timber wall!
+            fc.splinters = Array.from({ length: 8 }, (_, i) => ({
+              x: fc.x + (Math.random() - 0.5) * 90,
+              y: fc.y - 60 - i * 34,
+              vx: fc.dir * (10 + Math.random() * 14) + (Math.random() - 0.5) * 8,
+              vy: -14 - Math.random() * 12,
+              rot: (Math.random() - 0.5) * 0.6,
+              vrot: (Math.random() - 0.5) * 0.35,
+              w: 44 + Math.random() * 48,
+              h: 12 + Math.random() * 14
+            }));
+            this.emitEffect("fatalityBurst", victim.x, victim.y - 160, victim.def.palette.blood || "#b80f0a");
+            this.emitEffect("block", victim.x, victim.y - 160, "#fef08a", 34);
+            this.emitEffect("dust", fc.x, fc.y - 120, "#d97706", 16);
+            this.emitSound("nailgun");
+            this.emitSound("fatalityHit");
+            this.shake = 28;
+            victim.state = "dead";
+            victim.vy = -26;
+            victim.vx = fc.dir * 17;
+          }
+        } else if (fc.stage === "impact") {
+          fc.shatterFrame = (fc.shatterFrame || 0) + 1;
+          victim.x += victim.vx;
+          victim.y += victim.vy;
+          victim.vy += 0.65;
+          if (fc.splinters) {
+            for (const sp of fc.splinters) {
+              sp.x += sp.vx;
+              sp.y += sp.vy;
+              sp.vy += 0.72;
+              sp.rot += sp.vrot;
+            }
+          }
+        }
+      } else if (fc && (fc.type === "penaltyKick" || fc.type === "paradiseVolley" || fc.type === "zoomiesStampede")) {
         fc.frame++;
         if (fc.frame % 10 === 2 && fc.frame < 62) {
           this.emitEffect("block", victim.x + (Math.random() - 0.5) * 60, victim.y - 140 + (Math.random() - 0.5) * 70, fc.color || "#fde047", 14);
@@ -1460,7 +1524,9 @@ window.FightGame = window.FightGame || {};
         cin = { type: "stoveKick", dir, x: finalWinnerX + dir * 110, y: this.stage.floorY, dropY: -280, stage: "drop", frame: 0 };
       } else if (eff === "bsod" || eff === "accountFrozen") {
         cin = { type: eff, x: loser.x, y: this.stage.floorY, stage: "freeze", frame: 0 };
-      } else if (eff === "nailPinup" || eff === "penaltyKick" || eff === "paradiseVolley" || eff === "zoomiesStampede") {
+      } else if (eff === "nailPinup") {
+        cin = { type: "nailPinup", dir, startX: finalWinnerX, x: loser.x, y: this.stage.floorY, boardY: -360, color: fatDef.color, stage: "dropBoard", frame: 0, pinFrame: 0 };
+      } else if (eff === "penaltyKick" || eff === "paradiseVolley" || eff === "zoomiesStampede") {
         cin = { type: eff, dir, startX: finalWinnerX, x: loser.x, y: this.stage.floorY, color: fatDef.color, stage: "rush", frame: 0 };
       } else if (eff === "viralRain" || eff === "toolboxStorm" || eff === "clearanceStamp" || eff === "postmanDelivery") {
         cin = { type: eff, x: loser.x, y: this.stage.floorY, dropY: -340, color: fatDef.color, stage: "drop", frame: 0 };

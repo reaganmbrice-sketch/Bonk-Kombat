@@ -2275,50 +2275,130 @@ window.FightGame = window.FightGame || {};
       }
 
       if (fc.type === "nailPinup") {
-        // Bob's Secondary Fatality: NAILGUN PIN-UP! High-speed steel nails + tracer streaks + timber target!
+        // Bob's Secondary Fatality: NAILGUN PIN-UP!
+        // Act 1: Heavy Scottish pine timber wall slams down from sky behind victim
+        // Act 2: 6 photorealistic steel framing nails streak from Bob and pin victim to the timber board
+        // Act 3: Giant golden spike shatters the timber board into spinning wooden splinters!
+        const boardImg = this.assets.getProp("timber_frame");
+        const nailImg = this.assets.getProp("framing_nail");
         const sx = fc.startX !== undefined ? fc.startX : fc.x - fc.dir * 380;
-        const firedCount = Math.min(7, Math.floor(fc.frame / 9) + 1);
+        const boardX = fc.x + fc.dir * 24;
+        const boardH = 365;
+        const boardW = boardImg ? boardH * (boardImg.width / Math.max(1, boardImg.height)) : 145;
         ctx.save();
-        // Timber framing board behind victim
+
+        // 1. Timber Framing Wall (drops from sky in dropBoard, shakes on hits during pinning, shatters on impact)
         if (fc.stage !== "impact") {
-          ctx.fillStyle = "rgba(120, 53, 15, 0.85)";
-          ctx.strokeStyle = "#fde047";
-          ctx.lineWidth = 3;
-          ctx.fillRect(fc.x - 16, fc.y - 340, 32, 340);
-          ctx.strokeRect(fc.x - 16, fc.y - 340, 32, 340);
+          const by = fc.stage === "dropBoard" ? fc.boardY : fc.y;
+          const jolt = fc.stage === "pinning" && fc.pinFrame % 8 < 3 ? fc.dir * 6 : 0;
+          // Ground shadow beneath slamming timber wall
+          ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+          ctx.beginPath();
+          ctx.ellipse(boardX, fc.y + 4, boardW * 0.56, 14, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (boardImg) {
+            ctx.drawImage(boardImg, boardX - boardW / 2 + jolt, by - boardH, boardW, boardH);
+          } else {
+            ctx.fillStyle = "#92400e";
+            ctx.strokeStyle = "#fde047";
+            ctx.lineWidth = 3;
+            ctx.fillRect(boardX - 65 + jolt, by - boardH, 130, boardH);
+            ctx.strokeRect(boardX - 65 + jolt, by - boardH, 130, boardH);
+          }
         }
-        // Rapid-fire flying nails + embedded nails pinning the silhouette
-        for (let i = 0; i < firedCount; i++) {
-          const age = fc.frame - i * 9;
-          const prog = Math.min(1, Math.max(0, age / 7));
-          const ny = fc.y - 295 + (i % 6) * 44;
-          const nx = sx + fc.dir * 85 + (fc.x - (sx + fc.dir * 85)) * prog;
-          // Bright metallic tracer streak
-          if (prog < 1) {
+
+        // 2. Rapid-Fire Steel Framing Nails pinning the opponent + Final Colossal Golden Spike
+        if (fc.stage === "pinning" || (fc.stage === "impact" && fc.shatterFrame < 14)) {
+          const pf = fc.pinFrame || 0;
+          const shotCount = fc.stage === "impact" ? 7 : Math.min(7, Math.floor(pf / 8) + 1);
+          const pinOffsets = [
+            { dx: -26, dy: -268 },
+            { dx: 24, dy: -252 },
+            { dx: -32, dy: -205 },
+            { dx: 28, dy: -190 },
+            { dx: -22, dy: -128 },
+            { dx: 22, dy: -112 },
+            { dx: 0, dy: -175 } // Giant final golden spike!
+          ];
+          for (let i = 0; i < shotCount; i++) {
+            const isFinal = i === 6;
+            const startF = isFinal ? 54 : i * 8 + 1;
+            const age = (fc.stage === "impact" ? 62 + fc.shatterFrame : pf) - startF;
+            if (age < 0) continue;
+            const prog = Math.min(1, age / (isFinal ? 7 : 5));
+            const targetX = fc.x + fc.dir * 8 + pinOffsets[i].dx * 0.45;
+            const targetY = fc.y + pinOffsets[i].dy;
+            const muzzleX = sx + fc.dir * 95;
+            const muzzleY = fc.y - 190;
+            const nx = muzzleX + (targetX - muzzleX) * prog;
+            const ny = muzzleY + (targetY - muzzleY) * prog;
+
+            // Muzzle flash burst at Bob's nailgun on frame 0-2 of each shot
+            if (age < 3) {
+              ctx.save();
+              ctx.globalCompositeOperation = "lighter";
+              const mg = ctx.createRadialGradient(muzzleX, muzzleY, 2, muzzleX, muzzleY, isFinal ? 68 : 38);
+              mg.addColorStop(0, "#ffffff");
+              mg.addColorStop(0.45, "rgba(250, 204, 21, 0.9)");
+              mg.addColorStop(1, "rgba(249, 115, 22, 0)");
+              ctx.fillStyle = mg;
+              ctx.beginPath();
+              ctx.arc(muzzleX, muzzleY, isFinal ? 68 : 38, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+
+            // High-velocity glowing tracer streak while in flight
+            if (prog < 1) {
+              ctx.save();
+              ctx.globalCompositeOperation = "lighter";
+              const tg = ctx.createLinearGradient(muzzleX, muzzleY, nx, ny);
+              tg.addColorStop(0, "rgba(254, 240, 138, 0)");
+              tg.addColorStop(1, isFinal ? "rgba(250, 204, 21, 1)" : "rgba(255, 255, 255, 0.92)");
+              ctx.strokeStyle = tg;
+              ctx.lineWidth = isFinal ? 14 : 5;
+              ctx.beginPath();
+              ctx.moveTo(muzzleX, muzzleY);
+              ctx.lineTo(nx, ny);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // Draw photorealistic framing nail (flying or embedded cleanly into the timber!)
             ctx.save();
-            ctx.globalCompositeOperation = "lighter";
-            const tg = ctx.createLinearGradient(nx - fc.dir * 120, ny, nx, ny);
-            tg.addColorStop(0, "rgba(254, 240, 138, 0)");
-            tg.addColorStop(1, "rgba(254, 240, 138, 0.95)");
-            ctx.strokeStyle = tg;
-            ctx.lineWidth = i === 6 ? 9 : 4;
-            ctx.beginPath();
-            ctx.moveTo(nx - fc.dir * 120, ny);
-            ctx.lineTo(nx, ny);
-            ctx.stroke();
+            ctx.translate(nx, ny);
+            ctx.scale(fc.dir, 1);
+            if (isFinal) ctx.filter = "sepia(1) saturate(5) hue-rotate(8deg) brightness(1.25) drop-shadow(0 0 12px #facc15)";
+            if (nailImg) {
+              const nw = isFinal ? 150 : 76;
+              const nh = nw * (nailImg.height / Math.max(1, nailImg.width));
+              ctx.drawImage(nailImg, -nw * 0.72, -nh / 2, nw, nh);
+            } else {
+              const len = isFinal ? 110 : 54;
+              ctx.fillStyle = isFinal ? "#facc15" : "#e2e8f0";
+              ctx.fillRect(-len, isFinal ? -6 : -3, len, isFinal ? 12 : 6);
+            }
+            ctx.filter = "none";
             ctx.restore();
           }
-          // Steel framing nail body & head
-          ctx.save();
-          ctx.translate(nx, ny);
-          ctx.scale(fc.dir, 1);
-          const len = i === 6 ? 86 : 48;
-          ctx.fillStyle = i === 6 ? "#facc15" : "#e2e8f0";
-          ctx.fillRect(-len, i === 6 ? -5 : -2.5, len, i === 6 ? 10 : 5);
-          ctx.fillStyle = i === 6 ? "#fef08a" : "#94a3b8";
-          ctx.fillRect(-len - 6, i === 6 ? -12 : -7, 7, i === 6 ? 24 : 14);
-          ctx.restore();
         }
+
+        // 3. Shattered flying wooden planks on impact!
+        if (fc.stage === "impact" && fc.splinters) {
+          for (const sp of fc.splinters) {
+            ctx.save();
+            ctx.translate(sp.x, sp.y);
+            ctx.rotate(sp.rot);
+            ctx.fillStyle = "#b45309";
+            ctx.strokeStyle = "#451a03";
+            ctx.lineWidth = 2;
+            ctx.fillRect(-sp.w / 2, -sp.h / 2, sp.w, sp.h);
+            ctx.strokeRect(-sp.w / 2, -sp.h / 2, sp.w, sp.h);
+            ctx.restore();
+          }
+        }
+
         ctx.restore();
         return;
       }

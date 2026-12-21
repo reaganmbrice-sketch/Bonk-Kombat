@@ -1994,16 +1994,30 @@ body.is-mobile .vs-stage {
 }
 
 /* Story Tower, Story Stage Card & Arcade Summary */
+body.is-mobile .story-tower-preview {
+  height: auto;
+  flex: 1;
+  min-height: 0;
+  gap: clamp(2px, 0.7dvh, 4px);
+  padding: 2px 4px;
+  margin: 2px 0;
+  justify-content: center;
+}
 body.is-mobile .tower-preview-reward {
-  font-size: clamp(11px, 3.0dvh, 14px);
-  padding: 4px 8px;
+  font-size: clamp(9px, 2.3dvh, 12px);
+  padding: 2px 6px;
+  line-height: 1.15;
 }
 body.is-mobile .tower-preview-rung {
-  font-size: clamp(12px, 3.3dvh, 16px);
-  padding: 4px 8px;
+  font-size: clamp(9.5px, 2.5dvh, 13px);
+  padding: clamp(2px, 0.55dvh, 4px) 6px;
+  line-height: 1.15;
 }
 body.is-mobile .tpr-diff {
-  font-size: clamp(10px, 2.8dvh, 13px);
+  font-size: clamp(8.5px, 2.2dvh, 11px);
+}
+body.is-mobile #p2-preview-kit .kit-list {
+  display: none;
 }
 body.is-mobile .story-stage-title,
 body.is-mobile .story-headline {
@@ -2217,13 +2231,14 @@ body.is-mobile .vs-quote {
 /* Story Mode 6-Stage Mini Arcade Tower Preview (Right Panel on Fighter Select) */
 .story-tower-preview {
   width: 100%;
-  height: calc(30 * var(--u));
+  height: auto;
+  min-height: calc(28 * var(--u));
   margin: calc(0.4 * var(--u)) 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: calc(0.55 * var(--u));
-  padding: calc(0.4 * var(--u)) calc(0.6 * var(--u));
+  gap: calc(0.48 * var(--u));
+  padding: calc(0.35 * var(--u)) calc(0.5 * var(--u));
 }
 .tower-preview-reward {
   font-size: calc(1.22 * var(--u));
