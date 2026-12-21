@@ -419,6 +419,8 @@ window.FightGame = window.FightGame || {};
       $("announcer-banner").classList.add("hidden");
       if (next === "TITLE" || next === "FIGHTER_SELECT" || next === "ARENA_SELECT" || next === "STORY_CARD") {
         if (sound.ctx) sound.startStageMusic("title");
+      } else if (next === "ENDING" || next === "ARCADE_SUMMARY") {
+        if (sound.ctx) sound.startStageMusic("ending");
       } else {
         sound.stopMusic();
       }
@@ -666,7 +668,7 @@ window.FightGame = window.FightGame || {};
       const portrait = assets.getPortrait(f.id);
       if (lockedSecret) {
         tile.innerHTML =
-          `<div class="secret-lock-overlay"><span class="secret-q">?</span><span class="secret-padlock">🔒</span></div>`;
+          `<img src="assets/ui/mystery_emblem.png" alt="Secret Fighter" class="mystery-tile-img" />`;
       } else if (portrait) {
         tile.innerHTML = `<img src="${portrait.src}" alt="${f.name}" />`;
       }
