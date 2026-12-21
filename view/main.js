@@ -116,7 +116,16 @@ window.FightGame = window.FightGame || {};
     onSound: (name) => sound.play(name),
     onEffect: (type, x, y, color, count) => renderer.spawnEffect(type, x, y, color, count),
     onBanner: (title, subtitle, duration) => showBanner(title, subtitle, duration),
-    onHudUpdate: (eng) => updateHud(eng),
+    onHudUpdate: (eng) => {
+      updateHud(eng);
+      if (eng.fighters && eng.fighters.length === 2) {
+        const lowHp = eng.fighters.some((f) => f.health > 0 && f.health / f.maxHealth <= 0.3);
+        const finalRd = eng.wins[0] >= 1 && eng.wins[1] >= 1;
+        sound.setMusicIntensity(eng.phase === "FIGHT" && (lowHp || finalRd));
+      } else {
+        sound.setMusicIntensity(false);
+      }
+    },
     onAnnounce: (clips) => sound.announceSequence(clips),
     isAnnouncing: () => sound.isAnnouncing(),
     onRoundWin: (winner, flawless) => {

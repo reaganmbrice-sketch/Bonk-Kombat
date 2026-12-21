@@ -6,121 +6,207 @@ window.FightGame = window.FightGame || {};
   // MIDI note number to Hz
   const m2f = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
-  // Full 64-step (4-bar, 16th-note) arrangements for Title + 4 Arenas!
+  // Full 16-Bar (256-step, 4-section) Mortal Kombat × Scottish Highland Arrangements!
+  // Sections: 0 = MK Techno-Metal Verse, 1 = Highland Bagpipe Anthem Chorus,
+  //           2 = Highland War-Drum Breakdown, 3 = Peak Climax (Pipes + MK Supersaw Unison)
   const TRACKS = {
     title: {
-      // 136 BPM 90s Mortal Kombat / Industrial Techno-Metal Anthem (A minor)
-      bpm: 136,
-      style: "industrial",
+      // 138 BPM Mortal Kombat × Highland War Anthem (A Dorian / Minor)
+      bpm: 138,
+      style: "mk_highland",
+      droneRoot: 45, // A2 + E3 drone
       chords: [
         [57, 60, 64], // Am
-        [53, 57, 60], // F
         [55, 59, 62], // G
+        [53, 57, 60], // F
         [52, 55, 59]  // Em
       ],
-      // 16-step repeating octave bass pattern (offsets from chord root - 12)
-      bassOffsets: [0, 0, 12, 0, 0, 12, 0, 7, 0, 0, 12, 0, 10, 0, 7, 0],
-      // 32-step heroic dark arcade lead melody (MIDI notes, 0 = rest)
-      lead: [
-        69, 0, 69, 72, 69, 0, 74, 0, 69, 0, 76, 74, 72, 0, 67, 0,
-        65, 0, 65, 69, 65, 0, 72, 0, 67, 0, 71, 74, 76, 0, 79, 76
-      ]
+      chordsB: [
+        [57, 64, 69], // A5 power
+        [60, 67, 72], // C5 power
+        [62, 69, 74], // D5 power
+        [55, 62, 67]  // G5 power
+      ],
+      bassOffsets: [0, 0, 12, 0, 0, 12, 0, 7, 0, 0, 12, 0, 10, 0, 7, 10],
+      // 32-step iconic dark MK arcade riff (8th notes)
+      verseLead: [
+        69, 69, 72, 69, 74, 69, 76, 74, 69, 69, 72, 69, 67, 0, 64, 0,
+        65, 65, 69, 65, 72, 65, 74, 72, 67, 67, 71, 74, 76, 0, 79, 76
+      ],
+      // 32-step soaring Scottish Highland Bagpipe battle anthem (with grace-note accents)
+      chorusPipes: [
+        69, 0, 72, 74, 76, 0, 74, 72, 74, 0, 76, 79, 76, 0, 74, 0,
+        81, 0, 79, 76, 74, 0, 72, 69, 71, 74, 76, 74, 72, 0, 69, 0
+      ],
+      breakdownArp: [69, 72, 76, 72, 74, 76, 79, 76, 72, 76, 79, 76, 74, 71, 67, 71]
     },
     bonk: {
-      // 116 BPM Gritty Highland Blues-Rock (E minor / pentatonic)
-      bpm: 116,
-      style: "rock",
+      // 128 BPM Gritty Highland Rock-Techno Showroom Brawl (E Dorian)
+      bpm: 128,
+      style: "mk_rock",
+      droneRoot: 40, // E2 + B2
       chords: [
         [52, 55, 59], // Em
-        [52, 55, 59], // Em
+        [50, 54, 57], // D
         [57, 60, 64], // Am
         [59, 62, 66]  // Bm
       ],
-      bassOffsets: [0, 0, 3, 0, 5, 0, 7, 5, 0, 0, 3, 0, 7, 5, 3, 0],
-      lead: [
-        64, 0, 67, 0, 69, 71, 69, 67, 64, 0, 62, 0, 64, 0, 0, 0,
-        69, 0, 72, 0, 74, 72, 69, 67, 71, 0, 74, 71, 69, 67, 64, 0
-      ]
+      chordsB: [
+        [52, 59, 64], // E5
+        [55, 62, 67], // G5
+        [57, 64, 69], // A5
+        [59, 66, 71]  // B5
+      ],
+      bassOffsets: [0, 0, 12, 0, 3, 0, 7, 5, 0, 0, 12, 0, 7, 5, 3, 0],
+      verseLead: [
+        64, 64, 67, 64, 69, 71, 69, 67, 64, 0, 62, 64, 67, 0, 64, 0,
+        69, 69, 72, 69, 74, 72, 69, 67, 71, 0, 74, 71, 69, 67, 64, 0
+      ],
+      chorusPipes: [
+        76, 0, 74, 71, 69, 0, 71, 74, 76, 0, 79, 76, 74, 0, 71, 0,
+        74, 76, 79, 81, 79, 0, 76, 74, 71, 0, 74, 71, 69, 0, 64, 0
+      ],
+      breakdownArp: [64, 67, 71, 74, 71, 67, 69, 71, 64, 67, 71, 76, 74, 71, 69, 67]
     },
     bonk_front: {
-      // 124 BPM Moody Dusk Showdown Rock (D minor)
-      bpm: 124,
-      style: "rock",
+      // 132 BPM Moody Dusk Industrial Celtic Duel (D Minor)
+      bpm: 132,
+      style: "mk_highland",
+      droneRoot: 38, // D2 + A2
       chords: [
         [50, 53, 57], // Dm
         [58, 62, 65], // Bb
         [55, 58, 62], // Gm
         [57, 61, 64]  // A
       ],
-      bassOffsets: [0, 0, 0, 7, 0, 0, 12, 0, 0, 0, 0, 7, 10, 0, 7, 5],
-      lead: [
-        62, 0, 65, 69, 74, 0, 72, 69, 70, 0, 69, 65, 62, 0, 0, 0,
-        67, 0, 70, 74, 77, 0, 76, 74, 73, 0, 69, 73, 76, 0, 74, 0
-      ]
+      chordsB: [
+        [50, 57, 62], // D5
+        [53, 60, 65], // F5
+        [55, 62, 67], // G5
+        [57, 64, 69]  // A5
+      ],
+      bassOffsets: [0, 0, 12, 7, 0, 0, 12, 0, 0, 0, 12, 7, 10, 0, 7, 5],
+      verseLead: [
+        62, 62, 65, 69, 74, 0, 72, 69, 70, 0, 69, 65, 62, 0, 60, 0,
+        67, 67, 70, 74, 77, 0, 76, 74, 73, 0, 69, 73, 76, 0, 74, 0
+      ],
+      chorusPipes: [
+        74, 0, 77, 74, 72, 0, 69, 72, 74, 0, 77, 81, 79, 0, 77, 0,
+        81, 0, 79, 77, 74, 0, 72, 69, 70, 72, 74, 72, 69, 0, 74, 0
+      ],
+      breakdownArp: [62, 65, 69, 74, 69, 65, 67, 70, 62, 65, 69, 72, 74, 72, 69, 65]
     },
     pub: {
-      // 130 BPM Lively Scottish Celtic Pub-Rock Anthem (D major)
-      bpm: 130,
-      style: "celtic",
+      // 136 BPM The Gellions Celtic Punk-Rave (D Mixolydian — Authentic Pipe Scale!)
+      bpm: 136,
+      style: "celtic_rave",
+      droneRoot: 38, // D2 + A2
       chords: [
         [50, 54, 57], // D
-        [57, 61, 64], // A
-        [59, 62, 66], // Bm
-        [55, 59, 62]  // G
+        [48, 52, 55], // C
+        [55, 59, 62], // G
+        [57, 61, 64]  // A
       ],
-      bassOffsets: [0, 0, 7, 0, 0, 0, 7, 0, 0, 0, 7, 0, 12, 0, 7, 5],
-      lead: [
-        74, 76, 78, 74, 81, 0, 78, 76, 73, 76, 81, 76, 78, 0, 76, 74,
-        71, 74, 78, 74, 83, 0, 81, 78, 79, 78, 76, 74, 76, 0, 74, 0
-      ]
+      chordsB: [
+        [50, 57, 62], // D5
+        [55, 62, 67], // G5
+        [57, 64, 69], // A5
+        [48, 55, 60]  // C5
+      ],
+      bassOffsets: [0, 0, 12, 0, 7, 0, 12, 0, 0, 0, 12, 0, 10, 0, 7, 5],
+      verseLead: [
+        74, 76, 78, 74, 81, 0, 78, 76, 72, 76, 79, 76, 74, 0, 72, 0,
+        71, 74, 79, 74, 83, 0, 81, 79, 78, 76, 74, 72, 74, 0, 76, 0
+      ],
+      chorusPipes: [
+        74, 78, 81, 0, 79, 78, 76, 74, 72, 76, 79, 0, 78, 76, 74, 0,
+        81, 0, 83, 81, 79, 78, 76, 74, 76, 78, 81, 78, 76, 0, 74, 0
+      ],
+      breakdownArp: [74, 78, 81, 78, 72, 76, 79, 76, 71, 74, 79, 74, 76, 78, 81, 76]
     },
     hollywood_bowl: {
-      // 128 BPM Lush 80s Retro Synthwave / Outrun (C minor)
-      bpm: 128,
-      style: "synthwave",
+      // 132 BPM Neon Highland Synthwave Kombat (C Minor)
+      bpm: 132,
+      style: "mk_synthwave",
+      droneRoot: 36, // C2 + G2
       chords: [
         [48, 51, 55], // Cm
         [56, 60, 63], // Ab
         [58, 62, 65], // Bb
         [55, 58, 62]  // Gm
       ],
-      bassOffsets: [0, 0, 12, 0, 0, 12, 0, 12, 0, 0, 12, 0, 0, 12, 7, 12],
-      lead: [
-        72, 0, 75, 0, 79, 0, 75, 74, 72, 0, 68, 0, 72, 75, 79, 0,
+      chordsB: [
+        [48, 55, 60], // C5
+        [56, 63, 68], // Ab5
+        [58, 65, 70], // Bb5
+        [55, 62, 67]  // G5
+      ],
+      bassOffsets: [0, 0, 12, 0, 0, 12, 0, 12, 0, 0, 12, 0, 10, 12, 7, 12],
+      verseLead: [
+        72, 72, 75, 0, 79, 0, 75, 74, 72, 0, 68, 0, 72, 75, 79, 0,
         82, 0, 79, 77, 75, 0, 74, 72, 74, 0, 75, 74, 72, 0, 67, 0
-      ]
+      ],
+      chorusPipes: [
+        72, 0, 75, 77, 79, 0, 77, 75, 80, 0, 79, 77, 75, 0, 74, 0,
+        82, 0, 79, 77, 75, 74, 72, 70, 72, 75, 79, 77, 75, 0, 72, 0
+      ],
+      breakdownArp: [60, 63, 67, 72, 68, 72, 75, 72, 70, 74, 77, 74, 67, 70, 74, 70]
     },
     moy: {
-      // 132 BPM Energetic Highland Outdoor Festival Folk-Rock (G major)
-      bpm: 132,
-      style: "celtic",
+      // 138 BPM Moy Highland Games Bagpipe Rave (G Mixolydian — Maximum Scottish!)
+      bpm: 138,
+      style: "celtic_rave",
+      droneRoot: 43, // G2 + D3
       chords: [
         [55, 59, 62], // G
-        [50, 54, 57], // D
-        [52, 55, 59], // Em
-        [48, 52, 55]  // C
+        [53, 57, 60], // F
+        [48, 52, 55], // C
+        [50, 54, 57]  // D
       ],
-      bassOffsets: [0, 0, 7, 0, 12, 0, 7, 0, 0, 0, 7, 0, 5, 0, 7, 0],
-      lead: [
-        79, 0, 79, 81, 83, 0, 79, 74, 78, 0, 74, 76, 78, 0, 74, 0,
-        76, 0, 79, 76, 74, 0, 71, 0, 72, 0, 74, 76, 79, 0, 74, 0
-      ]
+      chordsB: [
+        [55, 62, 67], // G5
+        [53, 60, 65], // F5
+        [55, 62, 67], // G5
+        [50, 57, 62]  // D5
+      ],
+      bassOffsets: [0, 0, 12, 0, 7, 0, 12, 7, 0, 0, 12, 0, 10, 0, 7, 5],
+      verseLead: [
+        79, 79, 81, 83, 86, 0, 83, 79, 77, 0, 79, 81, 79, 0, 74, 0,
+        76, 79, 81, 79, 74, 0, 71, 74, 76, 0, 79, 81, 83, 0, 79, 0
+      ],
+      chorusPipes: [
+        79, 83, 86, 0, 84, 83, 81, 79, 77, 81, 84, 0, 83, 81, 79, 0,
+        86, 0, 84, 83, 81, 79, 77, 74, 79, 81, 83, 81, 79, 0, 74, 0
+      ],
+      breakdownArp: [67, 71, 74, 79, 65, 69, 72, 77, 60, 64, 67, 72, 62, 66, 69, 74]
     },
     warehouse: {
-      // 138 BPM Heavy Industrial Warehouse Metal-Funk (E minor)
-      bpm: 138,
-      style: "industrial",
+      // 142 BPM Warehouse Industrial Metal-Pipes Boss Theme (E Phrygian / Minor)
+      bpm: 142,
+      style: "mk_highland",
+      droneRoot: 40, // E2 + B2
       chords: [
         [52, 55, 59], // Em
+        [53, 57, 60], // F (Phrygian tension!)
         [55, 59, 62], // G
-        [57, 60, 64], // Am
         [50, 53, 57]  // Dm
       ],
-      bassOffsets: [0, 0, 12, 0, 0, 3, 0, 5, 0, 0, 12, 0, 7, 0, 5, 3],
-      lead: [
-        64, 0, 64, 67, 64, 0, 71, 69, 67, 0, 64, 0, 62, 64, 0, 0,
-        69, 0, 72, 71, 69, 0, 67, 64, 62, 0, 64, 67, 71, 0, 64, 0
-      ]
+      chordsB: [
+        [52, 59, 64], // E5
+        [53, 60, 65], // F5
+        [57, 64, 69], // A5
+        [59, 66, 71]  // B5
+      ],
+      bassOffsets: [0, 0, 12, 0, 1, 0, 12, 0, 0, 0, 12, 0, 7, 0, 5, 1],
+      verseLead: [
+        64, 64, 65, 64, 71, 64, 72, 71, 64, 64, 67, 65, 64, 0, 62, 0,
+        69, 69, 71, 72, 76, 0, 74, 72, 71, 0, 67, 65, 64, 0, 59, 0
+      ],
+      chorusPipes: [
+        76, 0, 77, 76, 74, 0, 71, 74, 76, 0, 79, 77, 76, 0, 71, 0,
+        83, 0, 81, 79, 76, 0, 74, 71, 72, 74, 76, 74, 71, 0, 76, 0
+      ],
+      breakdownArp: [64, 65, 71, 65, 64, 67, 71, 67, 69, 71, 76, 71, 74, 71, 67, 65]
     }
   };
 
@@ -140,6 +226,9 @@ window.FightGame = window.FightGame || {};
       this.lastBeatTime = 0;
       this.currentTrack = null;
       this.mp3Player = null;
+      this.highIntensity = false;
+      this.droneNodes = null;
+      this.droneGain = null;
       this.announcerVoice = null;
       this._activeAnnouncer = null;
       this._announcerQueue = [];
@@ -234,45 +323,63 @@ window.FightGame = window.FightGame || {};
       return this.ctx;
     }
 
-    // --- RICH STUDIO INSTRUMENTS ---
-    _playKick(ctx, t, punch = 0.34) {
+    // --- MK × SCOTTISH HIGHLAND STUDIO INSTRUMENTS ---
+    _playKick(ctx, t, punch = 0.42) {
+      // 1. Deep 90s techno-metal sub punch
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(145, t);
-      osc.frequency.exponentialRampToValueAtTime(42, t + 0.09);
-      osc.frequency.exponentialRampToValueAtTime(28, t + 0.18);
+      osc.frequency.setValueAtTime(168, t);
+      osc.frequency.exponentialRampToValueAtTime(46, t + 0.065);
+      osc.frequency.exponentialRampToValueAtTime(29, t + 0.19);
       g.gain.setValueAtTime(punch, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.21);
       osc.connect(g);
       g.connect(this.musicBus);
       osc.start(t);
-      osc.stop(t + 0.21);
+      osc.stop(t + 0.22);
+
+      // 2. Sharp beater click transient (cuts cleanly on phone & laptop speakers!)
+      const click = ctx.createBufferSource();
+      click.buffer = this.noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = 2850;
+      bp.Q.value = 1.6;
+      const cg = ctx.createGain();
+      cg.gain.setValueAtTime(punch * 0.48, t);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + 0.018);
+      click.connect(bp);
+      bp.connect(cg);
+      cg.connect(this.musicBus);
+      click.start(t);
+      click.stop(t + 0.022);
     }
 
-    _playSnare(ctx, t, gated = false) {
-      // Snare body tone
+    _playSnare(ctx, t, gated = true, clapLayer = false) {
+      // Snare drum body thump
       const osc = ctx.createOscillator();
       const og = ctx.createGain();
       osc.type = "triangle";
-      osc.frequency.setValueAtTime(210, t);
-      osc.frequency.exponentialRampToValueAtTime(115, t + 0.08);
-      og.gain.setValueAtTime(0.16, t);
+      osc.frequency.setValueAtTime(225, t);
+      osc.frequency.exponentialRampToValueAtTime(112, t + 0.075);
+      og.gain.setValueAtTime(0.22, t);
       og.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
       osc.connect(og);
       og.connect(this.musicBus);
       osc.start(t);
       osc.stop(t + 0.12);
 
-      // Snare wire snap (high-passed noise)
+      // 90s gated arena snare wire crack
       const n = ctx.createBufferSource();
       n.buffer = this.noiseBuf;
       const hp = ctx.createBiquadFilter();
       hp.type = "bandpass";
-      hp.frequency.value = gated ? 2600 : 1900;
+      hp.frequency.value = gated ? 2500 : 1950;
+      hp.Q.value = 0.85;
       const ng = ctx.createGain();
-      const dur = gated ? 0.19 : 0.12;
-      ng.gain.setValueAtTime(0.18, t);
+      const dur = gated ? 0.21 : 0.13;
+      ng.gain.setValueAtTime(0.24, t);
       ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
       n.connect(hp);
       hp.connect(ng);
@@ -280,16 +387,36 @@ window.FightGame = window.FightGame || {};
       if (gated) ng.connect(this.delayNode);
       n.start(t);
       n.stop(t + dur + 0.02);
+
+      // 90s Mortal Kombat double-clap layer on Chorus beats!
+      if (clapLayer) {
+        [0, 0.014].forEach((off) => {
+          const c = ctx.createBufferSource();
+          c.buffer = this.noiseBuf;
+          const cbp = ctx.createBiquadFilter();
+          cbp.type = "bandpass";
+          cbp.frequency.value = 1450;
+          cbp.Q.value = 1.9;
+          const cg = ctx.createGain();
+          cg.gain.setValueAtTime(0.14, t + off);
+          cg.gain.exponentialRampToValueAtTime(0.001, t + off + 0.08);
+          c.connect(cbp);
+          cbp.connect(cg);
+          cg.connect(this.musicBus);
+          c.start(t + off);
+          c.stop(t + off + 0.09);
+        });
+      }
     }
 
-    _playHat(ctx, t, open = false, vol = 0.05) {
+    _playHat(ctx, t, open = false, vol = 0.065) {
       const n = ctx.createBufferSource();
       n.buffer = this.noiseBuf;
       const hp = ctx.createBiquadFilter();
       hp.type = "highpass";
-      hp.frequency.value = 7200;
+      hp.frequency.value = open ? 6200 : 8200;
       const g = ctx.createGain();
-      const dur = open ? 0.14 : 0.032;
+      const dur = open ? 0.16 : 0.03;
       g.gain.setValueAtTime(vol, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + dur);
       n.connect(hp);
@@ -299,24 +426,57 @@ window.FightGame = window.FightGame || {};
       n.stop(t + dur + 0.01);
     }
 
-    _playBass(ctx, t, freq, dur, style) {
+    _playCrash(ctx, t, vol = 0.16) {
+      const n = ctx.createBufferSource();
+      n.buffer = this.noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "highpass";
+      bp.frequency.value = 4600;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.72);
+      n.connect(bp);
+      bp.connect(g);
+      g.connect(this.musicBus);
+      g.connect(this.delayNode);
+      n.start(t);
+      n.stop(t + 0.75);
+    }
+
+    _playTom(ctx, t, freq = 115, vol = 0.28) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq * 1.45, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.68, t + 0.16);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+      osc.connect(g);
+      g.connect(this.musicBus);
+      g.connect(this.delayNode);
+      osc.start(t);
+      osc.stop(t + 0.21);
+    }
+
+    _playBass(ctx, t, freq, dur, style, sidechainDuck = false) {
       const osc = ctx.createOscillator();
       const sub = ctx.createOscillator();
       const flt = ctx.createBiquadFilter();
       const g = ctx.createGain();
 
-      osc.type = style === "synthwave" || style === "industrial" ? "sawtooth" : "triangle";
+      osc.type = "sawtooth";
       sub.type = "sine";
       osc.frequency.setValueAtTime(freq, t);
       sub.frequency.setValueAtTime(freq * 0.5, t);
 
       flt.type = "lowpass";
-      flt.frequency.setValueAtTime(style === "industrial" ? 950 : 680, t);
-      flt.frequency.exponentialRampToValueAtTime(220, t + dur);
-      flt.Q.value = style === "synthwave" ? 4.5 : 1.8;
+      flt.frequency.setValueAtTime(style === "mk_synthwave" ? 1350 : 1150, t);
+      flt.frequency.exponentialRampToValueAtTime(210, t + dur);
+      flt.Q.value = style === "mk_synthwave" ? 5.2 : 3.2;
 
+      const peak = sidechainDuck ? 0.13 : 0.21;
       g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.16, t + 0.012);
+      g.gain.linearRampToValueAtTime(peak, t + (sidechainDuck ? 0.032 : 0.008));
       g.gain.exponentialRampToValueAtTime(0.001, t + dur);
 
       osc.connect(flt);
@@ -329,74 +489,180 @@ window.FightGame = window.FightGame || {};
       sub.stop(t + dur + 0.02);
     }
 
-    _playPadChord(ctx, t, midiNotes, dur, style) {
+    _playPowerChord(ctx, t, midiNotes, dur, palmMuted = false) {
       const flt = ctx.createBiquadFilter();
-      flt.type = "lowpass";
-      flt.frequency.value = style === "synthwave" ? 1800 : 1250;
+      flt.type = "bandpass";
+      flt.frequency.value = palmMuted ? 950 : 1650;
+      flt.Q.value = palmMuted ? 1.4 : 0.7;
+
+      const ws = ctx.createWaveShaper();
+      ws.curve = this.driveCurve;
+
       const g = ctx.createGain();
+      const peak = palmMuted ? 0.095 : 0.078;
       g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(style === "rock" ? 0.065 : 0.055, t + 0.08);
-      g.gain.setValueAtTime(style === "rock" ? 0.055 : 0.048, t + dur * 0.72);
+      g.gain.linearRampToValueAtTime(peak, t + 0.01);
       g.gain.exponentialRampToValueAtTime(0.001, t + dur);
 
-      if (style === "rock" || style === "industrial") {
-        const ws = ctx.createWaveShaper();
-        ws.curve = this.driveCurve;
-        flt.connect(ws);
-        ws.connect(g);
-      } else {
-        flt.connect(g);
-      }
+      flt.connect(ws);
+      ws.connect(g);
       g.connect(this.musicBus);
-      g.connect(this.delayNode);
+      if (!palmMuted) g.connect(this.delayNode);
 
-      for (const m of midiNotes) {
+      const notes = [midiNotes[0], midiNotes[0] + 7, midiNotes[0] + 12];
+      notes.forEach((m, idx) => {
         const osc = ctx.createOscillator();
-        osc.type = style === "synthwave" ? "sawtooth" : "triangle";
+        osc.type = "sawtooth";
         osc.frequency.setValueAtTime(m2f(m), t);
-        osc.detune.value = (Math.random() - 0.5) * 10;
+        osc.detune.value = (idx - 1) * 7;
         osc.connect(flt);
         osc.start(t);
-        osc.stop(t + dur + 0.04);
-      }
+        osc.stop(t + dur + 0.03);
+      });
     }
 
-    _playLead(ctx, t, freq, dur, style) {
-      const o1 = ctx.createOscillator();
-      const o2 = ctx.createOscillator();
+    _playOrchHit(ctx, t, rootMidi) {
+      // Classic 90s Mortal Kombat dramatic orchestral brass/string stab!
+      const notes = [rootMidi - 12, rootMidi, rootMidi + 7, rootMidi + 12, rootMidi + 15];
       const flt = ctx.createBiquadFilter();
-      const g = ctx.createGain();
-
-      o1.type = style === "celtic" ? "triangle" : "sawtooth";
-      o2.type = style === "synthwave" ? "square" : "sawtooth";
-      o1.frequency.setValueAtTime(freq, t);
-      o2.frequency.setValueAtTime(freq, t);
-      o2.detune.value = style === "synthwave" ? 9 : 6;
-
       flt.type = "lowpass";
-      flt.frequency.setValueAtTime(style === "celtic" ? 3600 : 2800, t);
-      flt.frequency.exponentialRampToValueAtTime(950, t + dur);
-
+      flt.frequency.setValueAtTime(4200, t);
+      flt.frequency.exponentialRampToValueAtTime(850, t + 0.42);
+      const g = ctx.createGain();
       g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.085, t + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-
-      o1.connect(flt);
-      o2.connect(flt);
-      if (style === "rock" || style === "industrial") {
-        const ws = ctx.createWaveShaper();
-        ws.curve = this.driveCurve;
-        flt.connect(ws);
-        ws.connect(g);
-      } else {
-        flt.connect(g);
-      }
+      g.gain.linearRampToValueAtTime(0.11, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+      flt.connect(g);
       g.connect(this.musicBus);
       g.connect(this.delayNode);
+      notes.forEach((m, i) => {
+        const o = ctx.createOscillator();
+        o.type = i % 2 === 0 ? "sawtooth" : "square";
+        o.frequency.setValueAtTime(m2f(m), t);
+        o.detune.value = (i - 2) * 6;
+        o.connect(flt);
+        o.start(t);
+        o.stop(t + 0.48);
+      });
+    }
+
+    _playMKLead(ctx, t, freq, dur, vol = 0.09) {
+      // 90s Arcade Mortal Kombat Detuned Supersaw Lead
+      const flt = ctx.createBiquadFilter();
+      flt.type = "lowpass";
+      flt.frequency.setValueAtTime(3800, t);
+      flt.frequency.exponentialRampToValueAtTime(1100, t + dur);
+      flt.Q.value = 2.4;
+
+      const ws = ctx.createWaveShaper();
+      ws.curve = this.driveCurve;
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+      flt.connect(ws);
+      ws.connect(g);
+      g.connect(this.musicBus);
+      g.connect(this.delayNode);
+
+      [-11, 0, 11].forEach((det) => {
+        const o = ctx.createOscillator();
+        o.type = "sawtooth";
+        o.frequency.setValueAtTime(freq, t);
+        o.detune.value = det;
+        o.connect(flt);
+        o.start(t);
+        o.stop(t + dur + 0.03);
+      });
+    }
+
+    _playBagpipeLead(ctx, t, midiNote, dur, graceNote = false, vol = 0.095) {
+      // Authentic Scottish Highland Bagpipe Chanter: nasal double-reed formant stack + grace-note flick!
+      const freq = m2f(midiNote);
+      const o1 = ctx.createOscillator();
+      const o2 = ctx.createOscillator();
+      o1.type = "sawtooth";
+      o2.type = "square";
+
+      if (graceNote) {
+        const graceFreq = m2f(midiNote + 5);
+        o1.frequency.setValueAtTime(graceFreq, t);
+        o1.frequency.setValueAtTime(freq, t + 0.024);
+        o2.frequency.setValueAtTime(graceFreq, t);
+        o2.frequency.setValueAtTime(freq, t + 0.024);
+      } else {
+        o1.frequency.setValueAtTime(freq, t);
+        o2.frequency.setValueAtTime(freq, t);
+      }
+      o2.detune.value = 5;
+
+      // Dual nasal reed formant filters (gives unmistakable Highland chanter bite!)
+      const f1 = ctx.createBiquadFilter();
+      f1.type = "bandpass";
+      f1.frequency.value = 1050;
+      f1.Q.value = 2.2;
+
+      const f2 = ctx.createBiquadFilter();
+      f2.type = "bandpass";
+      f2.frequency.value = 2350;
+      f2.Q.value = 2.8;
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.012);
+      g.gain.setValueAtTime(vol * 0.9, t + Math.max(0.02, dur * 0.78));
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+      o1.connect(f1);
+      o1.connect(f2);
+      o2.connect(f2);
+      f1.connect(g);
+      f2.connect(g);
+      g.connect(this.musicBus);
+      g.connect(this.delayNode);
+
       o1.start(t);
       o2.start(t);
       o1.stop(t + dur + 0.03);
       o2.stop(t + dur + 0.03);
+    }
+
+    _startDrone(ctx, rootMidi) {
+      this._stopDrone();
+      const g = ctx.createGain();
+      g.gain.value = 0.0001; // Swells in smoothly during Chorus & Climax!
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 620;
+      lp.Q.value = 1.6;
+      lp.connect(g);
+      g.connect(this.musicBus);
+
+      const oscs = [rootMidi, rootMidi + 7, rootMidi - 12].map((m, idx) => {
+        const o = ctx.createOscillator();
+        o.type = idx === 2 ? "triangle" : "sawtooth";
+        o.frequency.value = m2f(m);
+        o.detune.value = (idx - 1) * 4;
+        o.connect(lp);
+        o.start();
+        return o;
+      });
+      this.droneNodes = oscs;
+      this.droneGain = g;
+    }
+
+    _stopDrone() {
+      if (this.droneNodes) {
+        this.droneNodes.forEach((o) => { try { o.stop(); } catch (_) {} });
+        this.droneNodes = null;
+      }
+      this.droneGain = null;
+    }
+
+    setMusicIntensity(high) {
+      this.highIntensity = Boolean(high);
     }
 
     // --- LAYERED STUDIO COMBAT SFX HELPERS ---
@@ -671,10 +937,16 @@ window.FightGame = window.FightGame || {};
 
     _runClipSequence(clipIds, onDone, fallbackText) {
       let idx = 0;
-      if (this.mp3Player) this.mp3Player.volume = 0.24; // Duck music cleanly while announcer speaks
+      if (this.mp3Player) this.mp3Player.volume = 0.24;
+      if (this.musicBus && this.ctx) {
+        this.musicBus.gain.setTargetAtTime(0.28, this.ctx.currentTime, 0.05);
+      }
       const finishSeq = () => {
         this._activeAnnouncer = null;
         if (this.mp3Player) this.mp3Player.volume = 0.56;
+        if (this.musicBus && this.ctx) {
+          this.musicBus.gain.setTargetAtTime(0.76, this.ctx.currentTime, 0.08);
+        }
         if (onDone) setTimeout(onDone, 240);
         if (this._announcerQueue.length > 0) {
           const next = this._announcerQueue.shift();
@@ -774,52 +1046,118 @@ window.FightGame = window.FightGame || {};
       const tr = TRACKS[trackId] || TRACKS.bonk;
       const stepSec = 60 / tr.bpm / 4; // 16th-note step duration
       this.musicStep = 0;
+      this._startDrone(ctx, tr.droneRoot || 45);
 
       const tick = () => {
         if (this.musicMuted || this.muted || !this.ctx) return;
         const t = this.ctx.currentTime + 0.02;
-        const step64 = this.musicStep % 64;
-        const bar = Math.floor(step64 / 16);
-        const s16 = step64 % 16;
-        const chord = tr.chords[bar];
+        const step256 = this.musicStep % 256; // 16-bar full song cycle!
+        const section = Math.floor(step256 / 64); // 0=Verse, 1=Chorus, 2=Breakdown, 3=Climax
+        const step64 = step256 % 64;
+        const bar = Math.floor(step64 / 16); // 0..3 within section
+        const s16 = step64 % 16; // 0..15 within bar
+
+        const isChorus = section === 1 || section === 3 || this.highIntensity;
+        const isBreakdown = section === 2 && !this.highIntensity;
+        const chords = isChorus && tr.chordsB ? tr.chordsB : tr.chords;
+        const chord = chords[bar];
         const root = chord[0];
 
-        // 1. Drums
-        const isKick =
-          s16 === 0 ||
-          s16 === 8 ||
-          (tr.style === "industrial" && (s16 === 4 || s16 === 12 || s16 === 14)) ||
-          (tr.style === "rock" && s16 === 10) ||
-          (tr.style === "celtic" && (s16 === 6 || s16 === 10));
-        if (isKick) {
-          this._playKick(this.ctx, t, tr.style === "industrial" ? 0.38 : 0.3);
-          if (s16 % 4 === 0) this.lastBeatTime = performance.now();
-        }
-        if (s16 === 4 || s16 === 12) {
-          this._playSnare(this.ctx, t, tr.style === "synthwave" || tr.style === "industrial");
-        }
-        if (s16 % 2 === 0) {
-          this._playHat(this.ctx, t, s16 === 14, s16 % 4 === 0 ? 0.055 : 0.032);
+        // Smoothly swell authentic Scottish bagpipe drone during Chorus / Breakdown / Climax
+        if (this.droneGain && s16 === 0) {
+          const targetDrone =
+            section === 3 || this.highIntensity ? 0.036 : section === 1 || section === 2 ? 0.026 : 0.008;
+          this.droneGain.gain.setTargetAtTime(targetDrone, t, 0.25);
         }
 
-        // 2. Chord Pad / Rhythm Guitar on bar downbeats (and off-beat stabs on industrial/celtic)
-        if (s16 === 0) {
-          this._playPadChord(this.ctx, t, chord, stepSec * 15.5, tr.style);
-        } else if ((tr.style === "celtic" || tr.style === "rock") && s16 === 8) {
-          this._playPadChord(this.ctx, t, chord, stepSec * 6, tr.style);
+        // Section transition Crash Cymbal & 90s MK Orchestra Hit!
+        if (step64 === 0) {
+          this._playCrash(this.ctx, t, isChorus ? 0.2 : 0.13);
+          if (section === 1 || section === 3) {
+            this._playOrchHit(this.ctx, t, root);
+          }
         }
 
-        // 3. Driving Bassline
+        // 1. Drums — 90s Mortal Kombat Four-on-the-Floor + Highland War-Drum Fills!
+        const isFillBar = bar === 3 && s16 >= 12;
+        if (isFillBar) {
+          // Rolling Highland war-drum tom fill into the next section!
+          const tomPitch = [148, 130, 108, 86][s16 - 12];
+          this._playTom(this.ctx, t, tomPitch, 0.28);
+          if (s16 === 12 || s16 === 14) this._playSnare(this.ctx, t, true, false);
+        } else if (isBreakdown) {
+          // Tribal Highland War-Drum Breakdown cadence
+          if (s16 === 0 || s16 === 3 || s16 === 6 || s16 === 10) {
+            this._playKick(this.ctx, t, 0.4);
+            if (s16 === 0) this.lastBeatTime = performance.now();
+          }
+          if (s16 === 4 || s16 === 12 || (bar === 3 && s16 % 2 === 0)) {
+            this._playSnare(this.ctx, t, true, false);
+          }
+          if (s16 === 2 || s16 === 8 || s16 === 14) {
+            this._playTom(this.ctx, t, s16 === 8 ? 96 : 122, 0.2);
+          }
+        } else {
+          // Full-throttle MK Techno-Metal beat!
+          const isKick =
+            s16 === 0 ||
+            s16 === 4 ||
+            s16 === 8 ||
+            s16 === 12 ||
+            (isChorus && (s16 === 14 || s16 === 10));
+          if (isKick) {
+            this._playKick(this.ctx, t, isChorus ? 0.44 : 0.36);
+            if (s16 % 4 === 0) this.lastBeatTime = performance.now();
+          }
+          if (s16 === 4 || s16 === 12) {
+            this._playSnare(this.ctx, t, true, isChorus);
+          }
+          // Driving 16th hi-hats (extra frantic in Climax / High Intensity!)
+          if (section === 3 || this.highIntensity || s16 % 2 === 0) {
+            const isOpen = s16 === 2 || s16 === 6 || s16 === 10 || s16 === 14;
+            this._playHat(this.ctx, t, isOpen && s16 === 14, s16 % 4 === 2 ? 0.07 : 0.036);
+          }
+        }
+
+        // 2. Crunchy Distorted Power Chords (palm-muted chugs on Verse, ringing wall on Chorus)
+        if (!isBreakdown) {
+          if (isChorus && (s16 === 0 || s16 === 8)) {
+            this._playPowerChord(this.ctx, t, chord, stepSec * 7.2, false);
+          } else if (!isChorus && (s16 === 0 || s16 === 3 || s16 === 6 || s16 === 8 || s16 === 12)) {
+            this._playPowerChord(this.ctx, t, chord, stepSec * 1.6, true);
+          }
+        }
+
+        // 3. Sidechain-Pumped MK Octave Techno Bassline
         const bo = tr.bassOffsets[s16];
-        if (bo !== null && bo !== undefined) {
-          this._playBass(this.ctx, t, m2f(root - 12 + bo), stepSec * 1.4, tr.style);
+        if (bo !== null && bo !== undefined && (!isBreakdown || s16 % 2 === 0)) {
+          this._playBass(this.ctx, t, m2f(root - 12 + bo), stepSec * 1.25, tr.style, s16 % 4 === 0);
         }
 
-        // 4. Melodic Lead Riff (plays on 8th notes from 32-step melody)
-        if (step64 % 2 === 0) {
-          const leadNote = tr.lead[(step64 / 2) % tr.lead.length];
-          if (leadNote > 0) {
-            this._playLead(this.ctx, t, m2f(leadNote), stepSec * 2.4, tr.style);
+        // 4. Melodic Lead Layers (MK Supersaw + Authentic Scottish Highland Bagpipe Chanter!)
+        if (isBreakdown) {
+          const arpNote = tr.breakdownArp[s16 % tr.breakdownArp.length];
+          if (arpNote > 0) {
+            this._playMKLead(this.ctx, t, m2f(arpNote), stepSec * 1.4, 0.068);
+          }
+        } else if (step64 % 2 === 0) {
+          const idx8 = (step64 / 2) % 32;
+          const vNote = tr.verseLead[idx8];
+          const pNote = tr.chorusPipes[idx8];
+          const grace = s16 === 0 || s16 === 8;
+
+          if (section === 0 && !this.highIntensity) {
+            // Verse: Razor-sharp 90s Mortal Kombat supersaw hook
+            if (vNote > 0) this._playMKLead(this.ctx, t, m2f(vNote), stepSec * 2.1, 0.088);
+          } else if (section === 1 && !this.highIntensity) {
+            // Chorus: Soaring Scottish Highland Bagpipe Chanter anthem!
+            if (pNote > 0) this._playBagpipeLead(this.ctx, t, pNote, stepSec * 2.6, grace, 0.105);
+          } else {
+            // Peak Climax / Final Round Overdrive: Bagpipe Chanter + MK Supersaw Unison!
+            if (pNote > 0) {
+              this._playBagpipeLead(this.ctx, t, pNote, stepSec * 2.5, grace, 0.098);
+              this._playMKLead(this.ctx, t, m2f(pNote - 12), stepSec * 2.1, 0.068);
+            }
           }
         }
 
@@ -835,6 +1173,7 @@ window.FightGame = window.FightGame || {};
         clearInterval(this.musicTimer);
         this.musicTimer = null;
       }
+      this._stopDrone();
     }
 
     stopMusic() {
