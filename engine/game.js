@@ -385,9 +385,43 @@ window.FightGame = window.FightGame || {};
 
     _stepFatality(p1, p2) {
       this.darken = Math.min(0.68, this.darken + 0.03);
-      this.phaseTimer--;
       const victim = this.finishLoserSlot !== null ? this.fighters[this.finishLoserSlot] : (p1.state === "dead" || p1.state === "dizzy" ? p1 : p2);
       const winner = victim === p1 ? p2 : p1;
+
+      // Dramatic walk-to-distance before executing the Fatality so the shot is framed cleanly!
+      if (this.fatalityReposition) {
+        const rep = this.fatalityReposition;
+        rep.frames++;
+        const dx = rep.targetX - winner.x;
+        const speed = 12.5;
+        if (Math.abs(dx) <= speed || rep.frames >= rep.maxFrames) {
+          winner.x = rep.targetX;
+          winner.vx = 0;
+          winner.facing = victim.x >= winner.x ? 1 : -1;
+          winner.state = "fatality";
+          winner.pose = "special";
+          this.fatalityReposition = null;
+          if (this._pendingFatalityCinematic) {
+            const pfc = this._pendingFatalityCinematic;
+            const newDir = victim.x >= winner.x ? 1 : -1;
+            if (pfc.dir !== undefined) pfc.dir = newDir;
+            if (pfc.type === "stoveKick") pfc.x = winner.x + newDir * 110;
+            this.fatalityCinematic = pfc;
+            this._pendingFatalityCinematic = null;
+          }
+        } else {
+          winner.x += Math.sign(dx) * speed;
+          winner.vx = 0;
+          winner.facing = victim.x >= winner.x ? 1 : -1;
+          winner.state = "walk";
+          winner.stateFrame = (winner.stateFrame || 0) + 1;
+        }
+        victim.update(null, winner, this);
+        this._updateCamera();
+        return;
+      }
+
+      this.phaseTimer--;
       const fc = this.fatalityCinematic;
 
       if (fc && fc.type === "forklift") {
@@ -1339,49 +1373,81 @@ window.FightGame = window.FightGame || {};
       this.matchStats[winner.slot].score += Math.round((useSecondary ? 25000 : 20000) * (this.diffMultiplier || 1));
 
       const eff = fatDef.effect;
-      const dir = loser.x >= winner.x ? 1 : -1;
+      const stageW = this.stage.stageWidth;
+      const margin = 125;
+
+      // Compute ideal cinematic framing distance for this Fatality
+      const meleeEffects = new Set(["fryingPan", "yoghurtScoop"]);
+      const wideEffects = new Set([
+        "forklift", "motorbike", "avalancheDrop", "packAttackFatality",
+        "nailPinup", "penaltyKick", "paradiseVolley", "zoomiesStampede"
+      ]);
+      const idealDist = meleeEffects.has(eff) ? 215 : wideEffects.has(eff) ? 440 : 380;
+      const curSide = winner.x <= loser.x ? -1 : 1; // -1 = winner is left of loser, +1 = right
+      let targetX = loser.x + curSide * idealDist;
+      // If winner's side is too cramped against the wall, check if the opposite side has much more room
+      if (targetX < margin || targetX > stageW - margin) {
+        const clampedCur = Math.max(margin, Math.min(stageW - margin, targetX));
+        const altX = Math.max(margin, Math.min(stageW - margin, loser.x - curSide * idealDist));
+        targetX = Math.abs(altX - loser.x) > Math.abs(clampedCur - loser.x) + 60 ? altX : clampedCur;
+      }
+
+      const needsWalk = Math.abs(winner.x - targetX) > 28;
+      const finalWinnerX = needsWalk ? targetX : winner.x;
+      const dir = loser.x >= finalWinnerX ? 1 : -1;
+
+      let cin = null;
       if (eff === "forklift") {
-        this.fatalityCinematic = { type: "forklift", dir, x: dir === 1 ? -180 : this.stage.stageWidth + 180, y: this.stage.floorY, forkLiftY: 0, stage: "approach", frame: 0 };
+        cin = { type: "forklift", dir, x: dir === 1 ? -180 : stageW + 180, y: this.stage.floorY, forkLiftY: 0, stage: "approach", frame: 0 };
         this.emitSound("engineRev");
       } else if (eff === "motorbike") {
-        this.fatalityCinematic = { type: "motorbike", dir, x: dir === 1 ? -220 : this.stage.stageWidth + 220, y: this.stage.floorY, stage: "approach", frame: 0 };
+        cin = { type: "motorbike", dir, x: dir === 1 ? -220 : stageW + 220, y: this.stage.floorY, stage: "approach", frame: 0 };
         this.emitSound("motoRev");
       } else if (eff === "flueDrop") {
-        this.fatalityCinematic = { type: "flueDrop", x: loser.x, y: this.stage.floorY, dropY: -360, stage: "lock", frame: 0 };
+        cin = { type: "flueDrop", x: loser.x, y: this.stage.floorY, dropY: -360, stage: "lock", frame: 0 };
       } else if (eff === "cakeDrop" || eff === "homewaresDrop") {
-        this.fatalityCinematic = { type: eff, x: loser.x, y: this.stage.floorY, dropY: -300, stage: "drop", frame: 0 };
+        cin = { type: eff, x: loser.x, y: this.stage.floorY, dropY: -300, stage: "drop", frame: 0 };
         if (eff === "cakeDrop") this.emitSound("cashRegister");
       } else if (eff === "fryingPan") {
-        this.fatalityCinematic = { type: "fryingPan", dir, x: loser.x, y: this.stage.floorY, angle: -1.65, stage: "swing", frame: 0 };
+        cin = { type: "fryingPan", dir, x: loser.x, y: this.stage.floorY, angle: -1.65, stage: "swing", frame: 0 };
         this.emitSound("whooshHeavy");
       } else if (eff === "ctrlAltDelete") {
-        this.fatalityCinematic = { type: "ctrlAltDelete", x: loser.x, y: this.stage.floorY, stage: "lock", frame: 0 };
+        cin = { type: "ctrlAltDelete", x: loser.x, y: this.stage.floorY, stage: "lock", frame: 0 };
       } else if (eff === "avalancheDrop") {
-        this.fatalityCinematic = { type: "avalancheDrop", dir, x: dir === 1 ? -240 : this.stage.stageWidth + 240, y: this.stage.floorY, stage: "approach", frame: 0 };
+        cin = { type: "avalancheDrop", dir, x: dir === 1 ? -240 : stageW + 240, y: this.stage.floorY, stage: "approach", frame: 0 };
         this.emitSound("whooshHeavy");
       } else if (eff === "bigGreenEgg") {
-        this.fatalityCinematic = { type: "bigGreenEgg", x: loser.x, y: this.stage.floorY, dropY: -320, stage: "drop", frame: 0 };
+        cin = { type: "bigGreenEgg", x: loser.x, y: this.stage.floorY, dropY: -320, stage: "drop", frame: 0 };
       } else if (eff === "yoghurtScoop") {
-        this.fatalityCinematic = { type: "yoghurtScoop", dir, x: loser.x, y: this.stage.floorY, progress: 0, stage: "swing", frame: 0 };
+        cin = { type: "yoghurtScoop", dir, x: loser.x, y: this.stage.floorY, progress: 0, stage: "swing", frame: 0 };
         this.emitSound("whooshHeavy");
       } else if (eff === "writtenOff") {
-        this.fatalityCinematic = { type: "writtenOff", x: loser.x, y: this.stage.floorY, dropY: -360, stage: "lock", frame: 0 };
+        cin = { type: "writtenOff", x: loser.x, y: this.stage.floorY, dropY: -360, stage: "lock", frame: 0 };
       } else if (eff === "finalAudit") {
-        this.fatalityCinematic = { type: "finalAudit", x: loser.x, y: this.stage.floorY, dropY: -340, stage: "lock", frame: 0 };
+        cin = { type: "finalAudit", x: loser.x, y: this.stage.floorY, dropY: -340, stage: "lock", frame: 0 };
       } else if (eff === "chandelierDrop") {
-        this.fatalityCinematic = { type: "chandelierDrop", x: loser.x, y: this.stage.floorY, dropY: -360, stage: "lock", frame: 0 };
+        cin = { type: "chandelierDrop", x: loser.x, y: this.stage.floorY, dropY: -360, stage: "lock", frame: 0 };
       } else if (eff === "packAttackFatality") {
-        this.fatalityCinematic = { type: "packAttackFatality", leftX: -120, rightX: this.stage.stageWidth + 120, y: this.stage.floorY, stage: "approach", frame: 0 };
+        cin = { type: "packAttackFatality", leftX: -120, rightX: stageW + 120, y: this.stage.floorY, stage: "approach", frame: 0 };
       } else if (eff === "stoveKick") {
-        this.fatalityCinematic = { type: "stoveKick", dir, x: winner.x + dir * 110, y: this.stage.floorY, dropY: -280, stage: "drop", frame: 0 };
+        cin = { type: "stoveKick", dir, x: finalWinnerX + dir * 110, y: this.stage.floorY, dropY: -280, stage: "drop", frame: 0 };
       } else if (eff === "bsod" || eff === "accountFrozen") {
-        this.fatalityCinematic = { type: eff, x: loser.x, y: this.stage.floorY, stage: "freeze", frame: 0 };
+        cin = { type: eff, x: loser.x, y: this.stage.floorY, stage: "freeze", frame: 0 };
       } else if (eff === "nailPinup" || eff === "penaltyKick" || eff === "paradiseVolley" || eff === "zoomiesStampede") {
-        this.fatalityCinematic = { type: eff, dir, x: loser.x, y: this.stage.floorY, color: fatDef.color, stage: "rush", frame: 0 };
+        cin = { type: eff, dir, x: loser.x, y: this.stage.floorY, color: fatDef.color, stage: "rush", frame: 0 };
       } else if (eff === "viralRain" || eff === "toolboxStorm" || eff === "clearanceStamp" || eff === "postmanDelivery") {
-        this.fatalityCinematic = { type: eff, x: loser.x, y: this.stage.floorY, dropY: -340, color: fatDef.color, stage: "drop", frame: 0 };
-      } else {
+        cin = { type: eff, x: loser.x, y: this.stage.floorY, dropY: -340, color: fatDef.color, stage: "drop", frame: 0 };
+      }
+
+      if (needsWalk) {
+        winner.state = "walk";
+        this.fatalityReposition = { targetX, frames: 0, maxFrames: 30 };
         this.fatalityCinematic = null;
+        this._pendingFatalityCinematic = cin;
+      } else {
+        this.fatalityReposition = null;
+        this._pendingFatalityCinematic = null;
+        this.fatalityCinematic = cin;
       }
 
       this.emitBanner(useSecondary ? "FATALITY II!" : "FATALITY!", `${winner.def.name} — ${fatDef.name}`, 150);
