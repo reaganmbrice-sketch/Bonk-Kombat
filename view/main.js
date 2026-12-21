@@ -696,29 +696,27 @@ window.FightGame = window.FightGame || {};
       tile.onclick = () => {
         if (lockedSecret) {
           sound.play("block");
-          if (!p1Locked) selectedP1 = idx;
+          if (mode === "STORY" || !p1Locked) selectedP1 = idx;
           else if (!p2Locked) selectedP2 = idx;
           renderFighterSelect();
           return;
         }
+        // Highlight the clicked fighter so the player can freely inspect stats & moves before continuing!
         if (mode === "STORY") {
           selectedP1 = idx;
-          p1Locked = true;
-          storyStep = 0;
-          activeStory = FG.buildStoryRun(f.id);
-          sound.announceClip(f.id);
-          showScreen("STORY_CARD");
-          return;
-        }
-        if (!p1Locked) {
+          p1Locked = false;
+          sound.play("whoosh");
+        } else if (!p1Locked) {
           selectedP1 = idx;
-          p1Locked = true;
-          sound.announceClip(f.id);
+          sound.play("whoosh");
         } else if (!p2Locked) {
           selectedP2 = idx;
-          p2Locked = true;
-          sound.announceClip(f.id);
-          checkBothLocked();
+          sound.play("whoosh");
+        } else {
+          // If both already locked, tapping a tile lets you swap P2 cleanly
+          p2Locked = false;
+          selectedP2 = idx;
+          sound.play("whoosh");
         }
         renderFighterSelect();
       };
@@ -726,28 +724,39 @@ window.FightGame = window.FightGame || {};
     });
 
     const hint = $("select-status-hint");
+    const contBtn = $("btn-to-arena");
     if (mode === "STORY") {
-      hint.textContent = "Pick your hero (Blue) and press SPACE / J / Controller A to begin Story Mode";
+      hint.textContent = f1LockedSecret
+        ? "Locked mystery fighter — beat Story Mode to unlock!"
+        : "Browse fighters to view stats, then click START STORY → (or press SPACE / A)";
+      contBtn.textContent = "START STORY →";
+      contBtn.classList.toggle("hidden", f1LockedSecret);
     } else if (!p1Locked) {
-      hint.textContent = "P1 (Blue): Use A/D or Stick, then press SPACE / J / A to lock in";
+      hint.textContent = f1LockedSecret
+        ? "Locked mystery fighter — pick an unlocked fighter for P1"
+        : "Browse fighters to view stats, then click CONFIRM P1 → (or press SPACE / A)";
+      contBtn.textContent = "CONFIRM P1 →";
+      contBtn.classList.toggle("hidden", f1LockedSecret);
     } else if (!p2Joined && !p2Locked) {
-      hint.textContent = "Pick Opponent (Red) with A/D & SPACE — or P2 press ENTER / START to join!";
+      hint.textContent = f2LockedSecret
+        ? "Locked mystery fighter — pick an unlocked opponent"
+        : "Pick Opponent to view stats, then click CHOOSE ARENA → (or P2 press ENTER / START)";
+      contBtn.textContent = "CHOOSE ARENA →";
+      contBtn.classList.toggle("hidden", f2LockedSecret);
     } else if (p2Joined && !p2Locked) {
-      hint.textContent = "P2 (Red): Use Arrow Keys or P2 Stick, then press ENTER / NUM1 / A to lock in";
+      hint.textContent = "P2 (Red): Browse fighters, then press ENTER / NUM1 / A or click CHOOSE ARENA →";
+      contBtn.textContent = "CHOOSE ARENA →";
+      contBtn.classList.toggle("hidden", f2LockedSecret);
     } else {
-      hint.textContent = "Fighters Locked! Advancing to Arena Select...";
+      hint.textContent = "Matchup Ready! Press SPACE / A or click CHOOSE ARENA →";
+      contBtn.textContent = "CHOOSE ARENA →";
+      contBtn.classList.remove("hidden");
     }
-    $("btn-to-arena").classList.toggle("hidden", !(p1Locked && p2Locked) || mode === "STORY");
   }
 
   function checkBothLocked() {
-    if (p1Locked && p2Locked) {
-      setTimeout(() => {
-        if (screen === "FIGHTER_SELECT" && p1Locked && p2Locked) {
-          showScreen("ARENA_SELECT");
-        }
-      }, 260);
-    }
+    // Wait for explicit Continue / Confirm button press so players can review stats before Arena Select
+    renderFighterSelect();
   }
 
   // --- STORY LADDER CARD ---
@@ -1183,7 +1192,8 @@ window.FightGame = window.FightGame || {};
           p2Locked = true;
           sound.announceClip(FG.DATA.FIGHTERS[selectedP2].id);
           renderFighterSelect();
-          checkBothLocked();
+        } else if (p1Locked && p2Locked) {
+          showScreen("ARENA_SELECT");
         }
       } else if (player === 2) {
         if (!p2Joined) {
@@ -1582,7 +1592,32 @@ window.FightGame = window.FightGame || {};
 
   $("btn-title-continue").onclick = () => confirmAction(1);
   $("btn-back-title").onclick = () => showScreen("TITLE");
-  $("btn-to-arena").onclick = () => showScreen("ARENA_SELECT");
+  $("btn-to-arena").onclick = () => {
+    const f1Sel = FG.DATA.FIGHTERS[selectedP1];
+    const f2Sel = FG.DATA.FIGHTERS[selectedP2];
+    if (mode === "STORY") {
+      if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
+      p1Locked = true;
+      storyStep = 0;
+      activeStory = FG.buildStoryRun(f1Sel.id);
+      sound.announceClip(f1Sel.id);
+      showScreen("STORY_CARD");
+      return;
+    }
+    if (!p1Locked) {
+      if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
+      p1Locked = true;
+      sound.announceClip(f1Sel.id);
+      renderFighterSelect();
+      return;
+    }
+    if (!p2Locked) {
+      if (f2Sel.secret && !isFighterUnlocked(f2Sel.id)) { sound.play("block"); return; }
+      p2Locked = true;
+      sound.announceClip(f2Sel.id);
+    }
+    showScreen("ARENA_SELECT");
+  };
   $("btn-back-fighters").onclick = () => showScreen("FIGHTER_SELECT");
   $("btn-fight").onclick = () => startFight();
   $("btn-story-quit").onclick = () => showScreen("TITLE");
