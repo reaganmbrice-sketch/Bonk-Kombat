@@ -995,15 +995,25 @@ window.FightGame = window.FightGame || {};
         const audio = new Audio(`assets/audio/announcer/${id}.wav`);
         audio.volume = 1.0;
         this._activeAnnouncer = audio;
-        audio.onended = playNext;
-        audio.onerror = () => {
-          if (fallbackText) this._speak(fallbackText, 0.78, 0.92, finishSeq);
-          else finishSeq();
+        let done = false;
+        let watchdog = null;
+        const nextOrFinish = (useFallback) => {
+          if (done) return;
+          done = true;
+          if (watchdog) { clearTimeout(watchdog); watchdog = null; }
+          if (this._activeAnnouncer === audio) this._activeAnnouncer = null;
+          if (useFallback && fallbackText) this._speak(fallbackText, 0.78, 0.92, finishSeq);
+          else if (useFallback) finishSeq();
+          else playNext();
         };
-        audio.play().catch(() => {
-          if (fallbackText) this._speak(fallbackText, 0.78, 0.92, finishSeq);
-          else finishSeq();
-        });
+        // Mobile Safari/Chrome safety watchdog: never let a stalled <audio> clip soft-lock ROUND_END!
+        watchdog = setTimeout(() => {
+          try { audio.pause(); } catch (_) {}
+          nextOrFinish(false);
+        }, 3200);
+        audio.onended = () => nextOrFinish(false);
+        audio.onerror = () => nextOrFinish(true);
+        audio.play().catch(() => nextOrFinish(true));
       };
       playNext();
     }

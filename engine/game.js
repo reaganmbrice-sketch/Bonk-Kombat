@@ -265,7 +265,9 @@ window.FightGame = window.FightGame || {};
         p2.update(null, p1, this);
         this._updateDepthOrder(p1, p2);
         this._resolveKOSeparation(p1, p2);
-        const speaking = this.callbacks.isAnnouncing ? this.callbacks.isAnnouncing() : false;
+        this.roundEndElapsed = (this.roundEndElapsed || 0) + 1;
+        const speaking =
+          this.roundEndElapsed < 250 && this.callbacks.isAnnouncing ? this.callbacks.isAnnouncing() : false;
         if (speaking) {
           // Keep at least a 0.7s victory-pose beat AFTER the announcer finishes speaking!
           this.phaseTimer = Math.max(this.phaseTimer, 42);
@@ -273,6 +275,7 @@ window.FightGame = window.FightGame || {};
           this.phaseTimer--;
         }
         if (this.phaseTimer <= 0 && !speaking) {
+          this.roundEndElapsed = 0;
           if (this.mode === "PRACTICE") {
             this._startRound();
             return;
@@ -1316,7 +1319,16 @@ window.FightGame = window.FightGame || {};
 
       const winner = p1.health > 0 ? p1 : p2;
       const loser = winner === p1 ? p2 : p1;
-      this.triggerDramaticSlowMo(34, 0.25, 1.16, loser.x, loser.y - 165);
+      const impactX = (winner.x + loser.x) * 0.5;
+      // Epic Tekken / SF6 Slow-Motion Knockout Hit-Freeze + Dramatic Zoom + Impact Burst!
+      this.hitstop = 14;
+      this.shake = 22;
+      this.superFlash = 14;
+      this.superFlashColor = "#ef4444";
+      this.triggerDramaticSlowMo(74, 0.17, 1.28, impactX, loser.y - 175);
+      this.emitEffect("fatalityBurst", loser.x, loser.y - 165, loser.def.palette.blood || "#b80f0a");
+      this.emitEffect("block", loser.x, loser.y - 170, "#fef08a", 28);
+      this.emitSound("hitHeavy");
 
       const isMatchPoint = this.wins[winner.slot] + 1 >= this.roundsToWin;
       if (FG.Diag) {
@@ -1344,7 +1356,10 @@ window.FightGame = window.FightGame || {};
         this.emitBanner(isHer ? "FINISH HER!" : "FINISH HIM!", "", 75);
         this.emitSound(isHer ? "finishHer" : "finishHim");
       } else {
+        const koDir = loser.x >= winner.x ? 1 : -1;
         loser.state = "dead";
+        loser.vx = koDir * 10.5;
+        loser.vy = -12.5;
         winner.state = "victory";
         this._finishRound(winner.slot, false);
       }
@@ -1513,6 +1528,7 @@ window.FightGame = window.FightGame || {};
 
       this.phase = "ROUND_END";
       this.phaseTimer = 140;
+      this.roundEndElapsed = 0;
       if (FG.Diag) {
         FG.Diag.log("ROUND", `END winner=P${winSlot + 1}(${winner.def.name}) flawless=${flawless} wins=[${this.wins.join(",")}]`);
       }
