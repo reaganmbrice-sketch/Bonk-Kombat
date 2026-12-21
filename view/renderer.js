@@ -2186,6 +2186,120 @@ window.FightGame = window.FightGame || {};
         return;
       }
 
+      if (fc.type === "nailPinup") {
+        // Bob's Secondary Fatality: NAILGUN PIN-UP! High-speed steel nails + tracer streaks + timber target!
+        const sx = fc.startX !== undefined ? fc.startX : fc.x - fc.dir * 380;
+        const firedCount = Math.min(7, Math.floor(fc.frame / 9) + 1);
+        ctx.save();
+        // Timber framing board behind victim
+        if (fc.stage !== "impact") {
+          ctx.fillStyle = "rgba(120, 53, 15, 0.85)";
+          ctx.strokeStyle = "#fde047";
+          ctx.lineWidth = 3;
+          ctx.fillRect(fc.x - 16, fc.y - 340, 32, 340);
+          ctx.strokeRect(fc.x - 16, fc.y - 340, 32, 340);
+        }
+        // Rapid-fire flying nails + embedded nails pinning the silhouette
+        for (let i = 0; i < firedCount; i++) {
+          const age = fc.frame - i * 9;
+          const prog = Math.min(1, Math.max(0, age / 7));
+          const ny = fc.y - 295 + (i % 6) * 44;
+          const nx = sx + fc.dir * 85 + (fc.x - (sx + fc.dir * 85)) * prog;
+          // Bright metallic tracer streak
+          if (prog < 1) {
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            const tg = ctx.createLinearGradient(nx - fc.dir * 120, ny, nx, ny);
+            tg.addColorStop(0, "rgba(254, 240, 138, 0)");
+            tg.addColorStop(1, "rgba(254, 240, 138, 0.95)");
+            ctx.strokeStyle = tg;
+            ctx.lineWidth = i === 6 ? 9 : 4;
+            ctx.beginPath();
+            ctx.moveTo(nx - fc.dir * 120, ny);
+            ctx.lineTo(nx, ny);
+            ctx.stroke();
+            ctx.restore();
+          }
+          // Steel framing nail body & head
+          ctx.save();
+          ctx.translate(nx, ny);
+          ctx.scale(fc.dir, 1);
+          const len = i === 6 ? 86 : 48;
+          ctx.fillStyle = i === 6 ? "#facc15" : "#e2e8f0";
+          ctx.fillRect(-len, i === 6 ? -5 : -2.5, len, i === 6 ? 10 : 5);
+          ctx.fillStyle = i === 6 ? "#fef08a" : "#94a3b8";
+          ctx.fillRect(-len - 6, i === 6 ? -12 : -7, 7, i === 6 ? 24 : 14);
+          ctx.restore();
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (fc.type === "penaltyKick" || fc.type === "paradiseVolley") {
+        // Neil's PENALTY SHOOTOUT! & Fraser's PARADISE VOLLEY!
+        const isCeltic = fc.type === "paradiseVolley";
+        const ballImg = this.assets.getProp(isCeltic ? "celtic_ball" : "football");
+        const sx = fc.startX !== undefined ? fc.startX : fc.x - fc.dir * 400;
+        const glowColor = isCeltic ? "rgba(34, 197, 94, 0.85)" : "rgba(59, 130, 246, 0.85)";
+        const trailFade = isCeltic ? "rgba(34, 197, 94, 0)" : "rgba(59, 130, 246, 0)";
+        ctx.save();
+        // Stadium goalposts behind the victim for Penalty Shootout / Celtic floodlight beams for Paradise Volley
+        if (fc.stage !== "impact") {
+          ctx.strokeStyle = isCeltic ? "rgba(74, 222, 128, 0.72)" : "rgba(255, 255, 255, 0.82)";
+          ctx.lineWidth = 6;
+          ctx.strokeRect(fc.x - 115, fc.y - 330, 230, 330);
+          ctx.strokeStyle = isCeltic ? "rgba(74, 222, 128, 0.22)" : "rgba(255, 255, 255, 0.22)";
+          ctx.lineWidth = 1.5;
+          for (let gx = fc.x - 90; gx <= fc.x + 90; gx += 30) {
+            ctx.beginPath(); ctx.moveTo(gx, fc.y - 330); ctx.lineTo(gx, fc.y); ctx.stroke();
+          }
+          for (let gy = fc.y - 300; gy < fc.y; gy += 30) {
+            ctx.beginPath(); ctx.moveTo(fc.x - 115, gy); ctx.lineTo(fc.x + 115, gy); ctx.stroke();
+          }
+        }
+        // Volley of blazing footballs rocketing from kicker to victim!
+        const totalBalls = isCeltic ? 6 : 5;
+        const stepEvery = Math.floor(58 / totalBalls);
+        for (let i = 0; i < totalBalls; i++) {
+          const age = fc.frame - i * stepEvery;
+          if (age < 0 || age > 16) continue;
+          const prog = Math.min(1, age / 10);
+          const isFinal = i === totalBalls - 1;
+          const arcY = Math.sin(prog * Math.PI) * (isCeltic ? -85 : -42);
+          const targetY = fc.y - 115 - (i % 3) * 65;
+          const bx = sx + fc.dir * 70 + (fc.x - (sx + fc.dir * 70)) * prog;
+          const by = fc.y - 75 + (targetY - (fc.y - 75)) * prog + arcY;
+          // Blazing comet trail
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          const tg = ctx.createLinearGradient(bx - fc.dir * 130, by, bx, by);
+          tg.addColorStop(0, trailFade);
+          tg.addColorStop(1, glowColor);
+          ctx.strokeStyle = tg;
+          ctx.lineWidth = isFinal ? 46 : 26;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(bx - fc.dir * 130, by);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+          ctx.restore();
+          // Spinning photorealistic ball
+          ctx.save();
+          ctx.translate(bx, by);
+          ctx.rotate(fc.frame * 0.42 * fc.dir);
+          const size = isFinal ? 96 : 64;
+          if (ballImg) {
+            ctx.drawImage(ballImg, -size / 2, -size / 2, size, size);
+          } else {
+            ctx.fillStyle = isCeltic ? "#22c55e" : "#ffffff";
+            ctx.beginPath(); ctx.arc(0, 0, size / 2, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.restore();
+        }
+        ctx.restore();
+        return;
+      }
+
       if (fc.type === "zoomiesStampede") {
         // Bella's Secondary Fatality: ZOOMIES STAMPEDE! Swirling carrots & golden dog treats!
         const carrotImg = this.assets.getProp("carrot");

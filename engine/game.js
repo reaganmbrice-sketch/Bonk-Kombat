@@ -1434,7 +1434,7 @@ window.FightGame = window.FightGame || {};
       } else if (eff === "bsod" || eff === "accountFrozen") {
         cin = { type: eff, x: loser.x, y: this.stage.floorY, stage: "freeze", frame: 0 };
       } else if (eff === "nailPinup" || eff === "penaltyKick" || eff === "paradiseVolley" || eff === "zoomiesStampede") {
-        cin = { type: eff, dir, x: loser.x, y: this.stage.floorY, color: fatDef.color, stage: "rush", frame: 0 };
+        cin = { type: eff, dir, startX: finalWinnerX, x: loser.x, y: this.stage.floorY, color: fatDef.color, stage: "rush", frame: 0 };
       } else if (eff === "viralRain" || eff === "toolboxStorm" || eff === "clearanceStamp" || eff === "postmanDelivery") {
         cin = { type: eff, x: loser.x, y: this.stage.floorY, dropY: -340, color: fatDef.color, stage: "drop", frame: 0 };
       }
