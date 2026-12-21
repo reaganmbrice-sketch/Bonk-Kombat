@@ -220,14 +220,31 @@ window.FightGame = window.FightGame || {};
         return { held, pressed };
       }
 
-      // 3) During Finish Him, walk in and perform fatality
+      // 3) During Finish Him, briefly pause menacingly then execute Fatality 1 or Secret Fatality 2!
       if (game.phase === "FINISH_HIM" && opponent.state === "dizzy") {
-        if (dist > 180) {
-          held[forwardKey] = true;
-        } else {
+        if (!this._aiFatalityChosen) {
+          this._aiFatalityChosen = Math.random() < 0.35 ? "fat2" : "fat1";
+          this._aiFatalityDelay = 20;
+        }
+        if (this._aiFatalityDelay > 0) {
+          this._aiFatalityDelay--;
+          return { held, pressed };
+        }
+        if (this._aiFatalityChosen === "fat2") {
+          // Trigger Secondary Fatality (Down + Special)
+          held.down = true;
+          held.special = true;
           pressed.special = true;
+        } else {
+          // Trigger Primary Fatality: hold Special for 1 frame, then release next frame!
+          if (!self.fatalityHoldFrames) {
+            held.special = true;
+            pressed.special = true;
+          }
         }
         return { held, pressed };
+      } else {
+        this._aiFatalityChosen = null;
       }
 
       // 4) REACTIVE BLOCKING (High/Low aware + Flow-Breaking + Occasional Just-Parry!)
