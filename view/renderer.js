@@ -953,12 +953,22 @@ window.FightGame = window.FightGame || {};
       }
 
       if (f.state === "idle") {
-        // Classic Mortal Kombat 4-step animated fighting stance bounce!
+        // Smooth 2-pose Sheet C bounce (same camera/stance — never mixes Sheet A angle!)
         if (has("idle_2") && has("idle_3")) {
-          const seq = ["idle", "idle_2", "idle_3", "idle_2"];
-          const speedDiv = f.battleWear > 0.5 ? 9 : 11; // Faster breathing cadence when battered
-          const key = seq[Math.floor((this.tick + f.slot * 9) / speedDiv) % seq.length];
-          return { img: has(key) || this.assets.getFighterPose(id, "idle"), key };
+          const cycle = f.battleWear > 0.5 ? 40 : 48; // ~0.8s smooth breathing rhythm
+          const ph = (this.tick + f.slot * 17) % cycle;
+          const half = cycle / 2;
+          const key = ph < half ? "idle_2" : "idle_3";
+          const nextKey = ph < half ? "idle_3" : "idle_2";
+          const blendFrames = 6;
+          const distToFlip = ph < half ? half - ph : cycle - ph;
+          const blendAlpha = distToFlip <= blendFrames ? 1 - distToFlip / (blendFrames + 1) : 0;
+          return {
+            img: has(key),
+            key,
+            blendImg: blendAlpha > 0 ? has(nextKey) : null,
+            blendAlpha
+          };
         }
         return { img: this.assets.getFighterPose(id, "idle"), key: "idle" };
       }
@@ -1277,7 +1287,23 @@ window.FightGame = window.FightGame || {};
             : spriteImg;
 
         const litImg = this._renderLitSprite(baseSprite, f, stageLight, engine);
-        ctx.drawImage(litImg, 0, 0, litImg._litW, litImg._litH, -drawW * anchorX, -drawH + (f.def.sprites?.offsetY || 0), drawW, drawH);
+        const offsetY = f.def.sprites?.offsetY || 0;
+        if (resolved.blendImg && resolved.blendAlpha > 0.01 && f.ultimateAuraFrames <= 0) {
+          // Smooth 6-frame cross-dissolve between idle_2 & idle_3 so stance bounce is silky-smooth!
+          const bSprite = resolved.blendImg;
+          const bPxScale = refHeight ? (f.stats.height * cfgScale) / refHeight : drawH / Math.max(1, bSprite.height);
+          const bW = bSprite.width * bPxScale;
+          const bH = bSprite.height * bPxScale;
+          const litBlend = this._renderLitSprite(bSprite, f, stageLight, engine);
+          ctx.save();
+          ctx.globalAlpha = 1 - resolved.blendAlpha * 0.85;
+          ctx.drawImage(litImg, 0, 0, litImg._litW, litImg._litH, -drawW * anchorX, -drawH + offsetY, drawW, drawH);
+          ctx.globalAlpha = resolved.blendAlpha;
+          ctx.drawImage(litBlend, 0, 0, litBlend._litW, litBlend._litH, -bW * anchorX, -bH + offsetY, bW, bH);
+          ctx.restore();
+        } else {
+          ctx.drawImage(litImg, 0, 0, litImg._litW, litImg._litH, -drawW * anchorX, -drawH + offsetY, drawW, drawH);
+        }
 
         // Occasional sweat/exhaustion mist when heavily battered (Tier 3)
         if (dmgTier === 3 && f.ultimateAuraFrames <= 0 && this.tick % 16 === f.slot * 8) {

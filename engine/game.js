@@ -775,12 +775,24 @@ window.FightGame = window.FightGame || {};
 
       if (this.phaseTimer <= 0) {
         this.fatalityCinematic = null;
+        winner.state = "victory";
+        // Classic Mortal Kombat pacing: slam the iconic "FATALITY!" banner & callout AFTER the kill!
+        if (this.activeFatalityMeta) {
+          this.emitBanner(this.activeFatalityMeta.title, this.activeFatalityMeta.sub, 130);
+          if (this.callbacks.onAnnounce) {
+            this.callbacks.onAnnounce(["fatality"]);
+          } else {
+            this.emitSound("fatality");
+          }
+          this.activeFatalityMeta = null;
+        }
         if (this.mode === "PRACTICE") {
-          this._startRound();
+          this.phase = "ROUND_END";
+          this.phaseTimer = 95;
           return;
         }
         this.phase = "ROUND_END";
-        this.phaseTimer = 95;
+        this.phaseTimer = 115;
       }
       this._updateCamera();
     }
@@ -1450,7 +1462,13 @@ window.FightGame = window.FightGame || {};
         this.fatalityCinematic = cin;
       }
 
-      this.emitBanner(useSecondary ? "FATALITY II!" : "FATALITY!", `${winner.def.name} — ${fatDef.name}`, 150);
+      // True Mortal Kombat pacing: keep the arena 100% unobstructed during the Fatality!
+      // Announce the Fatality name now, then slam the big "FATALITY!" banner AFTER the kill finishes.
+      this.activeFatalityMeta = {
+        title: useSecondary ? "FATALITY II!" : "FATALITY!",
+        sub: `${winner.def.name} — ${fatDef.name}`
+      };
+      this.spawnCallout(fatDef.name.toUpperCase(), winner.x, winner.y - 315, fatDef.color || "#fde047");
       const fatClips = {
         forklift: "forklift_certified",
         flueDrop: "flue_drop",
@@ -1478,9 +1496,9 @@ window.FightGame = window.FightGame || {};
         accountFrozen: "account_frozen"
       };
       if (fatClips[eff] && this.callbacks.onAnnounce) {
-        this.callbacks.onAnnounce(["fatality", fatClips[eff]]);
+        this.callbacks.onAnnounce([fatClips[eff]]);
       } else {
-        this.emitSound("fatality");
+        this.emitSound("gong");
       }
     }
 
