@@ -572,11 +572,13 @@ window.FightGame = window.FightGame || {};
     $("p1-preview-name").textContent = f1LockedSecret ? "???" : f1.name;
     $("p1-preview-title").textContent = f1LockedSecret ? "SECRET FIGHTER" : f1.title;
     $("p1-preview-kit").innerHTML = f1LockedSecret
-      ? `<b>🔒 LOCKED MYSTERY FIGHTER</b><br>Complete <b>STORY MODE</b> (all 6 stages)<br>to permanently unlock!`
+      ? `<div class="kit-locked-msg"><b>🔒 LOCKED MYSTERY FIGHTER</b><br>Complete <b>STORY MODE</b> (all 6 stages) to permanently unlock!</div>`
       : renderStatBars(f1) +
-        `<b>50%:</b> ${f1.specials.projectile.name}<br>` +
-        `<b>100%:</b> ${f1.superMove?.name || "SUPER"}<br>` +
-        `<b>Fatality:</b> ${f1.fatality.name}`;
+        `<div class="kit-list">` +
+        `<div class="kit-row"><span class="kit-badge sp">50%</span><span class="kit-val">${f1.specials.projectile.name}</span></div>` +
+        `<div class="kit-row"><span class="kit-badge sup">100%</span><span class="kit-val">${f1.superMove?.name || "SUPER"}</span></div>` +
+        `<div class="kit-row"><span class="kit-badge fat">FATALITY</span><span class="kit-val">${f1.fatality.name}</span></div>` +
+        `</div>`;
     const p1SpriteEl = $("p1-preview-sprite");
     const p1CrestEl = $("p1-mystery-crest");
     p1SpriteEl.classList.remove("secret-silhouette");
@@ -604,9 +606,11 @@ window.FightGame = window.FightGame || {};
       $("p2-preview-name").textContent = f1LockedSecret ? "LOCKED" : meta.subtitle;
       $("p2-preview-title").textContent = "6-STAGE HIGHLAND TOUR";
       $("p2-preview-kit").innerHTML =
-        `<b>Stages 1–2:</b> Novice → Easy<br>` +
-        `<b>Stages 3–4:</b> Medium → Tough<br>` +
-        `<b>Stages 5–6:</b> Hard → Final Boss`;
+        `<div class="kit-list">` +
+        `<div class="kit-row"><span class="kit-badge tier1">S1–2</span><span class="kit-val">Novice → Easy</span></div>` +
+        `<div class="kit-row"><span class="kit-badge tier2">S3–4</span><span class="kit-val">Medium → Tough</span></div>` +
+        `<div class="kit-row"><span class="kit-badge fat">S5–6</span><span class="kit-val">Hard → Final Boss</span></div>` +
+        `</div>`;
       if (p2SpriteWrap) p2SpriteWrap.classList.add("hidden");
       if (storyTowerEl) {
         storyTowerEl.classList.remove("hidden");
@@ -639,11 +643,13 @@ window.FightGame = window.FightGame || {};
       $("p2-preview-name").textContent = f2LockedSecret ? "???" : f2.name;
       $("p2-preview-title").textContent = f2LockedSecret ? "SECRET FIGHTER" : f2.title;
       $("p2-preview-kit").innerHTML = f2LockedSecret
-        ? `<b>🔒 LOCKED MYSTERY FIGHTER</b><br>Complete <b>STORY MODE</b> (all 6 stages)<br>to permanently unlock!`
+        ? `<div class="kit-locked-msg"><b>🔒 LOCKED MYSTERY FIGHTER</b><br>Complete <b>STORY MODE</b> (all 6 stages) to permanently unlock!</div>`
         : renderStatBars(f2) +
-          `<b>50%:</b> ${f2.specials.projectile.name}<br>` +
-          `<b>100%:</b> ${f2.superMove?.name || "SUPER"}<br>` +
-          `<b>Fatality:</b> ${f2.fatality.name}`;
+          `<div class="kit-list">` +
+          `<div class="kit-row"><span class="kit-badge sp">50%</span><span class="kit-val">${f2.specials.projectile.name}</span></div>` +
+          `<div class="kit-row"><span class="kit-badge sup">100%</span><span class="kit-val">${f2.superMove?.name || "SUPER"}</span></div>` +
+          `<div class="kit-row"><span class="kit-badge fat">FATALITY</span><span class="kit-val">${f2.fatality.name}</span></div>` +
+          `</div>`;
       const p2SpriteEl = $("p2-preview-sprite");
       const p2CrestEl = $("p2-mystery-crest");
       p2SpriteEl.classList.remove("secret-silhouette");
