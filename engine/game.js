@@ -281,7 +281,7 @@ window.FightGame = window.FightGame || {};
           this.finishLockFrames--;
           if (this.finishLockFrames === 0) {
             const finishText = fLoser.def.pronoun === "her" ? "FINISH HER!" : "FINISH HIM!";
-            this.emitBanner(finishText, "TAP FATALITY (1) · HOLD FATALITY (2)", 150);
+            this.emitBanner(finishText, fWinner.def.fatality.inputHint, 140);
           }
           p1.update(null, p2, this);
           p2.update(null, p1, this);
