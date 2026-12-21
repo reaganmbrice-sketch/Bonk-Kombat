@@ -555,8 +555,8 @@ window.FightGame = window.FightGame || {};
             ? "PRACTICE MODE"
             : `1P ARCADE (${difficulty.toUpperCase()})`;
 
-    const f1LockedSecret = f1.secret && !isFighterUnlocked(f1.id);
-    const f2LockedSecret = f2.secret && !isFighterUnlocked(f2.id);
+    const f1LockedSecret = Boolean(f1.secret && !isFighterUnlocked(f1.id));
+    const f2LockedSecret = Boolean(f2.secret && !isFighterUnlocked(f2.id));
 
     $("p1-preview-name").textContent = f1LockedSecret ? "???" : f1.name;
     $("p1-preview-title").textContent = f1LockedSecret ? "SECRET FIGHTER" : f1.title;
@@ -566,9 +566,18 @@ window.FightGame = window.FightGame || {};
         `<b>50%:</b> ${f1.specials.projectile.name}<br>` +
         `<b>100%:</b> ${f1.superMove?.name || "SUPER"}<br>` +
         `<b>Fatality:</b> ${f1.fatality.name}`;
-    const p1Idle = assets.getFighterPose(f1.id, "idle");
-    if (p1Idle) $("p1-preview-sprite").src = p1Idle.src;
-    $("p1-preview-sprite").classList.toggle("secret-silhouette", f1LockedSecret);
+    const p1SpriteEl = $("p1-preview-sprite");
+    const p1CrestEl = $("p1-mystery-crest");
+    p1SpriteEl.classList.remove("secret-silhouette");
+    if (f1LockedSecret) {
+      p1SpriteEl.classList.add("hidden");
+      if (p1CrestEl) p1CrestEl.classList.remove("hidden");
+    } else {
+      const p1Idle = assets.getFighterPose(f1.id, "idle");
+      if (p1Idle) p1SpriteEl.src = p1Idle.src;
+      p1SpriteEl.classList.remove("hidden");
+      if (p1CrestEl) p1CrestEl.classList.add("hidden");
+    }
     $("p1-lock-badge").classList.toggle("hidden", !p1Locked);
 
     $("p2-role-label").textContent =
@@ -624,9 +633,18 @@ window.FightGame = window.FightGame || {};
           `<b>50%:</b> ${f2.specials.projectile.name}<br>` +
           `<b>100%:</b> ${f2.superMove?.name || "SUPER"}<br>` +
           `<b>Fatality:</b> ${f2.fatality.name}`;
-      const p2Idle = assets.getFighterPose(f2.id, "idle");
-      if (p2Idle) $("p2-preview-sprite").src = p2Idle.src;
-      $("p2-preview-sprite").classList.toggle("secret-silhouette", f2LockedSecret);
+      const p2SpriteEl = $("p2-preview-sprite");
+      const p2CrestEl = $("p2-mystery-crest");
+      p2SpriteEl.classList.remove("secret-silhouette");
+      if (f2LockedSecret) {
+        p2SpriteEl.classList.add("hidden");
+        if (p2CrestEl) p2CrestEl.classList.remove("hidden");
+      } else {
+        const p2Idle = assets.getFighterPose(f2.id, "idle");
+        if (p2Idle) p2SpriteEl.src = p2Idle.src;
+        p2SpriteEl.classList.remove("hidden");
+        if (p2CrestEl) p2CrestEl.classList.add("hidden");
+      }
     }
     $("p2-lock-badge").classList.toggle("hidden", !p2Locked);
 
@@ -638,9 +656,7 @@ window.FightGame = window.FightGame || {};
       tile.className = `portrait-tile${lockedSecret ? " is-locked-secret" : ""}`;
       const portrait = assets.getPortrait(f.id);
       if (lockedSecret) {
-        const idlePose = assets.getFighterPose(f.id, "idle");
         tile.innerHTML =
-          (idlePose ? `<img src="${idlePose.src}" alt="Secret Fighter" class="secret-silhouette secret-tile-pose" />` : "") +
           `<div class="secret-lock-overlay"><span class="secret-q">?</span><span class="secret-padlock">🔒</span></div>`;
       } else if (portrait) {
         tile.innerHTML = `<img src="${portrait.src}" alt="${f.name}" />`;
