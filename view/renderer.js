@@ -953,16 +953,16 @@ window.FightGame = window.FightGame || {};
       }
 
       if (f.state === "idle") {
-        // Smooth 2-pose Sheet C bounce (same camera/stance — never mixes Sheet A angle!)
+        // Time-based 2-pose Sheet C bounce (identical smooth pace on 60Hz mobile & 144Hz desktop!)
         if (has("idle_2") && has("idle_3")) {
-          const cycle = f.battleWear > 0.5 ? 40 : 48; // ~0.8s smooth breathing rhythm
-          const ph = (this.tick + f.slot * 17) % cycle;
-          const half = cycle / 2;
+          const cycleMs = f.battleWear > 0.5 ? 740 : 900; // ~0.9s natural MK breathing rhythm
+          const ph = (performance.now() + f.slot * 310) % cycleMs;
+          const half = cycleMs * 0.5;
           const key = ph < half ? "idle_2" : "idle_3";
           const nextKey = ph < half ? "idle_3" : "idle_2";
-          const blendFrames = 6;
-          const distToFlip = ph < half ? half - ph : cycle - ph;
-          const blendAlpha = distToFlip <= blendFrames ? 1 - distToFlip / (blendFrames + 1) : 0;
+          const blendMs = 95; // crisp ~95ms ease-in cross-fade
+          const distToFlip = ph < half ? half - ph : cycleMs - ph;
+          const blendAlpha = distToFlip <= blendMs ? 1 - distToFlip / blendMs : 0;
           return {
             img: has(key),
             key,
@@ -1289,14 +1289,14 @@ window.FightGame = window.FightGame || {};
         const litImg = this._renderLitSprite(baseSprite, f, stageLight, engine);
         const offsetY = f.def.sprites?.offsetY || 0;
         if (resolved.blendImg && resolved.blendAlpha > 0.01 && f.ultimateAuraFrames <= 0) {
-          // Smooth 6-frame cross-dissolve between idle_2 & idle_3 so stance bounce is silky-smooth!
+          // Keep base sprite at 100% opacity so fighters NEVER turn translucent during idle transitions!
           const bSprite = resolved.blendImg;
           const bPxScale = refHeight ? (f.stats.height * cfgScale) / refHeight : drawH / Math.max(1, bSprite.height);
           const bW = bSprite.width * bPxScale;
           const bH = bSprite.height * bPxScale;
           const litBlend = this._renderLitSprite(bSprite, f, stageLight, engine);
           ctx.save();
-          ctx.globalAlpha = 1 - resolved.blendAlpha * 0.85;
+          ctx.globalAlpha = 1;
           ctx.drawImage(litImg, 0, 0, litImg._litW, litImg._litH, -drawW * anchorX, -drawH + offsetY, drawW, drawH);
           ctx.globalAlpha = resolved.blendAlpha;
           ctx.drawImage(litBlend, 0, 0, litBlend._litW, litBlend._litH, -bW * anchorX, -bH + offsetY, bW, bH);
