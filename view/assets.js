@@ -112,8 +112,10 @@ window.FightGame = window.FightGame || {};
           for (const [pose, src] of Object.entries(f.sprites.poses)) {
             this.load(`fighter:${f.id}:${pose}`, src);
           }
-          // Optional custom Ultimate Form morph sprite (assets/fighters/<id>/ultimate.png)
-          this.load(`fighter:${f.id}:ultimate`, `assets/fighters/${f.id}/ultimate.png`);
+          // Preload Ultimate Form + Sheet C animated idle, true crouch & flying jump-kick poses
+          for (const extra of ["ultimate", "idle_2", "idle_3", "crouch_block", "crouch_punch", "crouch_kick", "jump_kick"]) {
+            this.load(`fighter:${f.id}:${extra}`, `assets/fighters/${f.id}/${extra}.png`);
+          }
         }
       }
       // Preload character-specific props (dogs, forklift, motorbike, weapons & fatalities)

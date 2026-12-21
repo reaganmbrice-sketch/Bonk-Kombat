@@ -953,7 +953,18 @@ window.FightGame = window.FightGame || {};
       }
 
       if (f.state === "idle") {
+        // Classic Mortal Kombat 4-step animated fighting stance bounce!
+        if (has("idle_2") && has("idle_3")) {
+          const seq = ["idle", "idle_2", "idle_3", "idle_2"];
+          const speedDiv = f.battleWear > 0.5 ? 9 : 11; // Faster breathing cadence when battered
+          const key = seq[Math.floor((this.tick + f.slot * 9) / speedDiv) % seq.length];
+          return { img: has(key) || this.assets.getFighterPose(id, "idle"), key };
+        }
         return { img: this.assets.getFighterPose(id, "idle"), key: "idle" };
+      }
+
+      if ((f.state === "block" || f.state === "blockstun") && f._crouchBlock && has("crouch_block")) {
+        return { img: has("crouch_block"), key: "crouch_block" };
       }
 
       if (f.state === "walk") {
@@ -965,22 +976,38 @@ window.FightGame = window.FightGame || {};
 
       if ((f.state === "attack" || f.state === "special") && f.currentMove) {
         const m = f.currentMove;
+        const M = FG.DATA.MOVES;
         const p = f.pose;
         const activeEnd = m.startup + m.active + 2; // brief 2-frame hold so impact reads crisply
 
+        // Dedicated Sheet C poses: true crouch punch, true crouch kick, and flying jump kick!
+        let impactKey = p;
         let windupKey = null;
-        if (p === "punch_high" || p === "punch_low" || p === "throw") windupKey = "punch_windup";
-        else if (p === "kick_high" || p === "kick_low" || p === "jump_kick") windupKey = "kick_chamber";
-        else if (p === "uppercut") windupKey = "uppercut_windup";
+        if ((m === M.lowPunch || p === "punch_low") && has("crouch_punch")) {
+          impactKey = "crouch_punch";
+          windupKey = has("crouch") ? "crouch" : null;
+        } else if ((m === M.lowKick || p === "kick_low") && has("crouch_kick")) {
+          impactKey = "crouch_kick";
+          windupKey = has("crouch") ? "crouch" : null;
+        } else if ((p === "jump_kick" || m === M.jumpHighKick || m === M.jumpLowKick) && has("jump_kick")) {
+          impactKey = "jump_kick";
+          windupKey = has("jump") ? "jump" : null;
+        } else if (p === "punch_high" || p === "punch_low" || p === "throw") {
+          windupKey = "punch_windup";
+        } else if (p === "kick_high" || p === "kick_low" || p === "jump_kick") {
+          windupKey = "kick_chamber";
+        } else if (p === "uppercut") {
+          windupKey = "uppercut_windup";
+        }
 
         if (f.stateFrame < m.startup) {
           if (windupKey && has(windupKey)) return { img: has(windupKey), key: windupKey };
-          return { img: this.assets.getFighterPose(id, p), key: p };
+          return { img: has(impactKey) || this.assets.getFighterPose(id, impactKey), key: impactKey };
         }
         if (f.stateFrame < activeEnd) {
-          return { img: this.assets.getFighterPose(id, p), key: p };
+          return { img: has(impactKey) || this.assets.getFighterPose(id, impactKey), key: impactKey };
         }
-        // Recovery: smoothly retract through windup, then settle back into idle (never re-trigger punch/kick!)
+        // Recovery: smoothly retract through windup, then settle cleanly
         if (windupKey && has(windupKey) && f.stateFrame < activeEnd + 5) {
           return { img: has(windupKey), key: windupKey };
         }
@@ -1177,39 +1204,40 @@ window.FightGame = window.FightGame || {};
           ctx.translate(0, -24);
           ctx.rotate(-Math.PI / 2);
         } else if (f.state === "idle") {
-          // Smooth breathing sway (heavier when battered!)
-          const fatigue = 1 + (f.battleWear || 0) * 1.1;
-          const breath = Math.sin(this.tick * (0.08 * fatigue) + f.slot) * (0.008 * fatigue);
-          ctx.scale(1 - breath * 0.5, 1 + breath);
+          // Only use procedural breathing stretch if fighter doesn't have Sheet C animated idle frames
+          if (!this.assets.images.get(`fighter:${f.def.id}:idle_2`)) {
+            const fatigue = 1 + (f.battleWear || 0) * 1.1;
+            const breath = Math.sin(this.tick * (0.08 * fatigue) + f.slot) * (0.008 * fatigue);
+            ctx.scale(1 - breath * 0.5, 1 + breath);
+          }
         } else if (f.state === "attack" && f.currentMove) {
-          // Distinct procedural posture for High vs Low attacks & Dive Kick (zero extra sprites needed!)
+          // Zero vertical squashing when dedicated crouch/jump poses exist!
           const m = f.currentMove;
           const M = FG.DATA.MOVES;
-          if (m === M.lowPunch) {
+          const hasDedicatedLow = poseKey === "crouch_punch" || poseKey === "crouch_kick" || poseKey === "crouch";
+          if (m === M.lowPunch && !hasDedicatedLow) {
             ctx.translate(8, 12);
             ctx.rotate(0.11);
             ctx.scale(1.03, 0.90);
           } else if (m === M.highPunch) {
-            ctx.translate(4, -3);
-            ctx.rotate(-0.02);
-          } else if (m === M.lowKick) {
+            ctx.translate(4, -2);
+          } else if (m === M.lowKick && !hasDedicatedLow) {
             ctx.translate(6, 15);
             ctx.rotate(0.14);
             ctx.scale(1.04, 0.88);
           } else if (m === M.highKick) {
-            ctx.translate(-5, -5);
-            ctx.rotate(-0.10);
-            ctx.scale(1.02, 1.03);
-          } else if (m === M.jumpLowKick || m.flair === "meteorSlam") {
+            ctx.translate(-4, -3);
+            ctx.rotate(-0.06);
+          } else if ((m === M.jumpLowKick || m.flair === "meteorSlam") && poseKey !== "jump_kick") {
             ctx.rotate(m.flair === "meteorSlam" ? 0.42 : 0.32);
+          } else if (m.flair === "meteorSlam") {
+            ctx.rotate(0.24);
           } else if (m.flair === "dashSlide") {
-            ctx.translate(16, 26);
-            ctx.rotate(-0.22);
-            ctx.scale(1.08, 0.84);
+            ctx.translate(16, 12);
+            ctx.rotate(-0.14);
           } else if (m.dashStyle) {
-            ctx.translate(14, -4);
-            ctx.rotate(0.14);
-            ctx.scale(1.06, 0.98);
+            ctx.translate(12, -2);
+            ctx.rotate(0.08);
           }
         }
 
@@ -1239,7 +1267,8 @@ window.FightGame = window.FightGame || {};
         }
 
         // Draw anchored to torso/pelvis pivot with real-time Stage Lighting & Energy Spill!
-        const anchorX = f.def.sprites?.anchors?.[poseKey] ?? 0.5;
+        const defaultAnchors = { crouch_punch: 0.36, crouch_kick: 0.32, crouch_block: 0.48, jump_kick: 0.42 };
+        const anchorX = f.def.sprites?.anchors?.[poseKey] ?? defaultAnchors[poseKey] ?? 0.5;
         const wear = f.battleWear || 0;
         const dmgTier = wear > 0.65 ? 3 : wear > 0.4 ? 2 : wear > 0.2 ? 1 : 0;
         const baseSprite =
