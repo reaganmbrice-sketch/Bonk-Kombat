@@ -56,7 +56,22 @@ window.FightGame = window.FightGame || {};
       this.lastTapTimer = 0;
       this.afterimages = [];
       this.squashFrames = 0;
+      this.impactShakeFrames = 0;
       this.hasBounced = false;
+    }
+
+    pushAfterimage(pose, life = 10, color = null) {
+      this.afterimages.push({
+        x: this.x,
+        y: this.y,
+        facing: this.facing,
+        pose: pose || this.pose,
+        life,
+        maxLife: life,
+        color: color || this.def.palette?.accent || "#60a5fa",
+        skew: this.dashFrames > 0 ? (this.dashDir === this.facing ? -0.10 : 0.08) : -0.06
+      });
+      while (this.afterimages.length > 3) this.afterimages.shift();
     }
 
     isGrounded() {
@@ -122,11 +137,20 @@ window.FightGame = window.FightGame || {};
       if (this.dashFrames > 0) {
         this.dashFrames--;
         if (this.dashFrames % 2 === 0) {
-          this.afterimages.push({ x: this.x, y: this.y, facing: this.facing, pose: this.pose, life: 10 });
+          this.pushAfterimage(this.pose, 10);
         }
-      } else if ((this.state === "special" || (this.state === "attack" && this.currentMove?.flair)) && this.stateFrame % 3 === 0) {
-        this.afterimages.push({ x: this.x, y: this.y, facing: this.facing, pose: this.pose, life: 9 });
+      } else if (
+        (this.state === "special" ||
+          (this.state === "attack" &&
+            (this.currentMove?.flair ||
+              this.currentMove === FG.DATA.MOVES.uppercut ||
+              this.currentMove === FG.DATA.MOVES.jumpKick ||
+              this.currentMove === FG.DATA.MOVES.jumpLowKick))) &&
+        this.stateFrame % 3 === 0
+      ) {
+        this.pushAfterimage(this.pose, 9);
       }
+      if (this.impactShakeFrames > 0) this.impactShakeFrames--;
       for (let i = this.afterimages.length - 1; i >= 0; i--) {
         this.afterimages[i].life--;
         if (this.afterimages[i].life <= 0) this.afterimages.splice(i, 1);
@@ -438,7 +462,7 @@ window.FightGame = window.FightGame || {};
           this.state = "idle";
           this.pose = "idle";
           this.vx = 0;
-          this.squashFrames = 7;
+          this.squashFrames = 5;
           game.emitEffect("dust", this.x, this.y - 4, "#cbd5e1", 6);
         }
         return;
@@ -605,11 +629,34 @@ window.FightGame = window.FightGame || {};
         return;
       }
 
-      // Crouch
+      // Crouch (with subtle 5-frame crouch transition squash anchored to feet)
       if (input.held.down) {
+        if (this.state !== "crouch") {
+          this.squashFrames = 5;
+        }
         this.state = "crouch";
         this.pose = "crouch";
         this.vx = 0;
+        this._applyPhysics(game.stage.stageWidth);
+        return;
+      }
+
+      // 1-Button Gamepad Dash Macro (L3 or Forward/Back + LB/L1)
+      if (input.pressed.dashBtn && this.dashFrames === 0) {
+        const macroDir = input.held.left ? -1 : input.held.right ? 1 : this.facing;
+        const isBackdash = macroDir !== this.facing;
+        this.dashFrames = 11;
+        this.dashDir = macroDir;
+        this.lastTapTimer = 0;
+        if (isBackdash) {
+          this.invulnFrames = Math.max(this.invulnFrames, 8);
+        }
+        this.state = "walk";
+        this.pose = "walk";
+        this.vx = macroDir * this.stats.walkSpeed * (isBackdash ? 2.85 : 2.65);
+        this.pushAfterimage(this.pose, 10);
+        game.emitSound("whoosh");
+        game.emitEffect("dust", this.x - macroDir * 24, this.y - 6, isBackdash ? "#93c5fd" : "#e2e8f0", 9);
         this._applyPhysics(game.stage.stageWidth);
         return;
       }
@@ -628,13 +675,14 @@ window.FightGame = window.FightGame || {};
           this.state = "walk";
           this.pose = "walk";
           this.vx = tapDir * this.stats.walkSpeed * (isBackdash ? 2.85 : 2.65);
+          this.pushAfterimage(this.pose, 10);
           game.emitSound("whoosh");
           game.emitEffect("dust", this.x - tapDir * 24, this.y - 6, isBackdash ? "#93c5fd" : "#e2e8f0", 9);
           this._applyPhysics(game.stage.stageWidth);
           return;
         }
         this.lastTapDir = tapDir;
-        this.lastTapTimer = 18;
+        this.lastTapTimer = 17; // ~280ms double-tap dash window
       }
 
       if (this.dashFrames > 0) {

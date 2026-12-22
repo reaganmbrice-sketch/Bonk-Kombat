@@ -1000,7 +1000,6 @@ window.FightGame = window.FightGame || {};
       if (!f.afterimages || !f.afterimages.length) return;
       const cfgScale = f.def.sprites?.scale || 1.0;
       const refHeight = f.def.sprites?.refHeight;
-      const accent = f.def.palette?.accent || "#60a5fa";
 
       for (const g of f.afterimages) {
         const img = this.assets.getFighterPose(f.def.id, g.pose || "walk_1");
@@ -1015,11 +1014,14 @@ window.FightGame = window.FightGame || {};
           drawW = drawH * (img.width / Math.max(1, img.height));
         }
         const anchorX = f.def.sprites?.anchors?.[g.pose] ?? 0.5;
+        const lifeRatio = Math.max(0, g.life / (g.maxLife || 12));
         ctx.save();
         ctx.translate(g.x, g.y);
         ctx.scale(g.facing, 1);
+        if (g.skew) ctx.transform(1, 0, g.skew, 1, 0, 0);
         ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = (g.life / 12) * 0.28;
+        ctx.globalAlpha = lifeRatio * 0.34;
+        ctx.filter = `drop-shadow(0 0 8px ${g.color || "#60a5fa"}) saturate(1.8) brightness(1.15)`;
         ctx.drawImage(img, -drawW * anchorX, -drawH + (f.def.sprites?.offsetY || 0), drawW, drawH);
         ctx.restore();
       }
@@ -1140,9 +1142,10 @@ window.FightGame = window.FightGame || {};
         ctx.globalAlpha = Math.max(0, 1 - f.dissolveProgress);
       }
 
-      // Dizzy wobble
+      // Dizzy wobble + Hitstop struck-fighter micro-shake
       const dizzyOffset = f.state === "dizzy" ? Math.sin(this.tick * 0.25) * 6 : 0;
-      ctx.translate(f.x + dizzyOffset, f.y);
+      const impactJitter = f.impactShakeFrames > 0 ? ((this.tick % 2 === 0 ? 1 : -1) * Math.min(6, f.impactShakeFrames + 2)) : 0;
+      ctx.translate(f.x + dizzyOffset + impactJitter, f.y);
 
       const flip = f.facing * (f.def.sprites?.facingRightByDefault === false ? -1 : 1);
       ctx.scale(flip, 1);
@@ -1218,9 +1221,27 @@ window.FightGame = window.FightGame || {};
           }
         }
 
+        // Subtle 4-6% vertical squash + horizontal stretch on jump landings & crouch transitions (anchored at feet!)
         if (f.squashFrames > 0) {
-          const sq = f.squashFrames / 7;
-          ctx.scale(1 + sq * 0.08, 1 - sq * 0.09);
+          const sq = Math.min(1, f.squashFrames / 5);
+          ctx.scale(1 + sq * 0.055, 1 - sq * 0.055);
+        }
+
+        // Subtle kinetic forward lean (feet pinned at y=0) on dashes, lunging strikes, and throws
+        let kineticSkew = 0;
+        if (f.dashFrames > 0) {
+          kineticSkew = f.dashDir === f.facing ? -0.10 : 0.08;
+        } else if (f.state === "throw_active") {
+          kineticSkew = poseKey === "throw_slam" ? -0.10 : -0.06;
+        } else if (f.state === "attack" && f.currentMove) {
+          const m = f.currentMove;
+          const M = FG.DATA.MOVES;
+          if (m.dashStyle || m.flair === "dashSlide" || m === M.highPunch || m === M.uppercut) {
+            kineticSkew = -0.07;
+          }
+        }
+        if (kineticSkew !== 0) {
+          ctx.transform(1, 0, kineticSkew, 1, 0, 0);
         }
 
         if (f.hitFlash > 0) {

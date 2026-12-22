@@ -1765,11 +1765,27 @@ body.is-mobile .gamepad-status {
   font-size: clamp(16px, 4.2dvh, 24px);
   color: rgba(255, 255, 255, 0.55);
   pointer-events: none;
+  transition: color 0.06s, text-shadow 0.06s, transform 0.06s;
 }
-.dpad-dir.up { top: 8%; left: 50%; transform: translateX(-50%); }
-.dpad-dir.down { bottom: 8%; left: 50%; transform: translateX(-50%); }
-.dpad-dir.left { left: 9%; top: 50%; transform: translateY(-50%); }
-.dpad-dir.right { right: 9%; top: 50%; transform: translateY(-50%); }
+.dpad-dir.up { top: 6%; left: 50%; transform: translateX(-50%); }
+.dpad-dir.down { bottom: 6%; left: 50%; transform: translateX(-50%); }
+.dpad-dir.left { left: 7%; top: 50%; transform: translateY(-50%); }
+.dpad-dir.right { right: 7%; top: 50%; transform: translateY(-50%); }
+.dpad-diag {
+  position: absolute;
+  font-size: clamp(11px, 2.7dvh, 15px);
+  color: rgba(255, 255, 255, 0.36);
+  pointer-events: none;
+  transition: color 0.06s, text-shadow 0.06s;
+}
+.dpad-diag.ul { top: 17%; left: 17%; }
+.dpad-diag.ur { top: 17%; right: 17%; }
+.dpad-diag.dl { bottom: 17%; left: 17%; }
+.dpad-diag.dr { bottom: 17%; right: 17%; }
+.dpad-dir.active-seg, .dpad-diag.active-seg {
+  color: #fde047;
+  text-shadow: 0 0 10px rgba(250, 204, 21, 0.95), 0 0 20px rgba(245, 158, 11, 0.7);
+}
 .dpad-knob {
   width: 44%;
   height: 44%;
@@ -2493,3 +2509,47 @@ body.is-mobile .vs-emblem-img {
   height: 15px;
   cursor: pointer;
 }
+
+/* Title Screen PWA Install Button & iOS Tip */
+.title-install-btn {
+  position: absolute;
+  left: max(14px, env(safe-area-inset-left, 14px));
+  bottom: max(12px, env(safe-area-inset-bottom, 12px));
+  z-index: 6;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fef08a;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.12s, background 0.12s, border-color 0.12s;
+}
+.title-install-btn:hover {
+  background: rgba(180, 83, 9, 0.45);
+  border-color: #facc15;
+  transform: translateY(-1px);
+}
+.title-install-btn.hidden { display: none !important; }
+.ios-install-tip {
+  position: absolute;
+  left: 50%;
+  bottom: max(54px, env(safe-area-inset-bottom, 54px));
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  color: #fef9c3;
+  background: rgba(7, 8, 11, 0.92);
+  border: 1px solid rgba(250, 204, 21, 0.65);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+}
+.ios-install-tip.hidden { display: none !important; }

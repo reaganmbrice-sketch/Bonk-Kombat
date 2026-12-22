@@ -212,6 +212,9 @@ window.FightGame = window.FightGame || {};
 
       if (this.hitstop > 0) {
         this.hitstop--;
+        for (const f of this.fighters) {
+          if (f.impactShakeFrames > 0) f.impactShakeFrames--;
+        }
         return;
       }
 
@@ -1061,7 +1064,8 @@ window.FightGame = window.FightGame || {};
         this.emitEffect("dust", defender.x, this.stage.floorY - 4, "#e2e8f0", 16);
         this.emitSound("hitHeavy");
         this.shake = 15;
-        this.hitstop = 7;
+        this.hitstop = 5;
+        defender.impactShakeFrames = 5;
       }
 
       if (at.frame >= 24) {
@@ -1132,8 +1136,9 @@ window.FightGame = window.FightGame || {};
         if (FG.Diag) FG.Diag.log("COMBAT", `PARRY ${defender.def.name} parried ${attacker.def.name} (${move.name})`);
         attacker.lastMoveBlocked = true;
         attacker.flowStep = 0;
-        this.hitstop = 9;
+        this.hitstop = 5;
         this.shake = 7;
+        attacker.impactShakeFrames = 5;
         this.matchStats[defender.slot].blocks++;
         this.matchStats[defender.slot].score += 450;
         attacker.state = "hitstun";
@@ -1165,8 +1170,10 @@ window.FightGame = window.FightGame || {};
         this.matchStats[attacker.slot].maxCombo = Math.max(this.matchStats[attacker.slot].maxCombo, attacker.comboCount);
         this.matchStats[attacker.slot].score += 200 + (attacker.comboCount > 1 ? attacker.comboCount * 300 : 0);
         this.lastHitDamage = res.damage || 0;
-        this.hitstop = move.heavy ? 8 : 5;
-        this.shake = move.heavy ? 11 : 5;
+        const isHeavyImpact = !!(move.heavy || move.knockdown || move.launchY || move.isSuper);
+        this.hitstop = isHeavyImpact ? 5 : 3;
+        this.shake = isHeavyImpact ? 11 : 5;
+        defender.impactShakeFrames = this.hitstop;
         this.emitEffect("blood", hitX, hitY, defender.def.palette.blood, move.heavy ? 24 : 12);
         this.addFloorMark(defender.x + (Math.random() - 0.5) * 48, defender.def.palette.blood, move.heavy ? 26 : 15);
         this.emitSound(move.heavy ? "hitHeavy" : "hit");
@@ -1370,6 +1377,20 @@ window.FightGame = window.FightGame || {};
         const maxX = this.stage.stageWidth - margin;
         const startX = owner.x;
         const endX = Math.max(margin, Math.min(maxX, target.x + dir * 135));
+        for (let i = 0; i < 3; i++) {
+          const t = (i + 1) / 4;
+          owner.afterimages.push({
+            x: startX + (endX - startX) * t,
+            y: owner.y,
+            facing: dir,
+            pose: "jump_kick",
+            life: 9 + i * 2,
+            maxLife: 13,
+            color: "#fb923c",
+            skew: -0.14
+          });
+        }
+        while (owner.afterimages.length > 3) owner.afterimages.shift();
         owner.invulnFrames = Math.max(owner.invulnFrames, 10);
         owner.x = endX;
         owner.facing = target.x >= owner.x ? 1 : -1;
@@ -1379,6 +1400,8 @@ window.FightGame = window.FightGame || {};
         if (dist < 420 && target.isGrounded()) {
           const res = target.receiveHit({ ...cfg, type: "low", damage: 13, knockback: 8, hitstun: 20 }, dir, owner.stats.damageScale, this);
           if (res.hit && !res.blocked) {
+            this.hitstop = 4;
+            target.impactShakeFrames = 4;
             this.matchStats[owner.slot].hits++;
             this.emitEffect("blood", target.x, target.y - 110, target.def.palette.blood || "#b80f0a", 12);
             this.spawnCallout("ZOOMIE CROSS-UP!", owner.x, owner.y - 270, "#fb923c");

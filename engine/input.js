@@ -18,7 +18,8 @@ window.FightGame = window.FightGame || {};
     lowKick: ["KeyX"],
     special: ["KeyC"],
     throwBtn: ["KeyD"],
-    interact: ["Space", "ShiftLeft"]
+    interact: ["Space", "ShiftLeft"],
+    dashBtn: []
   };
 
   // Preset B: Arcade WASD (Default for 2P Local — zero collision with P2 Arrow Keys)
@@ -34,7 +35,8 @@ window.FightGame = window.FightGame || {};
     lowKick: ["KeyK"],
     special: ["KeyL"],
     throwBtn: ["KeyO"],
-    interact: ["Space", "ShiftLeft"]
+    interact: ["Space", "ShiftLeft"],
+    dashBtn: []
   };
 
   const P2_MAP = {
@@ -49,13 +51,14 @@ window.FightGame = window.FightGame || {};
     lowKick: ["Numpad2"],
     special: ["Numpad3"],
     throwBtn: ["NumpadEnter"],
-    interact: ["ShiftRight", "Numpad0"]
+    interact: ["ShiftRight", "Numpad0"],
+    dashBtn: []
   };
 
   const ACTIONS = [
     "left", "right", "up", "down", "block",
     "punch", "kick", "lowPunch", "lowKick",
-    "special", "throwBtn", "interact"
+    "special", "throwBtn", "interact", "dashBtn"
   ];
 
   const KEYBOARD_PRESETS = {
@@ -261,18 +264,30 @@ window.FightGame = window.FightGame || {};
         state.throwBtn = true;
       }
 
-      // Gamepad support (Xbox & PlayStation standard mapping)
+      // Gamepad support (Xbox & PlayStation standard mapping — Left Stick + D-Pad active simultaneously!)
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       const pad = pads[playerIndex];
       if (pad && pad.connected) {
         const axX = pad.axes[0] || 0;
         const axY = pad.axes[1] || 0;
-        if (axX < -0.35 || pad.buttons[14]?.pressed) state.left = true;
-        if (axX > 0.35 || pad.buttons[15]?.pressed) state.right = true;
-        if (axY < -0.45 || pad.buttons[12]?.pressed) state.up = true;
+        // Tuned analog stick release threshold: registers neutral as soon as |axX| < 0.40 for crisp double-tap dashes!
+        const stickLeft = axX <= -0.4;
+        const stickRight = axX >= 0.4;
+        if (stickLeft || pad.buttons[14]?.pressed) state.left = true;
+        if (stickRight || pad.buttons[15]?.pressed) state.right = true;
+        if (axY < -0.48 || pad.buttons[12]?.pressed) state.up = true;
         if (axY > 0.45 || pad.buttons[13]?.pressed) state.down = true;
-        if (pad.buttons[4]?.pressed || pad.buttons[5]?.pressed) state.block = true;
-        if (pad.buttons[5]?.pressed) state.interact = true;
+        const lbDown = !!pad.buttons[4]?.pressed;
+        const rbDown = !!pad.buttons[5]?.pressed;
+        const l3Down = !!pad.buttons[10]?.pressed;
+        // 1-Button Dash Macro: L3 (Left Stick click) OR Direction + LB/L1
+        if (l3Down) {
+          state.dashBtn = true;
+        } else if (lbDown && !rbDown && (state.left || state.right)) {
+          state.dashBtn = true;
+        }
+        if ((lbDown && !state.dashBtn) || rbDown) state.block = true;
+        if (rbDown) state.interact = true;
         if (pad.buttons[2]?.pressed) state.punch = true;    // X / Square = High Punch (upper-left)
         if (pad.buttons[3]?.pressed) state.kick = true;     // Y / Triangle = High Kick (top)
         if (pad.buttons[0]?.pressed) state.lowPunch = true; // A / Cross = Low Punch (bottom)

@@ -1,5 +1,24 @@
 # BONK KOMBAT — Changelog
 
+## v1.1.0 (2026-12-22) — Phase 3: Fast Loading, Canvas Motion Juice, 8-Way Hybrid Pad & Mobile PWA
+### Fast Character Select Loading & Asset Optimization
+- **WebP Fighter Sprite Conversion:** Batch-converted all 372 fighter combat sprites (`assets/fighters/*/*.png`) to high-quality transparent `.webp`, cutting payload size by **78.6%** (`40.75 MB` → `8.73 MB`).
+- **Two-Stage Preloading (`view/assets.js`):** Stage 1 immediately loads only the 12 portraits, 12 idle previews, and core blood decals so Title Screen and Fighter Select snap open instantly; Stage 2 priority-loads locked fighters/stage on demand and quietly trickles remaining assets via `requestIdleCallback`.
+
+### Animation Smoothing & Canvas Motion Juice
+- **Squash, Stretch & Kinetic Lean:** Added 5-frame foot-anchored vertical squash/horizontal stretch (4–6%) on jump landings and crouch transitions, plus subtle forward canvas skew (`ctx.transform`) on dashes, lunging strikes, and throws.
+- **Arcade Afterimage Trails:** Upgraded lightweight 3-ghost tinted afterimage ring buffer for dashes, uppercuts, jump kicks, 50% Specials, Ultimates, and Bella's Zoomie Cross-Up.
+- **Heavy-Hit Hitstop & Micro-Shake:** Crisp 3–5 frame impact freeze paired with struck-fighter micro-shake on heavy strikes, throws, specials, and counter parries.
+
+### 8-Way Hybrid Mobile Movement Pad & Gamepad Dash Tuning
+- **Unified 8-Way Hybrid Touch Pad:** Upgraded `#touch-dpad` with 4 cardinal arrows (`▲ ▼ ◀ ▶`), 4 diagonal pips (`↖ ↗ ↙ ↘`), active segment glow, direct perimeter tap-snap for effortless double-tap dashes, and smart arcade gate wedges (55° Left/Right, 36° Up to prevent accidental jumps).
+- **Gamepad Dash Tuning:** Kept Left Stick + D-Pad active simultaneously, tuned analog stick neutral release (`|axisX| < 0.40`), widened the double-tap dash window (`~280ms`), and added a 1-button Dash Macro (`L3` or `Direction + LB/L1`).
+
+### Mobile PWA Installation & Cache-First Service Worker
+- Generated `192×192` and `512×512` standard + maskable PWA icons in `assets/ui/icons/`.
+- Added `manifest.json` (`display: fullscreen`, `orientation: landscape`) and `sw.js` (`bonk-kombat-v1.1.0`: Cache-First for `assets/`, Network-First for HTML/JS/CSS).
+- Added a subtle Title Screen `📲 INSTALL APP` button (Android native install prompt + iOS Safari Share tip, auto-hidden when installed).
+
 ## v1.0.0 (2026-12-22) — Phase 2: Combat Depth, Sheet D & Control Ergonomics
 ### Sheet D Animations & Assets
 - Added **72 height-normalized Sheet D poses** (`grab`, `throw_hoist`, `throw_slam`, `grabbed`, `dizzy`, `parry`) for all 12 fighters.

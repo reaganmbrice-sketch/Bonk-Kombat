@@ -4,8 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Bonk Kombat" />
   <meta name="theme-color" content="#07080b" />
   <title>BONK KOMBAT</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="assets/ui/icons/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Cinzel:wght@700;900&family=Exo+2:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -117,13 +121,17 @@
     <div id="touch-controls" class="touch-controls hidden" aria-label="Touch Controls">
       <button type="button" id="touch-btn-pause" class="touch-pause-btn" aria-label="Pause">⏸</button>
 
-      <!-- Left Thumb: Smooth Multi-Touch Virtual Stick / D-Pad -->
+      <!-- Left Thumb: Unified 8-Way Hybrid Pad (Center Draggable Stick + 8 Interactive Perimeter Points) -->
       <div id="touch-dpad" class="touch-dpad">
         <div class="dpad-ring">
-          <span class="dpad-dir up">▲</span>
-          <span class="dpad-dir down">▼</span>
-          <span class="dpad-dir left">◀</span>
-          <span class="dpad-dir right">▶</span>
+          <span class="dpad-dir up" data-dir="up">▲</span>
+          <span class="dpad-dir down" data-dir="down">▼</span>
+          <span class="dpad-dir left" data-dir="left">◀</span>
+          <span class="dpad-dir right" data-dir="right">▶</span>
+          <span class="dpad-diag ul" data-dir="ul">↖</span>
+          <span class="dpad-diag ur" data-dir="ur">↗</span>
+          <span class="dpad-diag dl" data-dir="dl">↙</span>
+          <span class="dpad-diag dr" data-dir="dr">↘</span>
           <div id="touch-dpad-knob" class="dpad-knob"></div>
         </div>
       </div>
@@ -219,7 +227,9 @@
         <div id="btn-title-continue" class="title-hint-line">W / S OR D-PAD TO NAVIGATE · SPACE / A TO SELECT</div>
         <div id="gamepad-status" class="gamepad-status">KEYBOARD &amp; USB / BLUETOOTH CONTROLLERS SUPPORTED</div>
       </div>
-      <div id="title-version-badge" class="title-version-badge">v1.0.0</div>
+      <button type="button" id="btn-install-app" class="title-install-btn hidden">📲 INSTALL APP</button>
+      <div id="ios-install-tip" class="ios-install-tip hidden">Tap the Share button (⎋) → Add to Home Screen</div>
+      <div id="title-version-badge" class="title-version-badge">v1.1.0</div>
     </div>
 
     <!-- 2. FIGHTER SELECT SCREEN -->

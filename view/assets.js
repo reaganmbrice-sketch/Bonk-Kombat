@@ -1,7 +1,46 @@
-// Asset Manager: loads disk images from assets/ AND supports live browser uploads.
+// Asset Manager: Two-Stage Preloading (Instant Boot + On-Demand Priority + Idle Background Trickle)
 window.FightGame = window.FightGame || {};
 
 (function (FG) {
+  const EXTRA_POSES = [
+    "ultimate", "idle_2", "idle_3", "crouch_block", "crouch_punch", "crouch_kick", "jump_kick",
+    "grab", "throw_hoist", "throw_slam", "grabbed", "dizzy", "parry"
+  ];
+
+  const PROP_MANIFEST = [
+    ["prop:hera", "assets/props/chris/hera.png"],
+    ["prop:bear", "assets/props/chris/bear.png"],
+    ["prop:forklift", "assets/props/chris/forklift.png"],
+    ["prop:motorbike", "assets/props/bob/motorbike.png"],
+    ["prop:firelog", "assets/props/firelog.png"],
+    ["prop:cake", "assets/props/cake.png"],
+    ["prop:cushion", "assets/props/cushion.png"],
+    ["prop:football", "assets/props/football.png"],
+    ["prop:stove", "assets/props/stove_drop.png"],
+    ["prop:cake_drop", "assets/props/cake_drop.png"],
+    ["prop:homewares_drop", "assets/props/homewares_drop.png"],
+    ["prop:frying_pan", "assets/props/frying_pan.png"],
+    ["prop:snowboard", "assets/props/snowboard.png"],
+    ["prop:youtube_play", "assets/props/youtube_play.png"],
+    ["prop:celtic_ball", "assets/props/celtic_ball.png"],
+    ["prop:folding_ruler", "assets/props/folding_ruler.png"],
+    ["prop:big_green_egg", "assets/props/big_green_egg.png"],
+    ["prop:tools", "assets/props/tools.png"],
+    ["prop:bonk_parcel", "assets/props/bonk_parcel.png"],
+    ["prop:overdue_invoice", "assets/props/overdue_invoice.png"],
+    ["prop:chandelier", "assets/props/chandelier.png"],
+    ["prop:carrot", "assets/props/carrot.png"],
+    ["prop:dog_treat", "assets/props/dog_treat.png"],
+    ["prop:timber_frame", "assets/props/timber_frame.png"],
+    ["prop:framing_nail", "assets/props/framing_nail.png"],
+    ["prop:ice_block", "assets/props/ice_block.png"],
+    ["prop:clearance_stamp", "assets/props/clearance_stamp.png"],
+    ["prop:stove_rope_whip", "assets/props/stove_rope_whip.png"],
+    ["prop:spare_parts_barrage", "assets/props/spare_parts_barrage.png"],
+    ["prop:overdue_stamp", "assets/props/overdue_stamp.png"],
+    ["prop:barcode_scanner", "assets/props/barcode_scanner.png"]
+  ];
+
   // Dual-video seamless crossfade looper — hides the loop seam completely!
   class SeamlessVideoLoop {
     constructor(src) {
@@ -18,7 +57,7 @@ window.FightGame = window.FightGame || {};
       v.src = src;
       v.muted = true;
       v.playsInline = true;
-      v.preload = "auto";
+      v.preload = "metadata";
       v.loop = false;
       return v;
     }
@@ -26,6 +65,7 @@ window.FightGame = window.FightGame || {};
     play() {
       this.playing = true;
       const a = this.players[this.activeIdx];
+      a.preload = "auto";
       a.play().catch(() => {});
     }
 
@@ -49,14 +89,13 @@ window.FightGame = window.FightGame || {};
         if (!this.fading && remaining <= fade) {
           this.fading = true;
           b.currentTime = 0;
-          // Subtle speed variation (0.96..1.04) so repetitions feel organic
           b.playbackRate = 0.96 + Math.random() * 0.08;
           b.play().catch(() => {});
         }
 
         if (this.fading) {
           const rawT = Math.max(0, Math.min(1, 1 - remaining / Math.max(0.05, fade)));
-          const alpha = rawT * rawT * (3 - 2 * rawT); // smoothstep
+          const alpha = rawT * rawT * (3 - 2 * rawT);
 
           this._drawCover(ctx, a, W, H, 1);
           if (b.readyState >= 2) {
@@ -91,85 +130,155 @@ window.FightGame = window.FightGame || {};
   class AssetManager {
     constructor(onLoaded) {
       this.images = new Map(); // key -> HTMLImageElement | null
+      this.requested = new Set(); // deduplicates in-flight/completed loads
+      this.loadedFighters = new Set();
+      this.loadedStages = new Set();
+      this.propsQueued = false;
+      this.trickleStarted = false;
       this.videos = new Map(); // stageId -> SeamlessVideoLoop
       this.onLoaded = onLoaded || null;
     }
 
+    // STAGE 1 (Immediate on Boot): Load ONLY portraits + idle previews + core blood VFX
+    // so Title Screen & Fighter Select snap open instantly!
     preloadAll() {
-      for (const stage of FG.DATA.STAGES) {
-        if (stage.background) {
-          this.load(`stage:${stage.id}`, stage.background);
-        }
-        if (stage.video) {
-          this.videos.set(stage.id, new SeamlessVideoLoop(stage.video));
-        }
-      }
+      const stage1Tasks = [];
+
       for (const f of FG.DATA.FIGHTERS) {
         if (f.portrait) {
-          this.load(`portrait:${f.id}`, f.portrait);
+          stage1Tasks.push([`portrait:${f.id}`, f.portrait]);
         }
-        if (f.sprites && f.sprites.poses) {
-          for (const [pose, src] of Object.entries(f.sprites.poses)) {
-            this.load(`fighter:${f.id}:${pose}`, src);
-          }
-          // Preload Ultimate Form + Sheet C & Sheet D animated poses for every fighter
-          for (const extra of [
-            "ultimate", "idle_2", "idle_3", "crouch_block", "crouch_punch", "crouch_kick", "jump_kick",
-            "grab", "throw_hoist", "throw_slam", "grabbed", "dizzy", "parry"
-          ]) {
-            this.load(`fighter:${f.id}:${extra}`, `assets/fighters/${f.id}/${extra}.png`);
-          }
+        if (f.sprites && f.sprites.poses && f.sprites.poses.idle) {
+          stage1Tasks.push([`fighter:${f.id}:idle`, f.sprites.poses.idle]);
         }
       }
-      // Preload character-specific props (dogs, forklift, motorbike, weapons & fatalities)
-      this.load("prop:hera", "assets/props/chris/hera.png");
-      this.load("prop:bear", "assets/props/chris/bear.png");
-      this.load("prop:forklift", "assets/props/chris/forklift.png");
-      this.load("prop:motorbike", "assets/props/bob/motorbike.png");
-      this.load("prop:firelog", "assets/props/firelog.png");
-      this.load("prop:cake", "assets/props/cake.png");
-      this.load("prop:cushion", "assets/props/cushion.png");
-      this.load("prop:football", "assets/props/football.png");
-      this.load("prop:stove", "assets/props/stove_drop.png");
-      this.load("prop:cake_drop", "assets/props/cake_drop.png");
-      this.load("prop:homewares_drop", "assets/props/homewares_drop.png");
-      this.load("prop:frying_pan", "assets/props/frying_pan.png");
-      this.load("prop:snowboard", "assets/props/snowboard.png");
-      this.load("prop:youtube_play", "assets/props/youtube_play.png");
-      this.load("prop:celtic_ball", "assets/props/celtic_ball.png");
-      this.load("prop:folding_ruler", "assets/props/folding_ruler.png");
-      this.load("prop:big_green_egg", "assets/props/big_green_egg.png");
-      this.load("prop:tools", "assets/props/tools.png");
-      this.load("prop:bonk_parcel", "assets/props/bonk_parcel.png");
-      this.load("prop:overdue_invoice", "assets/props/overdue_invoice.png");
-      this.load("prop:chandelier", "assets/props/chandelier.png");
-      this.load("prop:carrot", "assets/props/carrot.png");
-      this.load("prop:dog_treat", "assets/props/dog_treat.png");
-      this.load("prop:timber_frame", "assets/props/timber_frame.png");
-      this.load("prop:framing_nail", "assets/props/framing_nail.png");
-      this.load("prop:ice_block", "assets/props/ice_block.png");
-      this.load("prop:clearance_stamp", "assets/props/clearance_stamp.png");
-      this.load("prop:stove_rope_whip", "assets/props/stove_rope_whip.png");
-      this.load("prop:spare_parts_barrage", "assets/props/spare_parts_barrage.png");
-      this.load("prop:overdue_stamp", "assets/props/overdue_stamp.png");
-      this.load("prop:barcode_scanner", "assets/props/barcode_scanner.png");
-      // Preload photorealistic blood & impact VFX decals
-      this.load("vfx:blood_burst", "assets/vfx/blood_burst.png");
-      this.load("vfx:blood_spray", "assets/vfx/blood_spray.png");
-      this.load("vfx:blood_pool", "assets/vfx/blood_pool.png");
-      this.load("vfx:blood_mist", "assets/vfx/blood_mist.png");
+      // Lightweight core VFX decals
+      stage1Tasks.push(["vfx:blood_burst", "assets/vfx/blood_burst.png"]);
+      stage1Tasks.push(["vfx:blood_spray", "assets/vfx/blood_spray.png"]);
+      stage1Tasks.push(["vfx:blood_pool", "assets/vfx/blood_pool.png"]);
+      stage1Tasks.push(["vfx:blood_mist", "assets/vfx/blood_mist.png"]);
+
+      let remaining = stage1Tasks.length;
+      const doneOne = () => {
+        remaining--;
+        if (remaining <= 0) this._startIdleTrickle();
+      };
+
+      for (const [key, src] of stage1Tasks) {
+        this.load(key, src, doneOne);
+      }
+
+      // Safety fallback: begin background trickle after 1.4s even if a slow connection is still finishing Stage 1
+      setTimeout(() => this._startIdleTrickle(), 1400);
     }
 
-    load(key, src) {
-      if (!src) return;
+    // STAGE 2A (On-Demand Priority): Load a fighter's full combat pose set immediately when selected/locked in!
+    preloadFighter(fighterId) {
+      if (!fighterId || this.loadedFighters.has(fighterId)) return;
+      const f = FG.DATA.FIGHTERS.find((x) => x.id === fighterId);
+      if (!f || !f.sprites || !f.sprites.poses) return;
+      this.loadedFighters.add(fighterId);
+
+      for (const [pose, src] of Object.entries(f.sprites.poses)) {
+        this.load(`fighter:${f.id}:${pose}`, src);
+      }
+      for (const extra of EXTRA_POSES) {
+        this.load(`fighter:${f.id}:${extra}`, `assets/fighters/${f.id}/${extra}.webp`);
+      }
+    }
+
+    // STAGE 2B (On-Demand Priority): Load a stage's background + video loop immediately when selected!
+    preloadStage(stageId) {
+      if (!stageId || this.loadedStages.has(stageId)) return;
+      const stage = FG.DATA.STAGES.find((s) => s.id === stageId);
+      if (!stage) return;
+      this.loadedStages.add(stageId);
+
+      if (stage.background) {
+        this.load(`stage:${stage.id}`, stage.background);
+      }
+      if (stage.video && !this.videos.has(stage.id)) {
+        this.videos.set(stage.id, new SeamlessVideoLoop(stage.video));
+      }
+    }
+
+    preloadProps() {
+      if (this.propsQueued) return;
+      this.propsQueued = true;
+      for (const [key, src] of PROP_MANIFEST) {
+        this.load(key, src);
+      }
+    }
+
+    // STAGE 2C (Idle Background Trickle): Quietly warm remaining stages, props, and fighters in small chunks
+    _startIdleTrickle() {
+      if (this.trickleStarted) return;
+      this.trickleStarted = true;
+
+      const queue = [];
+      for (const stage of FG.DATA.STAGES) {
+        if (stage.background) queue.push([`stage:${stage.id}`, stage.background, stage.id]);
+      }
+      for (const [key, src] of PROP_MANIFEST) {
+        queue.push([key, src, null]);
+      }
+      for (const f of FG.DATA.FIGHTERS) {
+        if (!f.sprites || !f.sprites.poses) continue;
+        for (const [pose, src] of Object.entries(f.sprites.poses)) {
+          queue.push([`fighter:${f.id}:${pose}`, src, null]);
+        }
+        for (const extra of EXTRA_POSES) {
+          queue.push([`fighter:${f.id}:${extra}`, `assets/fighters/${f.id}/${extra}.webp`, null]);
+        }
+      }
+
+      let idx = 0;
+      const schedule = window.requestIdleCallback
+        ? (fn) => window.requestIdleCallback(fn, { timeout: 500 })
+        : (fn) => setTimeout(fn, 110);
+
+      const pump = () => {
+        let count = 0;
+        while (idx < queue.length && count < 4) {
+          const [key, src, stageId] = queue[idx++];
+          if (stageId) {
+            const st = FG.DATA.STAGES.find((s) => s.id === stageId);
+            if (st && st.video && !this.videos.has(st.id)) {
+              this.videos.set(st.id, new SeamlessVideoLoop(st.video));
+            }
+          }
+          if (!this.requested.has(key)) {
+            this.load(key, src);
+            count++;
+          }
+        }
+        if (idx < queue.length) schedule(pump);
+      };
+
+      schedule(pump);
+    }
+
+    load(key, src, onDone) {
+      if (!src) {
+        if (onDone) onDone();
+        return;
+      }
+      if (this.requested.has(key)) {
+        if (onDone) onDone();
+        return;
+      }
+      this.requested.add(key);
+
       const img = new Image();
+      img.decoding = "async";
       img.onload = () => {
         this.images.set(key, img);
         if (this.onLoaded) this.onLoaded(key, img);
+        if (onDone) onDone();
       };
       img.onerror = () => {
-        // Missing asset is expected until user drops images into assets/
         if (!this.images.has(key)) this.images.set(key, null);
+        if (onDone) onDone();
       };
       img.src = src;
     }
@@ -205,6 +314,7 @@ window.FightGame = window.FightGame || {};
 
     playStageVideo(stageId) {
       this.pauseAllVideos();
+      this.preloadStage(stageId);
       const v = this.videos.get(stageId);
       if (v) v.play();
     }

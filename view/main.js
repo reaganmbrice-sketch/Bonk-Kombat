@@ -1054,6 +1054,11 @@ window.FightGame = window.FightGame || {};
     const f1 = FG.DATA.FIGHTERS[selectedP1];
     const f2 = FG.DATA.FIGHTERS[selectedP2];
     const stage = FG.DATA.STAGES[selectedStage];
+    // Stage 2 Priority Load: ensure locked fighters, selected stage, and props are warm immediately!
+    assets.preloadFighter(f1.id);
+    assets.preloadFighter(f2.id);
+    assets.preloadStage(stage.id);
+    assets.preloadProps();
     const engMode = overrideEngineMode || (mode === "STORY" ? "1P" : mode);
     const moods = stage.moods || [];
     const stageMood = presetMood || (moods.length ? moods[Math.floor(Math.random() * moods.length)] : null);
@@ -1632,8 +1637,14 @@ window.FightGame = window.FightGame || {};
     if (mode === "STORY") {
       if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
       p1Locked = true;
+      assets.preloadFighter(f1Sel.id);
       storyStep = 0;
       activeStory = FG.buildStoryRun(f1Sel.id);
+      if (activeStory && activeStory[0]) {
+        assets.preloadFighter(activeStory[0].opponentId);
+        assets.preloadStage(activeStory[0].stageId);
+      }
+      assets.preloadProps();
       sound.announceClip(f1Sel.id);
       showScreen("STORY_CARD");
       return;
@@ -1641,6 +1652,7 @@ window.FightGame = window.FightGame || {};
     if (!p1Locked) {
       if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
       p1Locked = true;
+      assets.preloadFighter(f1Sel.id);
       sound.announceClip(f1Sel.id);
       renderFighterSelect();
       return;
@@ -1648,6 +1660,8 @@ window.FightGame = window.FightGame || {};
     if (!p2Locked) {
       if (f2Sel.secret && !isFighterUnlocked(f2Sel.id)) { sound.play("block"); return; }
       p2Locked = true;
+      assets.preloadFighter(f2Sel.id);
+      assets.preloadProps();
       sound.announceClip(f2Sel.id);
     }
     showScreen("ARENA_SELECT");
@@ -1779,33 +1793,77 @@ window.FightGame = window.FightGame || {};
     rotateOverlay.classList.toggle("hidden", !narrowPortrait);
   }
 
-  // Multi-touch virtual stick (supports smooth thumb sliding & diagonals!)
+  // Unified 8-Way Hybrid Touch Pad (Center Draggable Stick + 8 Interactive Perimeter Points + Smart Arcade Gate Wedges)
   let dpadPointerId = null;
+  const dpadSegEls = dpadEl ? Array.from(dpadEl.querySelectorAll("[data-dir]")) : [];
+  function setActiveDpadSeg(segKey) {
+    for (const el of dpadSegEls) {
+      el.classList.toggle("active-seg", el.dataset.dir === segKey);
+    }
+  }
   function updateDpadFromPoint(clientX, clientY) {
     if (!dpadEl) return;
     const rect = dpadEl.getBoundingClientRect();
     const cx = rect.left + rect.width * 0.5;
     const cy = rect.top + rect.height * 0.5;
-    const maxR = rect.width * 0.38;
+    const maxR = rect.width * 0.36;
     const dx = clientX - cx;
     const dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
-    const clampedR = Math.min(dist, maxR);
-    const angle = Math.atan2(dy, dx);
-    const kx = dist > 2 ? Math.cos(angle) * clampedR : 0;
-    const ky = dist > 2 ? Math.sin(angle) * clampedR : 0;
-    if (dpadKnob) dpadKnob.style.transform = `translate(${kx.toFixed(1)}px, ${ky.toFixed(1)}px)`;
+    const dead = rect.width * 0.11;
 
-    const dead = rect.width * 0.12;
-    input.setVirtualAction("left", dx < -dead);
-    input.setVirtualAction("right", dx > dead);
-    input.setVirtualAction("up", dy < -dead * 1.15);
-    input.setVirtualAction("down", dy > dead * 1.05);
+    if (dist < dead) {
+      if (dpadKnob) dpadKnob.style.transform = "translate(0px, 0px)";
+      setActiveDpadSeg("");
+      input.setVirtualAction("left", false);
+      input.setVirtualAction("right", false);
+      input.setVirtualAction("up", false);
+      input.setVirtualAction("down", false);
+      return;
+    }
+
+    // Smart Arcade Gate Wedges: wide 55° Left/Right, tightened 36° Up to prevent accidental jumps!
+    const deg = (Math.atan2(dy, dx) * 180) / Math.PI; // -180..180 (0=R, -90=U, 90=D, ±180=L)
+    let left = false, right = false, up = false, down = false;
+    let seg = "";
+    let snapAngle = Math.atan2(dy, dx);
+
+    if (deg >= -27.5 && deg <= 27.5) {
+      right = true; seg = "right"; snapAngle = 0;
+    } else if (deg >= 152.5 || deg <= -152.5) {
+      left = true; seg = "left"; snapAngle = Math.PI;
+    } else if (deg >= -108 && deg <= -72) {
+      up = true; seg = "up"; snapAngle = -Math.PI / 2;
+    } else if (deg >= 70 && deg <= 110) {
+      down = true; seg = "down"; snapAngle = Math.PI / 2;
+    } else if (deg < -27.5 && deg > -72) {
+      up = true; right = true; seg = "ur"; snapAngle = -Math.PI / 4;
+    } else if (deg < -108 && deg > -152.5) {
+      up = true; left = true; seg = "ul"; snapAngle = (-3 * Math.PI) / 4;
+    } else if (deg > 27.5 && deg < 70) {
+      down = true; right = true; seg = "dr"; snapAngle = Math.PI / 4;
+    } else {
+      down = true; left = true; seg = "dl"; snapAngle = (3 * Math.PI) / 4;
+    }
+
+    // Perimeter taps snap visual knob crisply to the active segment; inner drags glide smoothly
+    const isPerimeterTap = dist > rect.width * 0.24;
+    const r = isPerimeterTap ? maxR : Math.min(dist, maxR);
+    const a = isPerimeterTap ? snapAngle : Math.atan2(dy, dx);
+    if (dpadKnob) {
+      dpadKnob.style.transform = `translate(${(Math.cos(a) * r).toFixed(1)}px, ${(Math.sin(a) * r).toFixed(1)}px)`;
+    }
+    setActiveDpadSeg(seg);
+    input.setVirtualAction("left", left);
+    input.setVirtualAction("right", right);
+    input.setVirtualAction("up", up);
+    input.setVirtualAction("down", down);
   }
   function resetDpad() {
     dpadPointerId = null;
     if (dpadEl) dpadEl.classList.remove("active");
     if (dpadKnob) dpadKnob.style.transform = "translate(0px, 0px)";
+    setActiveDpadSeg("");
     input.setVirtualAction("left", false);
     input.setVirtualAction("right", false);
     input.setVirtualAction("up", false);
@@ -1950,6 +2008,52 @@ window.FightGame = window.FightGame || {};
     } catch (_) {}
   };
   window.addEventListener("click", tryAutoFullscreen, { once: true });
+
+  // --- PWA SERVICE WORKER & MOBILE INSTALL BUTTON ---
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+  const installBtn = $("btn-install-app");
+  const iosTip = $("ios-install-tip");
+  const isStandalonePwa =
+    (window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: fullscreen)").matches)) ||
+    window.navigator.standalone === true;
+  const isIosSafari = /iPhone|iPad|iPod/i.test(navigator.userAgent || "") && !window.MSStream;
+  let deferredInstallPrompt = null;
+
+  if (installBtn && !isStandalonePwa) {
+    if (isIosSafari) {
+      installBtn.classList.remove("hidden");
+    }
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      installBtn.classList.remove("hidden");
+    });
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      installBtn.classList.add("hidden");
+      if (iosTip) iosTip.classList.add("hidden");
+    });
+    installBtn.onclick = async () => {
+      sound.play("whoosh");
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        try {
+          const res = await deferredInstallPrompt.userChoice;
+          if (res && res.outcome === "accepted") {
+            installBtn.classList.add("hidden");
+          }
+        } catch (_) {}
+        deferredInstallPrompt = null;
+      } else if (isIosSafari && iosTip) {
+        iosTip.classList.toggle("hidden");
+        setTimeout(() => iosTip.classList.add("hidden"), 5000);
+      }
+    };
+  }
 
   if ($("title-version-badge") && FG.VERSION) {
     $("title-version-badge").textContent = FG.VERSION;
