@@ -2571,10 +2571,10 @@ body.is-mobile .vs-emblem-img {
 
 /* Title Screen PWA Install Button & iOS Tip */
 .title-install-btn {
-  position: absolute;
-  left: max(14px, env(safe-area-inset-left, 14px));
-  bottom: max(12px, env(safe-area-inset-bottom, 12px));
-  z-index: 6;
+  position: absolute !important;
+  left: max(calc(2.4 * var(--u)), env(safe-area-inset-left, 14px));
+  bottom: max(calc(1.8 * var(--u)), env(safe-area-inset-bottom, 12px));
+  z-index: 6 !important;
   padding: 6px 12px;
   border-radius: 999px;
   font-family: var(--font-ui);
@@ -2595,11 +2595,11 @@ body.is-mobile .vs-emblem-img {
 }
 .title-install-btn.hidden { display: none !important; }
 .ios-install-tip {
-  position: absolute;
+  position: absolute !important;
   left: 50%;
   bottom: max(54px, env(safe-area-inset-bottom, 54px));
   transform: translateX(-50%);
-  z-index: 20;
+  z-index: 20 !important;
   padding: 8px 16px;
   border-radius: 999px;
   font-family: var(--font-ui);
