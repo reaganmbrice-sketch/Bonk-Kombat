@@ -6,6 +6,26 @@ window.FightGame = window.FightGame || {};
   const PEERJS_CDN = "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js";
   const ROOM_PREFIX = "bonkkombat-p2p-";
   const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // Ambiguity-free (no 0/O/1/I)
+  const ICE_SERVERS = [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    { urls: "stun:stun.cloudflare.com:3478" },
+    {
+      urls: "turn:openrelay.metered.ca:80",
+      username: "openrelayproject",
+      credential: "openrelayproject"
+    },
+    {
+      urls: "turn:openrelay.metered.ca:443",
+      username: "openrelayproject",
+      credential: "openrelayproject"
+    },
+    {
+      urls: "turn:openrelay.metered.ca:443?transport=tcp",
+      username: "openrelayproject",
+      credential: "openrelayproject"
+    }
+  ];
 
   const BIT_ACTIONS = [
     "left", "right", "up", "down", "block",
@@ -85,6 +105,15 @@ window.FightGame = window.FightGame || {};
       this.paceSkipTick = 0;
       this.rttMs = 0;
       this._pingInterval = null;
+      this._openTimeout = null;
+
+      // Mobile Safari/Chrome suspend WebSockets while you switch to WhatsApp to share the link:
+      // automatically reconnect PeerJS signaling the moment you return to the game tab!
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && this.peer && !this.peer.destroyed && this.peer.disconnected) {
+          try { this.peer.reconnect(); } catch (_) {}
+        }
+      });
     }
 
     get localSlot() {
@@ -113,12 +142,7 @@ window.FightGame = window.FightGame || {};
         this._emitStatus(`Opening room ${this.roomCode}...`);
         const peer = new PeerCtor(peerId, {
           debug: 0,
-          config: {
-            iceServers: [
-              { urls: "stun:stun.l.google.com:19302" },
-              { urls: "stun:stun1.l.google.com:19302" }
-            ]
-          }
+          config: { iceServers: ICE_SERVERS }
         });
         this.peer = peer;
 
@@ -163,18 +187,12 @@ window.FightGame = window.FightGame || {};
         this._emitStatus(`Connecting to room ${clean}...`);
         const peer = new PeerCtor(undefined, {
           debug: 0,
-          config: {
-            iceServers: [
-              { urls: "stun:stun.l.google.com:19302" },
-              { urls: "stun:stun1.l.google.com:19302" }
-            ]
-          }
+          config: { iceServers: ICE_SERVERS }
         });
         this.peer = peer;
 
         peer.on("open", () => {
-          // Unordered/unreliable-like fast DataChannel (PeerJS defaults to reliable; still sub-20ms on Wi-Fi!)
-          const conn = peer.connect(targetId, { reliable: false });
+          const conn = peer.connect(targetId, { reliable: true, serialization: "json" });
           this._attachConn(conn, resolve, reject);
         });
         peer.on("error", (err) => {
@@ -190,16 +208,23 @@ window.FightGame = window.FightGame || {};
     _attachConn(conn, onOpenResolve, onOpenReject) {
       this.conn = conn;
       let opened = false;
-      const openTimeout = setTimeout(() => {
-        if (!opened) {
-          this._emitStatus("Timed out reaching host — try again on Wi-Fi or 4G.", true);
+      if (this._openTimeout) {
+        clearTimeout(this._openTimeout);
+        this._openTimeout = null;
+      }
+      this._openTimeout = setTimeout(() => {
+        if (!opened && this.conn === conn) {
+          this._emitStatus("Timed out reaching host — make sure Host stays on the Bonk Kombat tab, then tap JOIN again.", true);
           if (onOpenReject) onOpenReject(new Error("Timeout"));
         }
-      }, 12000);
+      }, 15000);
 
       conn.on("open", () => {
         opened = true;
-        clearTimeout(openTimeout);
+        if (this._openTimeout) {
+          clearTimeout(this._openTimeout);
+          this._openTimeout = null;
+        }
         if (this.role === "guest") {
           // Send password handshake to Host before entering Fighter Select
           this.send({ t: "auth", pass: this.password || "" });
@@ -210,7 +235,10 @@ window.FightGame = window.FightGame || {};
       conn.on("data", (msg) => this._handleMessage(msg, onOpenResolve, onOpenReject));
 
       const onDrop = () => {
-        clearTimeout(openTimeout);
+        if (this._openTimeout) {
+          clearTimeout(this._openTimeout);
+          this._openTimeout = null;
+        }
         const wasConnected = this.connected;
         this.connected = false;
         this.inMatch = false;
@@ -462,6 +490,10 @@ window.FightGame = window.FightGame || {};
 
     disconnect() {
       this._stopPingLoop();
+      if (this._openTimeout) {
+        clearTimeout(this._openTimeout);
+        this._openTimeout = null;
+      }
       this.connected = false;
       this.inMatch = false;
       this.role = null;
