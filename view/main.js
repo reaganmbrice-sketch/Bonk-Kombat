@@ -1762,6 +1762,16 @@ window.FightGame = window.FightGame || {};
       if (e.code === "Escape") e.target.blur();
       return;
     }
+    if (e.code === "F2") {
+      e.preventDefault();
+      renderer.showHitboxes = !renderer.showHitboxes;
+      showBanner(
+        renderer.showHitboxes ? "HITBOXES: ON" : "HITBOXES: OFF",
+        "BLUE=HURT · RED=HIT · YELLOW=PUSH",
+        50
+      );
+      return;
+    }
     if (e.code === "F9") {
       e.preventDefault();
       if (FG.Diag) {

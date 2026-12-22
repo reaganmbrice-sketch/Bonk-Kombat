@@ -141,7 +141,14 @@ window.FightGame = window.FightGame || {};
       const visScale = this.def.sprites?.scale || 1.0;
       const w = Math.round(this.stats.width * 1.15);
       let h = Math.round(this.stats.height * visScale * 0.96);
-      if (this.state === "crouch" || (this.state === "block" && this._crouchBlock)) {
+      const M = FG.DATA.MOVES;
+      const isCrouchAttack =
+        this.state === "attack" &&
+        (this.currentMove === M.sweep ||
+          this.currentMove === M.lowPunch ||
+          this.currentMove === M.lowKick ||
+          this.currentMove === M.dashSlide);
+      if (this.state === "crouch" || (this.state === "block" && this._crouchBlock) || isCrouchAttack) {
         h = Math.round(h * 0.68);
       } else if (this.state === "knockdown" || this.state === "dead") {
         return { x: this.x - 110, y: this.y - 68, w: 220, h: 68 };
@@ -162,8 +169,22 @@ window.FightGame = window.FightGame || {};
       if (!m.hitbox) return null;
       if (this.stateFrame >= m.startup && this.stateFrame < m.startup + m.active) {
         const hb = m.hitbox;
+        const M = FG.DATA.MOVES;
+        const skipScale =
+          !this.isGrounded() ||
+          m.type === "low" ||
+          m === M.throwMove ||
+          m.pose === "throw" ||
+          m === M.jumpKick ||
+          m === M.jumpLowKick ||
+          m === M.meteorSlam;
+        const hScale = skipScale
+          ? 1.0
+          : Math.max(0.76, Math.min(1.04, (this.stats.height * (this.def.sprites?.scale || 1.35) * 0.96) / 345));
         const x = this.facing === 1 ? this.x + hb.x : this.x - hb.x - hb.w;
-        return { x, y: this.y + hb.y, w: hb.w, h: hb.h };
+        const y = this.y + Math.round(hb.y * hScale);
+        const h = Math.round(hb.h * hScale);
+        return { x, y, w: hb.w, h };
       }
       return null;
     }
@@ -784,6 +805,7 @@ window.FightGame = window.FightGame || {};
 
     receiveHit(move, attackerFacing, damageScale, game) {
       if (this.invulnFrames > 0 || this.state === "dead") return { blocked: false, hit: false };
+      if (this.state === "knockdown" && this.isGrounded()) return { blocked: false, hit: false };
       if (game && game.phase === "FINISH_HIM" && this.slot === game.finishWinnerSlot) {
         return { blocked: false, hit: false };
       }

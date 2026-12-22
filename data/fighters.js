@@ -250,7 +250,7 @@ window.FightGame.DATA.FIGHTERS = [
           color: "#ff6b1a",
           glow: "#991b1b",
           offsetX: 135,
-          offsetY: -205
+          offsetY: -176
         }
       },
       dashSpecial: {
@@ -294,7 +294,7 @@ window.FightGame.DATA.FIGHTERS = [
         color: "#38bdf8",
         glow: "#0284c7",
         offsetX: 140,
-        offsetY: -212
+        offsetY: -180
       }
     },
     fatality: {
@@ -398,7 +398,7 @@ window.FightGame.DATA.FIGHTERS = [
           color: "#e2e8f0",
           glow: "#38bdf8",
           offsetX: 145,
-          offsetY: -214
+          offsetY: -172
         }
       },
       dashSpecial: {
@@ -443,7 +443,7 @@ window.FightGame.DATA.FIGHTERS = [
         color: "#fde047",
         glow: "#f59e0b",
         offsetX: 145,
-        offsetY: -214
+        offsetY: -172
       }
     },
     fatality: {
@@ -547,7 +547,7 @@ window.FightGame.DATA.FIGHTERS = [
           color: "#f472b6",
           glow: "#be185d",
           offsetX: 125,
-          offsetY: -185
+          offsetY: -170
         }
       },
       dashSpecial: {
@@ -593,7 +593,7 @@ window.FightGame.DATA.FIGHTERS = [
         color: "#fde047",
         glow: "#ec4899",
         offsetX: 125,
-        offsetY: -185
+        offsetY: -170
       }
     },
     fatality: {
@@ -697,7 +697,7 @@ window.FightGame.DATA.FIGHTERS = [
           color: "#fb923c",
           glow: "#c2410c",
           offsetX: 128,
-          offsetY: -188
+          offsetY: -170
         }
       },
       dashSpecial: {
@@ -743,7 +743,7 @@ window.FightGame.DATA.FIGHTERS = [
         color: "#fb923c",
         glow: "#9a3412",
         offsetX: 128,
-        offsetY: -180
+        offsetY: -168
       }
     },
     fatality: {
@@ -847,7 +847,7 @@ window.FightGame.DATA.FIGHTERS = [
           color: "#1e3a8a",
           glow: "#60a5fa",
           offsetX: 140,
-          offsetY: -180
+          offsetY: -172
         }
       },
       dashSpecial: {
@@ -893,7 +893,7 @@ window.FightGame.DATA.FIGHTERS = [
         color: "#60a5fa",
         glow: "#1e3a8a",
         offsetX: 140,
-        offsetY: -195
+        offsetY: -176
       }
     },
     fatality: {
@@ -997,7 +997,7 @@ window.FightGame.DATA.FIGHTERS = [
           color: "#38bdf8",
           glow: "#0284c7",
           offsetX: 135,
-          offsetY: -185
+          offsetY: -174
         }
       },
       dashSpecial: {
@@ -1043,7 +1043,7 @@ window.FightGame.DATA.FIGHTERS = [
         color: "#ef4444",
         glow: "#facc15",
         offsetX: 135,
-        offsetY: -195
+        offsetY: -178
       }
     },
     fatality: {
@@ -1147,7 +1147,7 @@ window.FightGame.DATA.FIGHTERS = [
           color: "#22c55e",
           glow: "#f97316",
           offsetX: 135,
-          offsetY: -190
+          offsetY: -175
         }
       },
       dashSpecial: {
@@ -1193,7 +1193,7 @@ window.FightGame.DATA.FIGHTERS = [
         color: "#22c55e",
         glow: "#ffffff",
         offsetX: 140,
-        offsetY: -185
+        offsetY: -174
       }
     },
     fatality: {
@@ -1297,7 +1297,7 @@ window.FightGame.DATA.FIGHTERS = [
           color: "#fef3c7",
           glow: "#f59e0b",
           offsetX: 135,
-          offsetY: -195
+          offsetY: -176
         }
       },
       dashSpecial: {
@@ -1343,7 +1343,7 @@ window.FightGame.DATA.FIGHTERS = [
         color: "#f59e0b",
         glow: "#fef08a",
         offsetX: 130,
-        offsetY: -190
+        offsetY: -175
       }
     },
     fatality: {
@@ -1447,7 +1447,7 @@ window.FightGame.DATA.FIGHTERS = [
           color: "#f97316",
           glow: "#eab308",
           offsetX: 135,
-          offsetY: -190
+          offsetY: -175
         }
       },
       dashSpecial: {
@@ -1491,7 +1491,7 @@ window.FightGame.DATA.FIGHTERS = [
         color: "#eab308",
         glow: "#ef4444",
         offsetX: 135,
-        offsetY: -200
+        offsetY: -178
       }
     },
     fatality: {
@@ -1595,7 +1595,7 @@ window.FightGame.DATA.FIGHTERS = [
           color: "#06b6d4",
           glow: "#10b981",
           offsetX: 130,
-          offsetY: -185
+          offsetY: -172
         }
       },
       dashSpecial: {
@@ -1639,7 +1639,7 @@ window.FightGame.DATA.FIGHTERS = [
         color: "#06b6d4",
         glow: "#10b981",
         offsetX: 130,
-        offsetY: -190
+        offsetY: -174
       }
     },
     fatality: {

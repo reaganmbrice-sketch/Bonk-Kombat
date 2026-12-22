@@ -19,7 +19,7 @@ window.FightGame.DATA.MOVES = {
     knockback: 8,
     launchY: 0,
     meterGain: 7,
-    hitbox: { x: 56, y: -292, w: 128, h: 48 }
+    hitbox: { x: 28, y: -292, w: 156, h: 48 }
   },
   lowPunch: {
     name: "Low Punch",
@@ -35,7 +35,7 @@ window.FightGame.DATA.MOVES = {
     knockback: 9,
     launchY: 0,
     meterGain: 7,
-    hitbox: { x: 56, y: -235, w: 126, h: 48 }
+    hitbox: { x: 30, y: -215, w: 152, h: 72 }
   },
   highKick: {
     name: "High Kick",
@@ -51,7 +51,7 @@ window.FightGame.DATA.MOVES = {
     knockback: 13,
     launchY: 0,
     meterGain: 9,
-    hitbox: { x: 52, y: -305, w: 148, h: 64 }
+    hitbox: { x: 28, y: -305, w: 172, h: 64 }
   },
   lowKick: {
     name: "Low Kick",
@@ -67,7 +67,7 @@ window.FightGame.DATA.MOVES = {
     knockback: 10,
     launchY: 0,
     meterGain: 8,
-    hitbox: { x: 52, y: -115, w: 136, h: 52 }
+    hitbox: { x: 28, y: -115, w: 160, h: 52 }
   },
   uppercut: {
     name: "Uppercut",
@@ -85,7 +85,7 @@ window.FightGame.DATA.MOVES = {
     knockdown: true,
     heavy: true,
     meterGain: 12,
-    hitbox: { x: 42, y: -355, w: 108, h: 195 }
+    hitbox: { x: 26, y: -355, w: 124, h: 200 }
   },
   sweep: {
     name: "Sweep",
@@ -102,7 +102,7 @@ window.FightGame.DATA.MOVES = {
     launchY: -8.0,
     knockdown: true,
     meterGain: 10,
-    hitbox: { x: 48, y: -74, w: 158, h: 54 }
+    hitbox: { x: 26, y: -74, w: 180, h: 54 }
   },
   jumpKick: {
     name: "Jump High Kick",
@@ -118,7 +118,7 @@ window.FightGame.DATA.MOVES = {
     knockback: 11,
     launchY: 0,
     meterGain: 10,
-    hitbox: { x: 40, y: -210, w: 132, h: 78 }
+    hitbox: { x: 26, y: -210, w: 146, h: 78 }
   },
   jumpLowKick: {
     name: "Jump Dive Kick",
@@ -135,7 +135,7 @@ window.FightGame.DATA.MOVES = {
     launchY: 0,
     flair: "diveKick",
     meterGain: 10,
-    hitbox: { x: 32, y: -155, w: 128, h: 96 }
+    hitbox: { x: 24, y: -155, w: 136, h: 96 }
   },
   throwMove: {
     name: "Throw",
@@ -153,7 +153,7 @@ window.FightGame.DATA.MOVES = {
     knockdown: true,
     heavy: true,
     meterGain: 10,
-    hitbox: { x: 34, y: -265, w: 96, h: 135 }
+    hitbox: { x: 24, y: -265, w: 106, h: 135 }
   },
   backPunch: {
     name: "Counter Haymaker",
@@ -172,7 +172,7 @@ window.FightGame.DATA.MOVES = {
     heavy: true,
     flair: "haymaker",
     meterGain: 11,
-    hitbox: { x: 54, y: -285, w: 145, h: 68 }
+    hitbox: { x: 28, y: -285, w: 171, h: 130 }
   },
   backKick: {
     name: "Overhead Roundhouse",
@@ -191,7 +191,7 @@ window.FightGame.DATA.MOVES = {
     heavy: true,
     flair: "overheadKick",
     meterGain: 11,
-    hitbox: { x: 48, y: -305, w: 155, h: 92 }
+    hitbox: { x: 30, y: -235, w: 173, h: 145 }
   },
   comboFinisher: {
     name: "Combo Finisher",
@@ -210,7 +210,7 @@ window.FightGame.DATA.MOVES = {
     heavy: true,
     flair: "haymaker",
     meterGain: 10,
-    hitbox: { x: 54, y: -285, w: 142, h: 66 }
+    hitbox: { x: 28, y: -285, w: 168, h: 130 }
   },
   // Discoverable Dash & Air Command Moves
   dashSlide: {
@@ -233,7 +233,7 @@ window.FightGame.DATA.MOVES = {
     announcerClip: "slide_trip",
     calloutColor: "#34d399",
     meterGain: 10,
-    hitbox: { x: 46, y: -82, w: 168, h: 58 }
+    hitbox: { x: 26, y: -82, w: 188, h: 58 }
   },
   snapCounter: {
     name: "SNAP COUNTER!",
@@ -255,7 +255,7 @@ window.FightGame.DATA.MOVES = {
     announcerClip: "snap_counter",
     calloutColor: "#60a5fa",
     meterGain: 12,
-    hitbox: { x: 48, y: -290, w: 160, h: 86 }
+    hitbox: { x: 28, y: -290, w: 180, h: 135 }
   },
   meteorSlam: {
     name: "METEOR SLAM!",
@@ -300,7 +300,7 @@ window.FightGame.DATA.MOVES = {
     announcerClip: "one_two_knockout",
     calloutColor: "#fde047",
     meterGain: 12,
-    hitbox: { x: 44, y: -345, w: 122, h: 175 }
+    hitbox: { x: 26, y: -345, w: 140, h: 190 }
   },
   rhythmRoundhouse: {
     name: "HIGHLAND ROUNDHOUSE!",
@@ -322,7 +322,7 @@ window.FightGame.DATA.MOVES = {
     announcerClip: "highland_roundhouse",
     calloutColor: "#38bdf8",
     meterGain: 12,
-    hitbox: { x: 48, y: -305, w: 164, h: 92 }
+    hitbox: { x: 30, y: -235, w: 182, h: 145 }
   },
   rhythmMixup: {
     name: "MIXUP BREAKER!",
@@ -344,7 +344,7 @@ window.FightGame.DATA.MOVES = {
     announcerClip: "mixup_breaker",
     calloutColor: "#c084fc",
     meterGain: 22,
-    hitbox: { x: 52, y: -285, w: 150, h: 74 }
+    hitbox: { x: 28, y: -285, w: 174, h: 130 }
   }
 };
 
@@ -361,7 +361,7 @@ window.FightGame.DATA.SIGNATURE_DASH = {
     knockback: 27, launchY: -9.5, knockdown: true, heavy: true,
     flair: "dashRam", dashStyle: "ram",
     callout: "PALLET RAM!", calloutColor: "#facc15", meterGain: 14,
-    hitbox: { x: 48, y: -275, w: 156, h: 98 }
+    hitbox: { x: 28, y: -275, w: 176, h: 120 }
   },
   reagan: {
     name: "OVERCLOCK BLITZ!",
@@ -373,7 +373,7 @@ window.FightGame.DATA.SIGNATURE_DASH = {
     knockback: 18, launchY: -16.0, knockdown: true, heavy: true,
     flair: "dashBlitz", dashStyle: "blink",
     callout: "OVERCLOCK BLITZ!", calloutColor: "#38bdf8", meterGain: 14,
-    hitbox: { x: 46, y: -330, w: 140, h: 165 }
+    hitbox: { x: 28, y: -330, w: 158, h: 175 }
   },
   bob: {
     name: "FULL-THROTTLE LARIAT!",
@@ -385,7 +385,7 @@ window.FightGame.DATA.SIGNATURE_DASH = {
     knockback: 26, launchY: -10.0, knockdown: true, heavy: true,
     flair: "dashRam", dashStyle: "lariat",
     callout: "FULL-THROTTLE LARIAT!", calloutColor: "#f97316", meterGain: 14,
-    hitbox: { x: 46, y: -285, w: 162, h: 86 }
+    hitbox: { x: 28, y: -285, w: 180, h: 130 }
   },
   bernie: {
     name: "ROLLING PIN SMASH!",
@@ -397,7 +397,7 @@ window.FightGame.DATA.SIGNATURE_DASH = {
     knockback: 21, launchY: -11.5, knockdown: true, heavy: true,
     flair: "dashHop", dashStyle: "hop",
     callout: "ROLLING PIN SMASH!", calloutColor: "#f472b6", meterGain: 14,
-    hitbox: { x: 44, y: -295, w: 148, h: 96 }
+    hitbox: { x: 28, y: -245, w: 164, h: 140 }
   },
   deborah: {
     name: "SHOWROOM SLAM!",
@@ -409,7 +409,7 @@ window.FightGame.DATA.SIGNATURE_DASH = {
     knockback: 24, launchY: -12.0, knockdown: true, heavy: true,
     flair: "dashHop", dashStyle: "vault",
     callout: "SHOWROOM SLAM!", calloutColor: "#fb923c", meterGain: 14,
-    hitbox: { x: 44, y: -275, w: 150, h: 90 }
+    hitbox: { x: 28, y: -235, w: 166, h: 130 }
   },
   neil: {
     name: "STAGGIE VOLLEY!",
@@ -421,7 +421,7 @@ window.FightGame.DATA.SIGNATURE_DASH = {
     knockback: 26, launchY: -11.0, knockdown: true, heavy: true,
     flair: "dashHop", dashStyle: "volley",
     callout: "STAGGIE VOLLEY!", calloutColor: "#60a5fa", meterGain: 14,
-    hitbox: { x: 46, y: -290, w: 166, h: 96 }
+    hitbox: { x: 28, y: -245, w: 184, h: 140 }
   },
   alex: {
     name: "CARVE BREAKER!",
@@ -433,7 +433,7 @@ window.FightGame.DATA.SIGNATURE_DASH = {
     knockback: 22, launchY: -15.0, knockdown: true, heavy: true,
     flair: "dashBlitz", dashStyle: "carve",
     callout: "CARVE BREAKER!", calloutColor: "#38bdf8", meterGain: 14,
-    hitbox: { x: 46, y: -325, w: 150, h: 150 }
+    hitbox: { x: 28, y: -325, w: 168, h: 170 }
   },
   fraser: {
     name: "SEAR KNUCKLE!",
@@ -445,7 +445,7 @@ window.FightGame.DATA.SIGNATURE_DASH = {
     knockback: 25, launchY: -10.5, knockdown: true, heavy: true,
     flair: "dashRam", dashStyle: "sear",
     callout: "SEAR KNUCKLE!", calloutColor: "#22c55e", meterGain: 14,
-    hitbox: { x: 48, y: -280, w: 158, h: 86 }
+    hitbox: { x: 28, y: -280, w: 178, h: 125 }
   },
   olaf: {
     name: "TOOLBOX CHARGE!",
@@ -457,7 +457,7 @@ window.FightGame.DATA.SIGNATURE_DASH = {
     knockback: 28, launchY: -10.0, knockdown: true, heavy: true,
     flair: "dashRam", dashStyle: "ram",
     callout: "TOOLBOX CHARGE!", calloutColor: "#f59e0b", meterGain: 14,
-    hitbox: { x: 48, y: -280, w: 160, h: 98 }
+    hitbox: { x: 28, y: -280, w: 180, h: 125 }
   },
   andrew: {
     name: "STOCK CHECK CRUSHER!",
@@ -469,7 +469,7 @@ window.FightGame.DATA.SIGNATURE_DASH = {
     knockback: 25, launchY: -11.0, knockdown: true, heavy: true,
     flair: "dashRam", dashStyle: "lariat",
     callout: "STOCK CHECK CRUSHER!", calloutColor: "#eab308", meterGain: 18,
-    hitbox: { x: 48, y: -285, w: 158, h: 90 }
+    hitbox: { x: 28, y: -285, w: 178, h: 130 }
   },
   emma: {
     name: "FINAL NOTICE!",
@@ -482,7 +482,7 @@ window.FightGame.DATA.SIGNATURE_DASH = {
     flair: "dashBlitz", dashStyle: "drain",
     meterSteal: 10,
     callout: "FINAL NOTICE!", calloutColor: "#06b6d4", meterGain: 14,
-    hitbox: { x: 46, y: -275, w: 152, h: 86 }
+    hitbox: { x: 28, y: -275, w: 170, h: 120 }
   },
   bella: {
     name: "ZOOMIE POUNCE!",
@@ -494,6 +494,6 @@ window.FightGame.DATA.SIGNATURE_DASH = {
     knockback: 23, launchY: -12.5, knockdown: true, heavy: true,
     flair: "dashHop", dashStyle: "vault",
     callout: "ZOOMIE POUNCE!", calloutColor: "#fb923c", meterGain: 15,
-    hitbox: { x: 42, y: -220, w: 146, h: 98 }
+    hitbox: { x: 26, y: -220, w: 162, h: 120 }
   }
 };
