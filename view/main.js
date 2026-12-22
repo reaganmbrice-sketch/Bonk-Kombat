@@ -268,9 +268,9 @@ window.FightGame = window.FightGame || {};
       p2Locked = false;
       selectedP1 = 0;
       selectedP2 = 1;
-      sound.play("challengerEntered");
-      showBanner("CHALLENGER ENTERED!", "A CONTESTANT HAS ENTERED THE ARENA", 145);
       showScreen("FIGHTER_SELECT");
+      sound.play("challengerEntered");
+      showBanner("CHALLENGER ENTERED!", "A CONTESTANT HAS ENTERED THE ARENA", 160);
       if (role === "host") {
         netplay.sendLobby({ slot: 0, idx: selectedP1, locked: false });
       } else {
@@ -594,11 +594,11 @@ window.FightGame = window.FightGame || {};
     } else if (next === "FIGHTER_SELECT") {
       p1Locked = false;
       p2Locked = false;
-      p2Joined = mode === "2P";
+      p2Joined = mode === "2P" || mode === "ONLINE";
       storyStep = 0;
       storyTotalScore = 0;
       renderFighterSelect();
-      sound.announceClip("choose_fighter");
+      if (mode !== "ONLINE") sound.announceClip("choose_fighter");
     } else if (next === "ARENA_SELECT") {
       renderArenaSelect();
       sound.announceClip("select_arena");
@@ -2035,12 +2035,6 @@ window.FightGame = window.FightGame || {};
       } catch (_) {}
     };
   }
-  const urlRoom = new URLSearchParams(window.location.search).get("room");
-  if (urlRoom && $("online-modal")) {
-    $("online-code-input").value = urlRoom.toUpperCase();
-    $("online-modal").classList.remove("hidden");
-    netplay.joinRoom(urlRoom).catch(() => {});
-  }
 
   // Fixed 60 FPS Loop
   const STEP = 1000 / 60;
@@ -2355,5 +2349,11 @@ window.FightGame = window.FightGame || {};
   showScreen("TITLE");
   renderer.resizeResolution();
   syncScoresFromCloud();
+  const urlRoom = new URLSearchParams(window.location.search).get("room");
+  if (urlRoom && $("online-modal")) {
+    $("online-code-input").value = urlRoom.toUpperCase();
+    $("online-modal").classList.remove("hidden");
+    netplay.joinRoom(urlRoom).catch(() => {});
+  }
   requestAnimationFrame(loop);
 })(window.FightGame);

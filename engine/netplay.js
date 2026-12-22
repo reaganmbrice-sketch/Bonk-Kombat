@@ -258,12 +258,13 @@ window.FightGame = window.FightGame || {};
       conn.on("data", (msg) => this._handleMessage(msg, onOpenResolve, onOpenReject));
 
       const onDrop = (err) => {
+        if (this.conn !== conn) return; // Never let a stale closed connection kill a newer active room!
         clearTimers();
         const wasConnected = this.connected;
         this.connected = false;
         this.inMatch = false;
         this._stopPingLoop();
-        if (!wasConnected && err && this.conn === conn) {
+        if (!wasConnected && err) {
           this._emitStatus(`P2P error: ${err.message || err.type || err}`, true);
         }
         if (wasConnected && this.callbacks.onDisconnected) {
