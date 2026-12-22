@@ -442,12 +442,13 @@
           <div class="online-split">
             <div class="online-pane">
               <h4>HOST A MATCH (P1)</h4>
-              <p class="online-desc">Create a room and drop the WhatsApp invite link into chat.</p>
+              <p class="online-desc">Create a room (optionally add a password/PIN) and share the invite.</p>
+              <input id="online-host-pass" class="online-pass-input" type="text" maxlength="16" placeholder="Optional Password / PIN" autocomplete="off" spellcheck="false" />
               <button type="button" id="btn-online-create" class="btn-primary online-action-btn">CREATE ROOM</button>
               <div id="online-host-box" class="online-host-box hidden">
                 <div class="room-code-label">ROOM CODE</div>
                 <div id="online-room-code" class="room-code-display">----</div>
-                <button type="button" id="btn-copy-invite" class="online-copy-btn">📋 COPY WHATSAPP INVITE LINK</button>
+                <button type="button" id="btn-copy-invite" class="online-copy-btn">📲 SHARE INVITE</button>
               </div>
             </div>
             <div class="online-pane">
@@ -457,6 +458,7 @@
                 <input id="online-code-input" type="text" maxlength="6" placeholder="CODE" autocomplete="off" spellcheck="false" />
                 <button type="button" id="btn-online-join" class="btn-primary online-action-btn">JOIN</button>
               </div>
+              <input id="online-join-pass" class="online-pass-input" type="text" maxlength="16" placeholder="Password / PIN (if required)" autocomplete="off" spellcheck="false" />
               <label class="online-delay-row">
                 <span>Rollback Input Delay:</span>
                 <select id="online-delay-select">

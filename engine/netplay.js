@@ -66,6 +66,7 @@ window.FightGame = window.FightGame || {};
       this.conn = null;
       this.role = null; // "host" (P1, slot 0) or "guest" (P2, slot 1)
       this.roomCode = "";
+      this.password = "";
       this.connected = false;
       this.inMatch = false;
 
@@ -98,12 +99,13 @@ window.FightGame = window.FightGame || {};
       if (this.callbacks.onStatus) this.callbacks.onStatus(text, isError);
     }
 
-    async createRoom() {
+    async createRoom(password = "") {
       this.disconnect();
       this._emitStatus("Loading P2P engine...");
       const PeerCtor = await loadPeerJs();
 
       this.role = "host";
+      this.password = String(password || "").trim();
       this.roomCode = generateRoomCode();
       const peerId = ROOM_PREFIX + this.roomCode.toLowerCase();
 
@@ -121,7 +123,8 @@ window.FightGame = window.FightGame || {};
         this.peer = peer;
 
         peer.on("open", () => {
-          this._emitStatus(`Room ${this.roomCode} ready — waiting for rival...`);
+          const lockNote = this.password ? " (🔒 Password Protected)" : "";
+          this._emitStatus(`Room ${this.roomCode}${lockNote} ready — waiting for rival...`);
           resolve(this.roomCode);
         });
         peer.on("connection", (conn) => {
@@ -141,7 +144,7 @@ window.FightGame = window.FightGame || {};
       });
     }
 
-    async joinRoom(rawCode) {
+    async joinRoom(rawCode, password = "") {
       const clean = String(rawCode || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
       if (clean.length < 4) {
         this._emitStatus("Enter a valid 4-character Room Code.", true);
@@ -152,6 +155,7 @@ window.FightGame = window.FightGame || {};
       const PeerCtor = await loadPeerJs();
 
       this.role = "guest";
+      this.password = String(password || "").trim();
       this.roomCode = clean;
       const targetId = ROOM_PREFIX + clean.toLowerCase();
 
@@ -196,14 +200,14 @@ window.FightGame = window.FightGame || {};
       conn.on("open", () => {
         opened = true;
         clearTimeout(openTimeout);
-        this.connected = true;
-        this._emitStatus(`Connected to room ${this.roomCode}!`);
-        this._startPingLoop();
-        if (this.callbacks.onConnected) this.callbacks.onConnected(this.role, this.roomCode);
-        if (onOpenResolve) onOpenResolve(this.roomCode);
+        if (this.role === "guest") {
+          // Send password handshake to Host before entering Fighter Select
+          this.send({ t: "auth", pass: this.password || "" });
+          this._emitStatus("Verifying room access...");
+        }
       });
 
-      conn.on("data", (msg) => this._handleMessage(msg));
+      conn.on("data", (msg) => this._handleMessage(msg, onOpenResolve, onOpenReject));
 
       const onDrop = () => {
         clearTimeout(openTimeout);
@@ -274,8 +278,40 @@ window.FightGame = window.FightGame || {};
       this.paceSkipTick = 0;
     }
 
-    _handleMessage(msg) {
+    _handleMessage(msg, onOpenResolve, onOpenReject) {
       if (!msg || typeof msg !== "object") return;
+      if (msg.t === "auth" && this.role === "host") {
+        const expected = this.password || "";
+        const provided = String(msg.pass || "").trim();
+        if (expected && provided !== expected) {
+          this.send({ t: "auth_fail", reason: "Incorrect room password — enter password and tap JOIN." });
+          setTimeout(() => {
+            try { if (this.conn) this.conn.close(); } catch (_) {}
+            this.conn = null;
+          }, 120);
+          return;
+        }
+        this.connected = true;
+        this.send({ t: "auth_ok" });
+        this._emitStatus(`Rival joined room ${this.roomCode}!`);
+        this._startPingLoop();
+        if (this.callbacks.onConnected) this.callbacks.onConnected(this.role, this.roomCode);
+        return;
+      }
+      if (msg.t === "auth_ok" && this.role === "guest") {
+        this.connected = true;
+        this._emitStatus(`Connected to room ${this.roomCode}!`);
+        this._startPingLoop();
+        if (this.callbacks.onConnected) this.callbacks.onConnected(this.role, this.roomCode);
+        if (onOpenResolve) onOpenResolve(this.roomCode);
+        return;
+      }
+      if (msg.t === "auth_fail" && this.role === "guest") {
+        this._emitStatus(msg.reason || "Incorrect room password.", true);
+        if (this.callbacks.onAuthFail) this.callbacks.onAuthFail(msg.reason);
+        if (onOpenReject) onOpenReject(new Error("auth_fail"));
+        return;
+      }
       if (msg.t === "ping") {
         this.send({ t: "pong", ts: msg.ts });
         return;

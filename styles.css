@@ -1539,6 +1539,21 @@ html, body {
   text-transform: uppercase;
   text-align: center;
 }
+.online-pass-input {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #0b101d;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.online-pass-input:focus {
+  outline: none;
+  border-color: #facc15;
+}
 .online-delay-row {
   display: flex;
   align-items: center;

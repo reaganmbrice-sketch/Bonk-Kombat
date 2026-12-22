@@ -268,13 +268,17 @@ window.FightGame = window.FightGame || {};
       p2Locked = false;
       selectedP1 = 0;
       selectedP2 = 1;
-      sound.play("gong");
+      sound.play("challengerEntered");
+      showBanner("CHALLENGER ENTERED!", "A CONTESTANT HAS ENTERED THE ARENA", 145);
       showScreen("FIGHTER_SELECT");
       if (role === "host") {
         netplay.sendLobby({ slot: 0, idx: selectedP1, locked: false });
       } else {
         netplay.sendLobby({ slot: 1, idx: selectedP2, locked: false });
       }
+    },
+    onAuthFail: () => {
+      if ($("online-join-pass")) $("online-join-pass").focus();
     },
     onDisconnected: () => {
       if (mode === "ONLINE") {
@@ -1987,7 +1991,8 @@ window.FightGame = window.FightGame || {};
     $("btn-online-create").onclick = async () => {
       sound.play("whoosh");
       try {
-        const code = await netplay.createRoom();
+        const pass = $("online-host-pass") ? $("online-host-pass").value : "";
+        const code = await netplay.createRoom(pass);
         $("online-room-code").textContent = code;
         $("online-host-box").classList.remove("hidden");
       } catch (_) {}
@@ -1996,21 +2001,37 @@ window.FightGame = window.FightGame || {};
   if ($("btn-copy-invite")) {
     $("btn-copy-invite").onclick = async () => {
       const url = `${window.location.origin}${window.location.pathname}?room=${netplay.roomCode}`;
+      const shareText = `🥊 Fight me in BONK KOMBAT! Tap to join Room ${netplay.roomCode}:`;
+      sound.play("whoosh");
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: "BONK KOMBAT — 1v1 Challenge!",
+            text: shareText,
+            url
+          });
+          $("btn-copy-invite").textContent = "✓ INVITE SHARED!";
+          setTimeout(() => { $("btn-copy-invite").textContent = "📲 SHARE INVITE"; }, 2400);
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return; // User closed share sheet
+        }
+      }
       try {
-        await navigator.clipboard.writeText(url);
+        await navigator.clipboard.writeText(`${shareText} ${url}`);
         $("btn-copy-invite").textContent = "✓ INVITE LINK COPIED!";
-        setTimeout(() => { $("btn-copy-invite").textContent = "📋 COPY WHATSAPP INVITE LINK"; }, 2400);
+        setTimeout(() => { $("btn-copy-invite").textContent = "📲 SHARE INVITE"; }, 2400);
       } catch (_) {
         prompt("Copy & paste this invite link into WhatsApp:", url);
       }
-      sound.play("whoosh");
     };
   }
   if ($("btn-online-join")) {
     $("btn-online-join").onclick = async () => {
       sound.play("whoosh");
       try {
-        await netplay.joinRoom($("online-code-input").value);
+        const pass = $("online-join-pass") ? $("online-join-pass").value : "";
+        await netplay.joinRoom($("online-code-input").value, pass);
       } catch (_) {}
     };
   }

@@ -849,6 +849,11 @@ window.FightGame = window.FightGame || {};
           this._announceClip("finish_her", "Finish her!");
           break;
         case "practiceMode": this._announceClip("practice_mode", "Practice mode!"); break;
+        case "challengerEntered":
+          this._gong(ctx, now);
+          this._metallicRing(ctx, now + 0.06, 130, 0.75, 0.2, true);
+          this._announceClip("challenger_entered", "A contestant has entered the arena!");
+          break;
         case "fatality":
           this._tone(ctx, now, 72, 34, 1.25, "sawtooth", 0.32);
           this._metallicRing(ctx, now, 98, 1.2, 0.28, true);
