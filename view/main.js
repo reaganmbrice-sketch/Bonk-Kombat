@@ -628,79 +628,136 @@ window.FightGame = window.FightGame || {};
     bannerTimer = duration;
   }
 
+  const _hudCache = {};
   function updateHud(eng) {
     if (eng.fighters.length < 2) return;
     const [p1, p2] = eng.fighters;
 
-    $("p1-name").textContent = p1.def.name;
-    $("p2-name").textContent = p2.def.name;
-
-    const p1Pct = `${Math.max(0, (p1.health / p1.maxHealth) * 100)}%`;
-    const p2Pct = `${Math.max(0, (p2.health / p2.maxHealth) * 100)}%`;
-    $("p1-hp").style.width = p1Pct;
-    $("p2-hp").style.width = p2Pct;
-    if ($("p1-hp-trail")) $("p1-hp-trail").style.width = p1Pct;
-    if ($("p2-hp-trail")) $("p2-hp-trail").style.width = p2Pct;
-
-    // Reactive HUD Portraits: flash/jolt on heavy hit, golden aura at 100%, desaturated on KO
-    const p1Frame = $("p1-hud-frame");
-    const p2Frame = $("p2-hud-frame");
-    if (p1Frame) {
-      p1Frame.classList.toggle("is-hit", p1.hitFlash > 0);
-      p1Frame.classList.toggle("is-super", p1.meter >= 100);
-      p1Frame.classList.toggle("is-ko", p1.health <= 0 || p1.state === "dead");
+    if (_hudCache.p1Name !== p1.def.name) {
+      _hudCache.p1Name = p1.def.name;
+      $("p1-name").textContent = p1.def.name;
     }
-    if (p2Frame) {
-      p2Frame.classList.toggle("is-hit", p2.hitFlash > 0);
-      p2Frame.classList.toggle("is-super", p2.meter >= 100);
-      p2Frame.classList.toggle("is-ko", p2.health <= 0 || p2.state === "dead");
+    if (_hudCache.p2Name !== p2.def.name) {
+      _hudCache.p2Name = p2.def.name;
+      $("p2-name").textContent = p2.def.name;
     }
 
-    $("p1-meter").style.width = `${Math.min(100, p1.meter)}%`;
-    $("p2-meter").style.width = `${Math.min(100, p2.meter)}%`;
+    const p1HpNum = Math.round(Math.max(0, (p1.health / p1.maxHealth) * 1000)) / 10;
+    const p2HpNum = Math.round(Math.max(0, (p2.health / p2.maxHealth) * 1000)) / 10;
+    if (_hudCache.p1Hp !== p1HpNum) {
+      _hudCache.p1Hp = p1HpNum;
+      const p1Pct = `${p1HpNum}%`;
+      $("p1-hp").style.width = p1Pct;
+      if ($("p1-hp-trail")) $("p1-hp-trail").style.width = p1Pct;
+    }
+    if (_hudCache.p2Hp !== p2HpNum) {
+      _hudCache.p2Hp = p2HpNum;
+      const p2Pct = `${p2HpNum}%`;
+      $("p2-hp").style.width = p2Pct;
+      if ($("p2-hp-trail")) $("p2-hp-trail").style.width = p2Pct;
+    }
 
-    $("p1-meter").classList.toggle("super-ready", p1.meter >= 100);
-    $("p2-meter").classList.toggle("super-ready", p2.meter >= 100);
-    $("p1-meter").parentElement.classList.toggle("is-full", p1.meter >= 100);
-    $("p2-meter").parentElement.classList.toggle("is-full", p2.meter >= 100);
-    $("p1-meter").parentElement.classList.toggle("is-special", p1.meter >= 50 && p1.meter < 100);
-    $("p2-meter").parentElement.classList.toggle("is-special", p2.meter >= 50 && p2.meter < 100);
-    $("p1-meter").classList.toggle("special-ready", p1.meter >= 50 && p1.meter < 100);
-    $("p2-meter").classList.toggle("special-ready", p2.meter >= 50 && p2.meter < 100);
+    // Reactive HUD Portraits (dirty-checked!)
+    const p1Hit = p1.hitFlash > 0;
+    const p1Sup = p1.meter >= 100;
+    const p1Ko = p1.health <= 0 || p1.state === "dead";
+    if (_hudCache.p1Hit !== p1Hit || _hudCache.p1Sup !== p1Sup || _hudCache.p1Ko !== p1Ko) {
+      _hudCache.p1Hit = p1Hit; _hudCache.p1Sup = p1Sup; _hudCache.p1Ko = p1Ko;
+      const p1Frame = $("p1-hud-frame");
+      if (p1Frame) {
+        p1Frame.classList.toggle("is-hit", p1Hit);
+        p1Frame.classList.toggle("is-super", p1Sup);
+        p1Frame.classList.toggle("is-ko", p1Ko);
+      }
+    }
+    const p2Hit = p2.hitFlash > 0;
+    const p2Sup = p2.meter >= 100;
+    const p2Ko = p2.health <= 0 || p2.state === "dead";
+    if (_hudCache.p2Hit !== p2Hit || _hudCache.p2Sup !== p2Sup || _hudCache.p2Ko !== p2Ko) {
+      _hudCache.p2Hit = p2Hit; _hudCache.p2Sup = p2Sup; _hudCache.p2Ko = p2Ko;
+      const p2Frame = $("p2-hud-frame");
+      if (p2Frame) {
+        p2Frame.classList.toggle("is-hit", p2Hit);
+        p2Frame.classList.toggle("is-super", p2Sup);
+        p2Frame.classList.toggle("is-ko", p2Ko);
+      }
+    }
 
-    const sc = input.getLabels();
-    const p1Tag = $("p1-meter-tag");
-    if (p1.meter >= 100) { p1Tag.textContent = `ULTIMATE READY! [${sc.special}]`; p1Tag.className = "meter-tag super"; }
-    else if (p1.meter >= 50) { p1Tag.textContent = `SPECIAL READY [${sc.special}]`; p1Tag.className = "meter-tag ready"; }
-    else { p1Tag.textContent = ""; p1Tag.className = "meter-tag"; }
+    const p1M = Math.min(100, Math.round(p1.meter * 2) / 2);
+    const scSpecial = input.getLabels().special;
+    if (_hudCache.p1M !== p1M || _hudCache.scSpecial !== scSpecial) {
+      _hudCache.p1M = p1M;
+      _hudCache.scSpecial = scSpecial;
+      const m1El = $("p1-meter");
+      m1El.style.width = `${p1M}%`;
+      m1El.classList.toggle("super-ready", p1M >= 100);
+      m1El.parentElement.classList.toggle("is-full", p1M >= 100);
+      m1El.parentElement.classList.toggle("is-special", p1M >= 50 && p1M < 100);
+      m1El.classList.toggle("special-ready", p1M >= 50 && p1M < 100);
+      const p1Tag = $("p1-meter-tag");
+      if (p1M >= 100) { p1Tag.textContent = `ULTIMATE READY! [${scSpecial}]`; p1Tag.className = "meter-tag super"; }
+      else if (p1M >= 50) { p1Tag.textContent = `SPECIAL READY [${scSpecial}]`; p1Tag.className = "meter-tag ready"; }
+      else { p1Tag.textContent = ""; p1Tag.className = "meter-tag"; }
+    }
 
-    const p2Tag = $("p2-meter-tag");
-    if (p2.meter >= 100) { p2Tag.textContent = "ULTIMATE READY!"; p2Tag.className = "meter-tag super"; }
-    else if (p2.meter >= 50) { p2Tag.textContent = "SPECIAL READY"; p2Tag.className = "meter-tag ready"; }
-    else { p2Tag.textContent = ""; p2Tag.className = "meter-tag"; }
+    const p2M = Math.min(100, Math.round(p2.meter * 2) / 2);
+    if (_hudCache.p2M !== p2M) {
+      _hudCache.p2M = p2M;
+      const m2El = $("p2-meter");
+      m2El.style.width = `${p2M}%`;
+      m2El.classList.toggle("super-ready", p2M >= 100);
+      m2El.parentElement.classList.toggle("is-full", p2M >= 100);
+      m2El.parentElement.classList.toggle("is-special", p2M >= 50 && p2M < 100);
+      m2El.classList.toggle("special-ready", p2M >= 50 && p2M < 100);
+      const p2Tag = $("p2-meter-tag");
+      if (p2M >= 100) { p2Tag.textContent = "ULTIMATE READY!"; p2Tag.className = "meter-tag super"; }
+      else if (p2M >= 50) { p2Tag.textContent = "SPECIAL READY"; p2Tag.className = "meter-tag ready"; }
+      else { p2Tag.textContent = ""; p2Tag.className = "meter-tag"; }
+    }
 
-    $("round-timer").textContent = eng.mode === "PRACTICE" ? "∞" : String(eng.roundTime).padStart(2, "0");
+    const timerStr = eng.mode === "PRACTICE" ? "∞" : String(eng.roundTime).padStart(2, "0");
+    if (_hudCache.timer !== timerStr) {
+      _hudCache.timer = timerStr;
+      $("round-timer").textContent = timerStr;
+    }
     if (eng.mode === "PRACTICE") {
-      $("practice-stats").textContent = `Last Hit: ${eng.lastHitDamage} · Combo: ${p1.comboDamage}`;
+      const pStr = `Last Hit: ${eng.lastHitDamage} · Combo: ${p1.comboDamage}`;
+      if (_hudCache.pStr !== pStr) {
+        _hudCache.pStr = pStr;
+        $("practice-stats").textContent = pStr;
+      }
     }
 
-    $("p1-pips").innerHTML = renderPips(eng.wins[0], eng.roundsToWin);
-    $("p2-pips").innerHTML = renderPips(eng.wins[1], eng.roundsToWin);
-
-    const p1Combo = $("p1-combo");
-    if (p1.comboCount >= 2) {
-      p1Combo.textContent = `${p1.comboCount} HIT COMBO`;
-      p1Combo.classList.remove("hidden");
-    } else {
-      p1Combo.classList.add("hidden");
+    const w1Key = `${eng.wins[0]}/${eng.roundsToWin}`;
+    if (_hudCache.w1 !== w1Key) {
+      _hudCache.w1 = w1Key;
+      $("p1-pips").innerHTML = renderPips(eng.wins[0], eng.roundsToWin);
+    }
+    const w2Key = `${eng.wins[1]}/${eng.roundsToWin}`;
+    if (_hudCache.w2 !== w2Key) {
+      _hudCache.w2 = w2Key;
+      $("p2-pips").innerHTML = renderPips(eng.wins[1], eng.roundsToWin);
     }
 
-    const p2Combo = $("p2-combo");
-    if (p2.comboCount >= 2) {
-      p2Combo.textContent = `${p2.comboCount} HIT COMBO`;
-      p2Combo.classList.remove("hidden");
-    } else {
-      p2Combo.classList.add("hidden");
+    if (_hudCache.c1 !== p1.comboCount) {
+      _hudCache.c1 = p1.comboCount;
+      const p1Combo = $("p1-combo");
+      if (p1.comboCount >= 2) {
+        p1Combo.textContent = `${p1.comboCount} HIT COMBO`;
+        p1Combo.classList.remove("hidden");
+      } else {
+        p1Combo.classList.add("hidden");
+      }
+    }
+    if (_hudCache.c2 !== p2.comboCount) {
+      _hudCache.c2 = p2.comboCount;
+      const p2Combo = $("p2-combo");
+      if (p2.comboCount >= 2) {
+        p2Combo.textContent = `${p2.comboCount} HIT COMBO`;
+        p2Combo.classList.remove("hidden");
+      } else {
+        p2Combo.classList.add("hidden");
+      }
     }
   }
 
@@ -2275,26 +2332,27 @@ window.FightGame = window.FightGame || {};
       resetDpad();
       input.clearVirtual();
     }
-    if (show && touchSpecialBtn && engine.fighters && engine.fighters[0]) {
-      const p1 = engine.fighters[0];
+    const mySlot = mode === "ONLINE" && netplay ? netplay.localSlot : 0;
+    if (show && touchSpecialBtn && engine.fighters && engine.fighters[mySlot]) {
+      const myFighter = engine.fighters[mySlot];
       const lbl = touchSpecialBtn.querySelector(".ts-label");
       const sub = touchSpecialBtn.querySelector(".ts-sub");
       touchSpecialBtn.classList.remove("ready-special", "ready-ultimate", "ready-fatality");
-      if (engine.phase === "FINISH_HIM" && engine.finishWinnerSlot === 0) {
+      if (engine.phase === "FINISH_HIM" && engine.finishWinnerSlot === mySlot) {
         touchSpecialBtn.classList.add("ready-fatality");
         if (lbl) lbl.textContent = "FATALITY!";
         if (sub) sub.textContent = "TAP NOW";
-      } else if (p1.meter >= 100) {
+      } else if (myFighter.meter >= 100) {
         touchSpecialBtn.classList.add("ready-ultimate");
         if (lbl) lbl.textContent = "ULTIMATE!";
         if (sub) sub.textContent = "100%";
-      } else if (p1.meter >= 50) {
+      } else if (myFighter.meter >= 50) {
         touchSpecialBtn.classList.add("ready-special");
         if (lbl) lbl.textContent = "SPECIAL";
         if (sub) sub.textContent = "READY";
       } else {
         if (lbl) lbl.textContent = "SPECIAL";
-        if (sub) sub.textContent = `${Math.floor(p1.meter)}%`;
+        if (sub) sub.textContent = `${Math.floor(myFighter.meter)}%`;
       }
     }
   }

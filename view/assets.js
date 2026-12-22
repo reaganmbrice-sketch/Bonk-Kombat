@@ -41,6 +41,10 @@ window.FightGame = window.FightGame || {};
     ["prop:barcode_scanner", "assets/props/barcode_scanner.png"]
   ];
 
+  const IS_MOBILE_DEVICE =
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") ||
+    (typeof window !== "undefined" && window.matchMedia && window.matchMedia("(pointer: coarse) and (hover: none)").matches);
+
   // Dual-video seamless crossfade looper — hides the loop seam completely!
   class SeamlessVideoLoop {
     constructor(src) {
@@ -197,7 +201,7 @@ window.FightGame = window.FightGame || {};
       if (stage.background) {
         this.load(`stage:${stage.id}`, stage.background);
       }
-      if (stage.video && !this.videos.has(stage.id)) {
+      if (!IS_MOBILE_DEVICE && stage.video && !this.videos.has(stage.id)) {
         this.videos.set(stage.id, new SeamlessVideoLoop(stage.video));
       }
     }
@@ -241,7 +245,7 @@ window.FightGame = window.FightGame || {};
         let count = 0;
         while (idx < queue.length && count < 4) {
           const [key, src, stageId] = queue[idx++];
-          if (stageId) {
+          if (stageId && !IS_MOBILE_DEVICE) {
             const st = FG.DATA.STAGES.find((s) => s.id === stageId);
             if (st && st.video && !this.videos.has(st.id)) {
               this.videos.set(st.id, new SeamlessVideoLoop(st.video));
@@ -314,6 +318,7 @@ window.FightGame = window.FightGame || {};
 
     playStageVideo(stageId) {
       this.pauseAllVideos();
+      if (IS_MOBILE_DEVICE) return;
       this.preloadStage(stageId);
       const v = this.videos.get(stageId);
       if (v) v.play();

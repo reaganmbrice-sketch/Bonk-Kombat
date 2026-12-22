@@ -33,6 +33,10 @@ window.FightGame = window.FightGame || {};
       this.lightCtx = this.lightCanvas.getContext("2d");
       this.damageCache = new Map(); // "id:pose:tier" -> offscreen canvas (skin-aware battle damage!)
       this.letterbox = 0; // Smoothly eases 0..1 for 2.39:1 cinematic cutscenes
+      this.isMobile =
+        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") ||
+        (window.matchMedia && window.matchMedia("(pointer: coarse) and (hover: none)").matches);
+      this.litCache = new Map();
       this._initAmbient();
       this.resizeResolution();
     }
@@ -40,12 +44,17 @@ window.FightGame = window.FightGame || {};
     resizeResolution() {
       const rect = this.canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const targetW = Math.min(3840, Math.max(1280, Math.round(rect.width * dpr)));
+      const dpr = Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 2);
+      const maxW = this.isMobile ? 1280 : 1920;
+      const targetW = Math.min(maxW, Math.max(1280, Math.round(rect.width * dpr)));
       const targetH = Math.round((targetW * 9) / 16);
       if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
         this.canvas.width = targetW;
         this.canvas.height = targetH;
+      }
+      if (this.ctx) {
+        this.ctx.imageSmoothingEnabled = true;
+        this.ctx.imageSmoothingQuality = this.isMobile ? "medium" : "high";
       }
     }
 
@@ -557,7 +566,7 @@ window.FightGame = window.FightGame || {};
 
     _drawStage(ctx, W, H, stage, engine) {
       const bg = this.assets.getStageBg(stage.id);
-      const vid = this.assets.getStageVideo ? this.assets.getStageVideo(stage.id) : null;
+      const vid = (!this.isMobile && this.assets.getStageVideo) ? this.assets.getStageVideo(stage.id) : null;
       if (this.crowdExcitement > 0) {
         this.crowdExcitement = Math.max(0, this.crowdExcitement - 0.012);
       }
@@ -840,48 +849,46 @@ window.FightGame = window.FightGame || {};
       ctx.fill();
       ctx.restore();
 
-      // 2. Real-time projected silhouette shadow receding BACKWARD onto the floor plane
-      const resolved = this._resolveSpritePose(f);
-      const spriteImg = resolved.img;
-      const poseKey = resolved.key;
+      // 2. Projected silhouette shadow on desktop only (skip 512x512 offscreen shadowCanvas & live blur on mobile!)
+      if (!this.isMobile && !isFlat && f.dissolveProgress < 0.95) {
+        const resolved = this._resolveSpritePose(f);
+        const spriteImg = resolved.img;
+        const poseKey = resolved.key;
+        if (spriteImg) {
+          const cfgScale = f.def.sprites?.scale || 1.0;
+          const refHeight = f.def.sprites?.refHeight;
+          let drawW, drawH;
+          if (refHeight) {
+            const pxScale = (f.stats.height * cfgScale) / refHeight;
+            drawW = spriteImg.width * pxScale;
+            drawH = spriteImg.height * pxScale;
+          } else {
+            drawH = f.stats.height * cfgScale;
+            drawW = drawH * (spriteImg.width / Math.max(1, spriteImg.height));
+          }
 
-      if (spriteImg && !isFlat && f.dissolveProgress < 0.95) {
-        const cfgScale = f.def.sprites?.scale || 1.0;
-        const refHeight = f.def.sprites?.refHeight;
-        let drawW, drawH;
-        if (refHeight) {
-          const pxScale = (f.stats.height * cfgScale) / refHeight;
-          drawW = spriteImg.width * pxScale;
-          drawH = spriteImg.height * pxScale;
-        } else {
-          drawH = f.stats.height * cfgScale;
-          drawW = drawH * (spriteImg.width / Math.max(1, spriteImg.height));
+          const sctx = this.shadowCtx;
+          const sw = Math.min(512, Math.ceil(drawW));
+          const sh = Math.min(512, Math.ceil(drawH));
+          sctx.clearRect(0, 0, 512, 512);
+          sctx.globalCompositeOperation = "source-over";
+          sctx.drawImage(spriteImg, 0, 0, sw, sh);
+          sctx.globalCompositeOperation = "source-in";
+          sctx.fillStyle = "#050408";
+          sctx.fillRect(0, 0, sw, sh);
+          sctx.globalCompositeOperation = "source-over";
+
+          const skewStrength = stageLight ? stageLight.shadowSkew : 0.26;
+          const lightSkew = ((f.x - 640) / 640) * skewStrength;
+          const flip = f.facing * (f.def.sprites?.facingRightByDefault === false ? -1 : 1);
+          const anchorX = f.def.sprites?.anchors?.[poseKey] ?? 0.5;
+
+          ctx.translate(f.x, footY + 1);
+          ctx.transform(1, 0, lightSkew, 1, 0, 0);
+          ctx.scale(flip, 0.18 * airRatio);
+          ctx.globalAlpha = 0.28 * airRatio * (1 - f.dissolveProgress);
+          ctx.drawImage(this.shadowCanvas, 0, 0, sw, sh, -drawW * anchorX, -drawH - airHeight * 0.25, drawW, drawH);
         }
-
-        const sctx = this.shadowCtx;
-        const sw = Math.min(512, Math.ceil(drawW));
-        const sh = Math.min(512, Math.ceil(drawH));
-        sctx.clearRect(0, 0, 512, 512);
-        sctx.globalCompositeOperation = "source-over";
-        sctx.drawImage(spriteImg, 0, 0, sw, sh);
-        sctx.globalCompositeOperation = "source-in";
-        sctx.fillStyle = "#050408";
-        sctx.fillRect(0, 0, sw, sh);
-        sctx.globalCompositeOperation = "source-over";
-
-        // Cast shadow receding back onto the floor behind the boots, angled by stage lighting!
-        const skewStrength = stageLight ? stageLight.shadowSkew : 0.26;
-        const lightSkew = ((f.x - 640) / 640) * skewStrength;
-        const flip = f.facing * (f.def.sprites?.facingRightByDefault === false ? -1 : 1);
-        const anchorX = f.def.sprites?.anchors?.[poseKey] ?? 0.5;
-
-        ctx.translate(f.x, footY + 1);
-        ctx.transform(1, 0, lightSkew, 1, 0, 0);
-        ctx.scale(flip, 0.18 * airRatio);
-        ctx.globalAlpha = 0.36 * airRatio * (1 - f.dissolveProgress);
-        ctx.filter = `blur(${2 + Math.round(airHeight / 50)}px)`;
-        ctx.drawImage(this.shadowCanvas, 0, 0, sw, sh, -drawW * anchorX, -drawH - airHeight * 0.25, drawW, drawH);
-        ctx.filter = "none";
       }
 
       ctx.restore();
@@ -1020,8 +1027,7 @@ window.FightGame = window.FightGame || {};
         ctx.scale(g.facing, 1);
         if (g.skew) ctx.transform(1, 0, g.skew, 1, 0, 0);
         ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = lifeRatio * 0.34;
-        ctx.filter = `drop-shadow(0 0 8px ${g.color || "#60a5fa"}) saturate(1.8) brightness(1.15)`;
+        ctx.globalAlpha = lifeRatio * 0.30;
         ctx.drawImage(img, -drawW * anchorX, -drawH + (f.def.sprites?.offsetY || 0), drawW, drawH);
         ctx.restore();
       }
@@ -1261,7 +1267,6 @@ window.FightGame = window.FightGame || {};
           ctx.fill();
           ctx.restore();
           ctx.scale(1.07, 1.07);
-          ctx.filter = `drop-shadow(0 0 18px ${auraC}) brightness(1.18) contrast(1.12)`;
         }
 
         // Draw anchored to torso/pelvis pivot with real-time Stage Lighting & Energy Spill!
@@ -1277,7 +1282,7 @@ window.FightGame = window.FightGame || {};
             ? this._getSkinAwareDamagedSprite(f.def.id, poseKey, spriteImg, dmgTier)
             : spriteImg;
 
-        const litImg = this._renderLitSprite(baseSprite, f, stageLight, engine);
+        const litImg = this._renderLitSprite(baseSprite, f, stageLight, engine, poseKey, dmgTier);
         const offsetY = f.def.sprites?.offsetY || 0;
         if (resolved.blendImg && resolved.blendAlpha > 0.01 && f.ultimateAuraFrames <= 0) {
           // Keep base sprite at 100% opacity so fighters NEVER turn translucent during idle transitions!
@@ -1285,15 +1290,15 @@ window.FightGame = window.FightGame || {};
           const bPxScale = refHeight ? (f.stats.height * cfgScale) / refHeight : drawH / Math.max(1, bSprite.height);
           const bW = bSprite.width * bPxScale;
           const bH = bSprite.height * bPxScale;
-          const litBlend = this._renderLitSprite(bSprite, f, stageLight, engine);
+          const litBlend = this._renderLitSprite(bSprite, f, stageLight, engine, poseKey + "_b", dmgTier);
           ctx.save();
           ctx.globalAlpha = 1;
-          ctx.drawImage(litImg, 0, 0, litImg._litW, litImg._litH, -drawW * anchorX, -drawH + offsetY, drawW, drawH);
+          ctx.drawImage(litImg, 0, 0, litImg._litW || litImg.width, litImg._litH || litImg.height, -drawW * anchorX, -drawH + offsetY, drawW, drawH);
           ctx.globalAlpha = resolved.blendAlpha;
-          ctx.drawImage(litBlend, 0, 0, litBlend._litW, litBlend._litH, -bW * anchorX, -bH + offsetY, bW, bH);
+          ctx.drawImage(litBlend, 0, 0, litBlend._litW || litBlend.width, litBlend._litH || litBlend.height, -bW * anchorX, -bH + offsetY, bW, bH);
           ctx.restore();
         } else {
-          ctx.drawImage(litImg, 0, 0, litImg._litW, litImg._litH, -drawW * anchorX, -drawH + offsetY, drawW, drawH);
+          ctx.drawImage(litImg, 0, 0, litImg._litW || litImg.width, litImg._litH || litImg.height, -drawW * anchorX, -drawH + offsetY, drawW, drawH);
         }
 
         // Occasional sweat/exhaustion mist when heavily battered (Tier 3)
@@ -1341,9 +1346,7 @@ window.FightGame = window.FightGame || {};
               ctx.save();
               ctx.translate(0, -drawH - 26 + bob);
               ctx.rotate(Math.sin(this.tick * 0.16) * 0.14);
-              ctx.filter = "drop-shadow(0 0 14px #facc15)";
               ctx.drawImage(treatImg, -tw / 2, -th / 2, tw, th);
-              ctx.filter = "none";
               ctx.restore();
             }
           }
@@ -1417,7 +1420,57 @@ window.FightGame = window.FightGame || {};
       ctx.restore();
     }
 
-    _renderLitSprite(spriteImg, f, stageLight, engine) {
+    _renderLitSprite(spriteImg, f, stageLight, engine, poseKey = "idle", dmgTier = 0) {
+      const hasDynamicFlash = !!(engine && (engine.superFlash > 0 || engine.lightningBeam));
+      // On mobile: skip expensive 512x512 offscreen lighting redraws unless superFlash/lightningBeam is active!
+      if (this.isMobile && !hasDynamicFlash) {
+        return spriteImg;
+      }
+
+      // Check if a nearby projectile is casting dynamic light spill
+      let nearProj = null;
+      if (!hasDynamicFlash && engine && engine.projectiles && engine.projectiles.length) {
+        for (const p of engine.projectiles) {
+          if (Math.abs(p.x - f.x) < 280) {
+            nearProj = p;
+            break;
+          }
+        }
+      }
+
+      // On desktop with static lighting only: return cached stage-lit sprite!
+      const stageId = engine?.stage?.id || "default";
+      if (!hasDynamicFlash && !nearProj && stageLight && poseKey) {
+        const cacheKey = `${stageId}:${f.def.id}:${poseKey}:${dmgTier}`;
+        const cached = this.litCache.get(cacheKey);
+        if (cached) return cached;
+
+        const sw = Math.min(512, spriteImg.width);
+        const sh = Math.min(512, spriteImg.height);
+        const c = document.createElement("canvas");
+        c.width = sw;
+        c.height = sh;
+        const cctx = c.getContext("2d");
+        cctx.drawImage(spriteImg, 0, 0, sw, sh);
+        cctx.globalCompositeOperation = "source-atop";
+        const rimGrad = cctx.createLinearGradient(0, 0, 0, sh * 0.62);
+        rimGrad.addColorStop(0, stageLight.rimColor);
+        rimGrad.addColorStop(1, "rgba(0,0,0,0)");
+        cctx.fillStyle = rimGrad;
+        cctx.fillRect(0, 0, sw, sh);
+        const bootGrad = cctx.createLinearGradient(0, sh * 0.76, 0, sh);
+        bootGrad.addColorStop(0, "rgba(0,0,0,0)");
+        bootGrad.addColorStop(1, "rgba(6, 6, 10, 0.24)");
+        cctx.fillStyle = bootGrad;
+        cctx.fillRect(0, sh * 0.76, sw, sh * 0.24);
+        cctx.globalCompositeOperation = "source-over";
+        c._litW = sw;
+        c._litH = sh;
+        if (this.litCache.size > 160) this.litCache.clear();
+        this.litCache.set(cacheKey, c);
+        return c;
+      }
+
       const lc = this.lightCanvas;
       const lctx = this.lightCtx;
       const sw = Math.min(512, spriteImg.width);
@@ -1430,14 +1483,12 @@ window.FightGame = window.FightGame || {};
       lctx.globalCompositeOperation = "source-atop";
 
       if (stageLight) {
-        // 1. Subtle overhead / directional arena rim highlight
         const rimGrad = lctx.createLinearGradient(0, 0, 0, sh * 0.62);
         rimGrad.addColorStop(0, stageLight.rimColor);
         rimGrad.addColorStop(1, "rgba(0,0,0,0)");
         lctx.fillStyle = rimGrad;
         lctx.fillRect(0, 0, sw, sh);
 
-        // 2. Subtle ground-contact shading near boots so feet feel anchored in the arena
         const bootGrad = lctx.createLinearGradient(0, sh * 0.76, 0, sh);
         bootGrad.addColorStop(0, "rgba(0,0,0,0)");
         bootGrad.addColorStop(1, "rgba(6, 6, 10, 0.24)");
@@ -1445,7 +1496,6 @@ window.FightGame = window.FightGame || {};
         lctx.fillRect(0, sh * 0.76, sw, sh * 0.24);
       }
 
-      // 3. Real-time light spill from nearby glowing projectiles, lightning beams, or Super Flash!
       if (engine) {
         if (engine.superFlash > 0) {
           const sa = (engine.superFlash / 26) * 0.36;
@@ -1458,22 +1508,17 @@ window.FightGame = window.FightGame || {};
           lctx.fillStyle = engine.lightningBeam.color || "#60a5fa";
           lctx.fillRect(0, 0, sw, sh);
           lctx.globalAlpha = 1;
-        } else if (engine.projectiles && engine.projectiles.length) {
-          for (const p of engine.projectiles) {
-            const dist = Math.abs(p.x - f.x);
-            if (dist < 280) {
-              const strength = (1 - dist / 280) * 0.28;
-              const fromRight = (p.x - f.x) * f.facing >= 0;
-              const pg = lctx.createLinearGradient(fromRight ? sw : 0, 0, fromRight ? 0 : sw, 0);
-              pg.addColorStop(0, p.cfg?.color || "#fb923c");
-              pg.addColorStop(0.65, "rgba(0,0,0,0)");
-              lctx.globalAlpha = strength;
-              lctx.fillStyle = pg;
-              lctx.fillRect(0, 0, sw, sh);
-              lctx.globalAlpha = 1;
-              break;
-            }
-          }
+        } else if (nearProj) {
+          const dist = Math.abs(nearProj.x - f.x);
+          const strength = (1 - dist / 280) * 0.28;
+          const fromRight = (nearProj.x - f.x) * f.facing >= 0;
+          const pg = lctx.createLinearGradient(fromRight ? sw : 0, 0, fromRight ? 0 : sw, 0);
+          pg.addColorStop(0, nearProj.cfg?.color || "#fb923c");
+          pg.addColorStop(0.65, "rgba(0,0,0,0)");
+          lctx.globalAlpha = strength;
+          lctx.fillStyle = pg;
+          lctx.fillRect(0, 0, sw, sh);
+          lctx.globalAlpha = 1;
         }
       }
 
@@ -1629,7 +1674,6 @@ window.FightGame = window.FightGame || {};
             ctx.ellipse(-25, -targetH * 0.5, drawW * 0.72, targetH * 0.65, 0, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
-            ctx.filter = "drop-shadow(0 0 10px rgba(250, 204, 21, 0.9))";
           }
           ctx.drawImage(img, -drawW / 2, -targetH, drawW, targetH);
           ctx.filter = "none";
@@ -1825,7 +1869,6 @@ window.FightGame = window.FightGame || {};
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate((p.age || 0) * 0.35 * (p.facing || 1));
-        ctx.filter = "drop-shadow(0 0 12px #60a5fa)";
         if (img) {
           const h = 92;
           const w = h * (img.width / Math.max(1, img.height));
@@ -1866,7 +1909,6 @@ window.FightGame = window.FightGame || {};
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.scale(p.facing || 1, 1);
-        ctx.filter = "drop-shadow(0 0 14px #facc15)";
         if (img) {
           const h = 76;
           const w = h * (img.width / Math.max(1, img.height));
@@ -1907,7 +1949,6 @@ window.FightGame = window.FightGame || {};
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate((p.age || 0) * 0.4 * (p.facing || 1));
-        ctx.filter = "drop-shadow(0 0 14px #22c55e)";
         if (img) {
           const s = 66;
           ctx.drawImage(img, -s / 2, -s / 2, s, s);
@@ -1937,7 +1978,6 @@ window.FightGame = window.FightGame || {};
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate((p.age || 0) * 0.38 * (p.facing || 1));
-        ctx.filter = "drop-shadow(0 0 10px #f59e0b)";
         if (img) {
           const h = 86;
           const w = h * (img.width / Math.max(1, img.height));
@@ -2023,7 +2063,6 @@ window.FightGame = window.FightGame || {};
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate((p.age || 0) * 0.25 * (p.facing || 1));
-        ctx.filter = "drop-shadow(0 0 12px #06b6d4)";
         if (img) {
           const h = 84;
           const w = h * (img.width / Math.max(1, img.height));
@@ -2039,7 +2078,6 @@ window.FightGame = window.FightGame || {};
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate((p.age || 0) * (p.propStyle === "bowling" ? 0.35 : 0.16) * (p.facing || 1));
-        ctx.filter = `drop-shadow(0 0 14px ${p.cfg.color || "#facc15"})`;
         if (img) {
           const h = 112;
           const w = h * (img.width / Math.max(1, img.height));
@@ -2362,7 +2400,6 @@ window.FightGame = window.FightGame || {};
           const w = h * (img.width / Math.max(1, img.height));
           ctx.save();
           if (fc.type === "viralRain") {
-            ctx.filter = "sepia(1) saturate(4) hue-rotate(12deg) brightness(1.18) drop-shadow(0 0 20px #facc15)";
           }
           ctx.drawImage(img, fc.x - w / 2, sy - h, w, h);
           ctx.filter = "none";
@@ -2510,7 +2547,6 @@ window.FightGame = window.FightGame || {};
             ctx.save();
             ctx.translate(nx, ny);
             ctx.scale(fc.dir, 1);
-            if (isFinal) ctx.filter = "sepia(1) saturate(5) hue-rotate(8deg) brightness(1.25) drop-shadow(0 0 12px #facc15)";
             if (nailImg) {
               const nw = isFinal ? 150 : 76;
               const nh = nw * (nailImg.height / Math.max(1, nailImg.width));

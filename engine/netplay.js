@@ -9,17 +9,7 @@ window.FightGame = window.FightGame || {};
   const ICE_SERVERS = [
     { urls: "stun:stun.l.google.com:19302" },
     { urls: "stun:stun1.l.google.com:19302" },
-    { urls: "stun:global.stun.twilio.com:3478" },
-    {
-      urls: "turn:openrelay.metered.ca:80",
-      username: "openrelayproject",
-      credential: "openrelayproject"
-    },
-    {
-      urls: "turn:openrelay.metered.ca:443?transport=tcp",
-      username: "openrelayproject",
-      credential: "openrelayproject"
-    }
+    { urls: "stun:global.stun.twilio.com:3478" }
   ];
 
   const BIT_ACTIONS = [
@@ -106,6 +96,7 @@ window.FightGame = window.FightGame || {};
       this._pingInterval = null;
       this._openTimeout = null;
       this._authRetryInterval = null;
+      this._joinRetryTimer = null;
 
       // Mobile Safari/Chrome suspend WebSockets while you switch to WhatsApp to share the link:
       // automatically reconnect PeerJS signaling the moment you return to the game tab!
@@ -151,7 +142,16 @@ window.FightGame = window.FightGame || {};
           this._emitStatus(`Room ${this.roomCode}${lockNote} ready — waiting for rival...`);
           resolve(this.roomCode);
         });
+        peer.on("disconnected", () => {
+          if (!peer.destroyed) {
+            try { peer.reconnect(); } catch (_) {}
+          }
+        });
         peer.on("connection", (conn) => {
+          if (conn.metadata && conn.metadata.channel === "fast") {
+            this._attachInputConn(conn);
+            return;
+          }
           if (this.conn && this.conn.open) {
             conn.close();
             return;
@@ -191,14 +191,39 @@ window.FightGame = window.FightGame || {};
         });
         this.peer = peer;
 
-        peer.on("open", () => {
-          this._emitStatus(`Connected to server — dialing Room ${clean}...`);
-          const conn = peer.connect(targetId, { reliable: true, serialization: "json" });
+        let unavailableRetries = 0;
+        const maxUnavailableRetries = 4;
+        const dialHost = () => {
+          if (this.peer !== peer || peer.destroyed) return;
+          this._emitStatus(
+            unavailableRetries > 0
+              ? `Waiting for host room ${clean}... (${unavailableRetries}/${maxUnavailableRetries})`
+              : `Connected to server — dialing Room ${clean}...`
+          );
+          const conn = peer.connect(targetId, {
+            reliable: true,
+            serialization: "json",
+            metadata: { channel: "reliable" }
+          });
           this._attachConn(conn, resolve, reject);
+        };
+
+        peer.on("open", dialHost);
+        peer.on("disconnected", () => {
+          if (!peer.destroyed) {
+            try { peer.reconnect(); } catch (_) {}
+          }
         });
         peer.on("error", (err) => {
+          if (err?.type === "peer-unavailable" && unavailableRetries < maxUnavailableRetries && !this.connected) {
+            unavailableRetries++;
+            this._emitStatus(`Waiting for host room ${clean}... (${unavailableRetries}/${maxUnavailableRetries})`);
+            if (this._joinRetryTimer) clearTimeout(this._joinRetryTimer);
+            this._joinRetryTimer = setTimeout(dialHost, 2000);
+            return;
+          }
           const msg = err?.type === "peer-unavailable"
-            ? `Room "${clean}" not found — check the code!`
+            ? `Room "${clean}" not found — check the code or ask Host to keep the tab open.`
             : `Connection error: ${err?.message || err?.type || "network"}`;
           this._emitStatus(msg, true);
           reject(err);
@@ -219,7 +244,7 @@ window.FightGame = window.FightGame || {};
         if (!this.connected && this.conn === conn) {
           clearTimers();
           const iceState = conn.peerConnection ? conn.peerConnection.iceConnectionState : "unknown";
-          this._emitStatus(`Timed out reaching host (ICE: ${iceState}) — keep Host tab open & retry.`, true);
+          this._emitStatus(`Timed out reaching host (ICE: ${iceState}) — if either player is using a VPN or strict Wi-Fi, turn off VPN and retry.`, true);
           if (onOpenReject) onOpenReject(new Error("Timeout"));
         }
       }, 15000);
@@ -405,9 +430,22 @@ window.FightGame = window.FightGame || {};
         if (this.connected) return;
         if (this._openTimeout) { clearTimeout(this._openTimeout); this._openTimeout = null; }
         if (this._authRetryInterval) { clearInterval(this._authRetryInterval); this._authRetryInterval = null; }
+        if (this._joinRetryTimer) { clearTimeout(this._joinRetryTimer); this._joinRetryTimer = null; }
         this.connected = true;
         this._emitStatus(`Connected to room ${this.roomCode}!`);
         this._startPingLoop();
+        // Open parallel unordered UDP fast input channel AFTER auth_ok (zero SCTP head-of-line blocking!)
+        if (this.peer && !this.peer.destroyed && !this.inputConn) {
+          try {
+            const targetId = ROOM_PREFIX + this.roomCode.toLowerCase();
+            const fastConn = this.peer.connect(targetId, {
+              reliable: false,
+              serialization: "json",
+              metadata: { channel: "fast" }
+            });
+            this._attachInputConn(fastConn);
+          } catch (_) {}
+        }
         if (this.callbacks.onConnected) this.callbacks.onConnected(this.role, this.roomCode);
         if (onOpenResolve) onOpenResolve(this.roomCode);
         return;
@@ -600,6 +638,10 @@ window.FightGame = window.FightGame || {};
       if (this._authRetryInterval) {
         clearInterval(this._authRetryInterval);
         this._authRetryInterval = null;
+      }
+      if (this._joinRetryTimer) {
+        clearTimeout(this._joinRetryTimer);
+        this._joinRetryTimer = null;
       }
       this.connected = false;
       this.inMatch = false;

@@ -94,8 +94,7 @@ window.FightGame = window.FightGame || {};
         lastTapDir: this.lastTapDir, lastTapTimer: this.lastTapTimer,
         squashFrames: this.squashFrames, impactShakeFrames: this.impactShakeFrames,
         hasBounced: this.hasBounced, _crouchBlock: !!this._crouchBlock,
-        fatalityHoldFrames: this.fatalityHoldFrames || 0,
-        afterimages: this.afterimages.map((g) => ({ ...g }))
+        fatalityHoldFrames: this.fatalityHoldFrames || 0
       };
     }
 
@@ -119,7 +118,6 @@ window.FightGame = window.FightGame || {};
       this.squashFrames = s.squashFrames; this.impactShakeFrames = s.impactShakeFrames;
       this.hasBounced = s.hasBounced; this._crouchBlock = !!s._crouchBlock;
       this.fatalityHoldFrames = s.fatalityHoldFrames || 0;
-      this.afterimages = s.afterimages.map((g) => ({ ...g }));
     }
 
     isGrounded() {
