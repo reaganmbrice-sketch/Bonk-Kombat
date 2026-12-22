@@ -36,6 +36,17 @@ window.FightGame = window.FightGame || {};
   let p1Locked = false;
   let p2Locked = false;
   let p2Joined = false;
+  const rollingSlot = { 0: false, 1: false };
+  const rouletteTimers = [];
+  let rouletteFlashIdx = -1;
+  let rouletteLandedIdx = -1;
+  function clearRouletteTimers() {
+    while (rouletteTimers.length) clearTimeout(rouletteTimers.pop());
+    rollingSlot[0] = false;
+    rollingSlot[1] = false;
+    rouletteFlashIdx = -1;
+    rouletteLandedIdx = -1;
+  }
   let selectedStage = 0;
 
   // Story Mode state (dynamically randomized each run!)
@@ -568,6 +579,9 @@ window.FightGame = window.FightGame || {};
   }
 
   function showScreen(next) {
+    if (screen === "FIGHTER_SELECT" && next !== "FIGHTER_SELECT") {
+      clearRouletteTimers();
+    }
     screen = next;
     $("title-screen").classList.toggle("hidden", next !== "TITLE");
     $("select-screen").classList.toggle("hidden", next !== "FIGHTER_SELECT");
@@ -900,11 +914,13 @@ window.FightGame = window.FightGame || {};
     const buildFighterTile = (f, idx) => {
       const lockedSecret = f.secret && !isFighterUnlocked(f.id);
       const tile = document.createElement("button");
-      tile.className = `portrait-tile${lockedSecret ? " is-locked-secret" : ""}`;
+      const hopCls = idx === rouletteFlashIdx ? " random-hop" : "";
+      const landCls = idx === rouletteLandedIdx ? " random-landed" : "";
+      tile.className = `portrait-tile${lockedSecret ? " is-locked-secret" : ""}${hopCls}${landCls}`;
       const portrait = assets.getPortrait(f.id);
       if (lockedSecret) {
         tile.innerHTML =
-          `<img src="assets/ui/mystery_emblem.png" alt="Secret Fighter" class="mystery-tile-img" />`;
+          `<img src="assets/ui/mystery_fighter.jpg" alt="Secret Fighter" class="mystery-tile-img" />`;
       } else if (portrait) {
         tile.innerHTML = `<img src="${portrait.src}" alt="${f.name}" />`;
       }
@@ -925,6 +941,8 @@ window.FightGame = window.FightGame || {};
 
       tile.onclick = () => {
         if (mode === "ONLINE") {
+          const mySlot = netplay.role === "host" ? 0 : 1;
+          if (rollingSlot[mySlot]) return;
           if (lockedSecret) { sound.play("block"); return; }
           if (netplay.role === "host" && !p1Locked) {
             selectedP1 = idx;
@@ -937,6 +955,7 @@ window.FightGame = window.FightGame || {};
           renderFighterSelect();
           return;
         }
+        if (rollingSlot[0] || rollingSlot[1]) return;
         if (lockedSecret) {
           sound.play("block");
           if (mode === "STORY" || !p1Locked) selectedP1 = idx;
@@ -966,44 +985,115 @@ window.FightGame = window.FightGame || {};
       return tile;
     };
 
+    const startRandomRoulette = (targetSlot) => {
+      if (rollingSlot[targetSlot]) return;
+      if (targetSlot === 0 && p1Locked) return;
+      if (targetSlot === 1 && p2Locked) return;
+
+      const unlockedIndices = fighters
+        .map((f, i) => (!f.secret || isFighterUnlocked(f.id) ? i : -1))
+        .filter((i) => i >= 0);
+      if (!unlockedIndices.length) return;
+
+      rollingSlot[targetSlot] = true;
+      rouletteLandedIdx = -1;
+      const delays = [48, 50, 54, 58, 64, 72, 82, 94, 110, 130, 155, 185, 225]; // ~1.33s decelerating arcade roll!
+      let lastIdx = targetSlot === 0 ? selectedP1 : selectedP2;
+      let elapsed = 0;
+
+      delays.forEach((stepMs, stepNum) => {
+        const isFinal = stepNum === delays.length - 1;
+        const tId = setTimeout(() => {
+          if (screen !== "FIGHTER_SELECT") return;
+          const pool = unlockedIndices.length > 1 ? unlockedIndices.filter((i) => i !== lastIdx) : unlockedIndices;
+          const nextIdx = pool[Math.floor(Math.random() * pool.length)];
+          lastIdx = nextIdx;
+
+          if (targetSlot === 0) selectedP1 = nextIdx;
+          else selectedP2 = nextIdx;
+
+          if (!isFinal) {
+            rouletteFlashIdx = nextIdx;
+            rouletteLandedIdx = -1;
+            sound.play("whoosh");
+            if (mode === "ONLINE") {
+              netplay.sendLobby({ slot: targetSlot, idx: nextIdx, locked: false });
+            }
+            renderFighterSelect();
+            return;
+          }
+
+          // Final landing tile: lock fighter, announce name, preload combat sprites, hold 550ms then auto-proceed!
+          rouletteFlashIdx = -1;
+          rouletteLandedIdx = nextIdx;
+          rollingSlot[targetSlot] = false;
+          const chosen = fighters[nextIdx];
+          if (targetSlot === 0) p1Locked = true;
+          else p2Locked = true;
+
+          assets.preloadFighter(chosen.id);
+          sound.play("gong");
+          sound.announceClip(chosen.id);
+          if (mode === "ONLINE") {
+            netplay.sendLobby({ slot: targetSlot, idx: nextIdx, locked: true });
+          }
+          renderFighterSelect();
+
+          const proceedId = setTimeout(() => {
+            rouletteLandedIdx = -1;
+            if (screen !== "FIGHTER_SELECT") return;
+            if (mode === "STORY") {
+              storyStep = 0;
+              activeStory = FG.buildStoryRun(chosen.id);
+              if (activeStory && activeStory[0]) {
+                assets.preloadFighter(activeStory[0].opponentId);
+                assets.preloadStage(activeStory[0].stageId);
+              }
+              assets.preloadProps();
+              showScreen("STORY_CARD");
+            } else if (mode === "ONLINE") {
+              if (p1Locked && p2Locked && netplay.role === "host") {
+                showScreen("ARENA_SELECT");
+              } else {
+                renderFighterSelect();
+              }
+            } else if (p1Locked && p2Locked) {
+              assets.preloadProps();
+              showScreen("ARENA_SELECT");
+            } else {
+              renderFighterSelect();
+            }
+          }, 550);
+          rouletteTimers.push(proceedId);
+        }, elapsed);
+        rouletteTimers.push(tId);
+        elapsed += stepMs;
+      });
+    };
+
     const buildRandomTile = () => {
       const tile = document.createElement("button");
       tile.type = "button";
       tile.className = "portrait-tile is-random-tile";
-      tile.title = "Pick a Random Fighter";
+      tile.title = "Animated Random Fighter Roulette";
       tile.innerHTML =
         `<img src="assets/ui/mystery_emblem.png" alt="Random Fighter" class="mystery-tile-img" />` +
         `<span class="random-tile-badge">RANDOM</span>`;
       tile.onclick = () => {
-        const unlockedIndices = fighters
-          .map((f, i) => (!f.secret || isFighterUnlocked(f.id) ? i : -1))
-          .filter((i) => i >= 0);
-        if (!unlockedIndices.length) return;
-        const pickRandom = (excludeIdx) => {
-          const pool = unlockedIndices.length > 1 ? unlockedIndices.filter((i) => i !== excludeIdx) : unlockedIndices;
-          return pool[Math.floor(Math.random() * pool.length)];
-        };
         if (mode === "ONLINE") {
-          if (netplay.role === "host" && !p1Locked) {
-            selectedP1 = pickRandom(selectedP1);
-            netplay.sendLobby({ slot: 0, idx: selectedP1, locked: false });
-          } else if (netplay.role === "guest" && !p2Locked) {
-            selectedP2 = pickRandom(selectedP2);
-            netplay.sendLobby({ slot: 1, idx: selectedP2, locked: false });
-          }
+          const mySlot = netplay.role === "host" ? 0 : 1;
+          startRandomRoulette(mySlot);
         } else if (mode === "STORY") {
-          selectedP1 = pickRandom(selectedP1);
           p1Locked = false;
+          startRandomRoulette(0);
         } else if (!p1Locked) {
-          selectedP1 = pickRandom(selectedP1);
+          startRandomRoulette(0);
         } else if (!p2Locked) {
-          selectedP2 = pickRandom(selectedP2);
+          startRandomRoulette(1);
         } else {
           p2Locked = false;
-          selectedP2 = pickRandom(selectedP2);
+          startRandomRoulette(1);
         }
-        sound.play("whoosh");
-        renderFighterSelect();
       };
       return tile;
     };
