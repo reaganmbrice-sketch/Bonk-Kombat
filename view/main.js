@@ -1385,6 +1385,7 @@ window.FightGame = window.FightGame || {};
 
   function confirmAction(player) {
     if (screen === "TITLE") {
+      if ($("online-modal") && !$("online-modal").classList.contains("hidden")) return;
       if (!$("scores-modal").classList.contains("hidden")) {
         $("scores-modal").classList.add("hidden");
         return;
@@ -1474,6 +1475,10 @@ window.FightGame = window.FightGame || {};
 
   function backAction(player) {
     if (screen === "TITLE") {
+      if ($("online-modal") && !$("online-modal").classList.contains("hidden")) {
+        closeOnlineModal();
+        return;
+      }
       if (!$("scores-modal").classList.contains("hidden")) {
         $("scores-modal").classList.add("hidden");
         sound.play("whoosh");
@@ -1524,6 +1529,11 @@ window.FightGame = window.FightGame || {};
 
   // Keyboard Navigation
   window.addEventListener("keydown", (e) => {
+    const isTyping = e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT");
+    if (isTyping) {
+      if (e.code === "Escape") e.target.blur();
+      return;
+    }
     if (e.code === "F9") {
       e.preventDefault();
       if (FG.Diag) {
@@ -1560,6 +1570,10 @@ window.FightGame = window.FightGame || {};
     }
 
     if (screen === "TITLE") {
+      if ($("online-modal") && !$("online-modal").classList.contains("hidden")) {
+        if (e.code === "Escape") closeOnlineModal();
+        return;
+      }
       if (!$("scores-modal").classList.contains("hidden")) {
         if (e.code === "Escape" || e.code === "Space" || e.code === "Enter") {
           $("scores-modal").classList.add("hidden");

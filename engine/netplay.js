@@ -152,10 +152,6 @@ window.FightGame = window.FightGame || {};
           resolve(this.roomCode);
         });
         peer.on("connection", (conn) => {
-          if (conn.label === "inputs") {
-            this._attachInputConn(conn);
-            return;
-          }
           if (this.conn && this.conn.open) {
             conn.close();
             return;
@@ -197,7 +193,7 @@ window.FightGame = window.FightGame || {};
 
         peer.on("open", () => {
           this._emitStatus(`Connected to server — dialing Room ${clean}...`);
-          const conn = peer.connect(targetId, { label: "control", reliable: true, serialization: "json" });
+          const conn = peer.connect(targetId, { reliable: true, serialization: "json" });
           this._attachConn(conn, resolve, reject);
         });
         peer.on("error", (err) => {
@@ -412,16 +408,6 @@ window.FightGame = window.FightGame || {};
         this.connected = true;
         this._emitStatus(`Connected to room ${this.roomCode}!`);
         this._startPingLoop();
-        // Open optional unordered UDP input channel AFTER control handshake is 100% established (avoids PeerJS dual-offer collision!)
-        setTimeout(() => {
-          if (this.connected && this.peer && !this.peer.destroyed && !this.inputConn) {
-            try {
-              const targetId = ROOM_PREFIX + this.roomCode.toLowerCase();
-              const fastConn = this.peer.connect(targetId, { label: "inputs", reliable: false, serialization: "json" });
-              this._attachInputConn(fastConn);
-            } catch (_) {}
-          }
-        }, 700);
         if (this.callbacks.onConnected) this.callbacks.onConnected(this.role, this.roomCode);
         if (onOpenResolve) onOpenResolve(this.roomCode);
         return;
