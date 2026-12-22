@@ -874,7 +874,7 @@ window.FightGame = window.FightGame || {};
           hit: ["hit_1", "hit_2"],
           heavy: ["heavy_1", "heavy_2"],
           ko: ["ko_1"],
-          attack: []
+          attack: ["attack_1", "attack_2"]
         };
       }
       return null;

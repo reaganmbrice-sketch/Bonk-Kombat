@@ -54,7 +54,7 @@ def main() -> None:
         if not src_dir.exists():
             continue
         for src in sorted(src_dir.iterdir()):
-            if src.is_file() and src.suffix.lower() in EXTS:
+            if src.is_file() and src.suffix.lower() in EXTS and not src.name.lower().startswith("bbc_"):
                 dst = dst_dir / f"{src.stem}.mp3"
                 process_clip(src, dst)
                 print(f"OK: {src.relative_to(ROOT)} -> {dst.relative_to(ROOT)} ({dst.stat().st_size / 1024:.1f} KB)")
