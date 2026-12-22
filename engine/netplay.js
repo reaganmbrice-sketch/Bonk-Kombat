@@ -1,0 +1,446 @@
+// WebRTC P2P Transport (PeerJS) + True GGPO-Style Rollback Netcode for Bonk Kombat
+// Zero server required: two phones/PCs connect directly via 4-character Room Code or WhatsApp invite link!
+window.FightGame = window.FightGame || {};
+
+(function (FG) {
+  const PEERJS_CDN = "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js";
+  const ROOM_PREFIX = "bonkkombat-p2p-";
+  const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // Ambiguity-free (no 0/O/1/I)
+
+  const BIT_ACTIONS = [
+    "left", "right", "up", "down", "block",
+    "punch", "kick", "lowPunch", "lowKick",
+    "special", "throwBtn", "interact", "dashBtn"
+  ];
+
+  function packHeld(held) {
+    let mask = 0;
+    if (!held) return 0;
+    for (let i = 0; i < BIT_ACTIONS.length; i++) {
+      if (held[BIT_ACTIONS[i]]) mask |= 1 << i;
+    }
+    return mask;
+  }
+
+  function unpackInput(currMask, prevMask) {
+    const held = {};
+    const pressed = {};
+    for (let i = 0; i < BIT_ACTIONS.length; i++) {
+      const bit = 1 << i;
+      const c = (currMask & bit) !== 0;
+      const p = (prevMask & bit) !== 0;
+      const a = BIT_ACTIONS[i];
+      held[a] = c;
+      pressed[a] = c && !p;
+    }
+    return { held, pressed };
+  }
+
+  function generateRoomCode() {
+    let code = "";
+    for (let i = 0; i < 4; i++) {
+      code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+    }
+    return code;
+  }
+
+  let peerJsPromise = null;
+  function loadPeerJs() {
+    if (window.Peer) return Promise.resolve(window.Peer);
+    if (peerJsPromise) return peerJsPromise;
+    peerJsPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = PEERJS_CDN;
+      s.async = true;
+      s.onload = () => (window.Peer ? resolve(window.Peer) : reject(new Error("PeerJS failed to initialize")));
+      s.onerror = () => reject(new Error("Could not load PeerJS (check internet connection)"));
+      document.head.appendChild(s);
+    });
+    return peerJsPromise;
+  }
+
+  class NetplayManager {
+    constructor(callbacks = {}) {
+      this.callbacks = callbacks; // { onStatus, onConnected, onDisconnected, onLobbyMsg, onStartMatch, onRematch }
+      this.peer = null;
+      this.conn = null;
+      this.role = null; // "host" (P1, slot 0) or "guest" (P2, slot 1)
+      this.roomCode = "";
+      this.connected = false;
+      this.inMatch = false;
+
+      // Rollback state
+      this.inputDelay = 2; // 2 frames (~33ms) absorbs Wi-Fi/4G jitter cleanly
+      this.maxRollback = 16; // Up to ~266ms rollback window
+      this.frame = 0;
+      this.localInputs = new Map();
+      this.remoteInputs = new Map();
+      this.predictedRemote = new Map();
+      this.snapshots = new Map();
+      this.remoteConfirmedFrame = -1;
+      this.lastRemoteSimFrame = 0;
+      this.rollbackTargetFrame = null;
+      this.rollbackCount = 0;
+      this.paceSkipTick = 0;
+      this.rttMs = 0;
+      this._pingInterval = null;
+    }
+
+    get localSlot() {
+      return this.role === "guest" ? 1 : 0;
+    }
+
+    get remoteSlot() {
+      return this.role === "guest" ? 0 : 1;
+    }
+
+    _emitStatus(text, isError = false) {
+      if (this.callbacks.onStatus) this.callbacks.onStatus(text, isError);
+    }
+
+    async createRoom() {
+      this.disconnect();
+      this._emitStatus("Loading P2P engine...");
+      const PeerCtor = await loadPeerJs();
+
+      this.role = "host";
+      this.roomCode = generateRoomCode();
+      const peerId = ROOM_PREFIX + this.roomCode.toLowerCase();
+
+      return new Promise((resolve, reject) => {
+        this._emitStatus(`Opening room ${this.roomCode}...`);
+        const peer = new PeerCtor(peerId, {
+          debug: 0,
+          config: {
+            iceServers: [
+              { urls: "stun:stun.l.google.com:19302" },
+              { urls: "stun:stun1.l.google.com:19302" }
+            ]
+          }
+        });
+        this.peer = peer;
+
+        peer.on("open", () => {
+          this._emitStatus(`Room ${this.roomCode} ready — waiting for rival...`);
+          resolve(this.roomCode);
+        });
+        peer.on("connection", (conn) => {
+          if (this.conn && this.conn.open) {
+            conn.close();
+            return;
+          }
+          this._attachConn(conn);
+        });
+        peer.on("error", (err) => {
+          const msg = err?.type === "unavailable-id"
+            ? "Room code busy — try creating again."
+            : `Connection error: ${err?.message || err?.type || "network"}`;
+          this._emitStatus(msg, true);
+          reject(err);
+        });
+      });
+    }
+
+    async joinRoom(rawCode) {
+      const clean = String(rawCode || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+      if (clean.length < 4) {
+        this._emitStatus("Enter a valid 4-character Room Code.", true);
+        throw new Error("Invalid code");
+      }
+      this.disconnect();
+      this._emitStatus("Loading P2P engine...");
+      const PeerCtor = await loadPeerJs();
+
+      this.role = "guest";
+      this.roomCode = clean;
+      const targetId = ROOM_PREFIX + clean.toLowerCase();
+
+      return new Promise((resolve, reject) => {
+        this._emitStatus(`Connecting to room ${clean}...`);
+        const peer = new PeerCtor(undefined, {
+          debug: 0,
+          config: {
+            iceServers: [
+              { urls: "stun:stun.l.google.com:19302" },
+              { urls: "stun:stun1.l.google.com:19302" }
+            ]
+          }
+        });
+        this.peer = peer;
+
+        peer.on("open", () => {
+          // Unordered/unreliable-like fast DataChannel (PeerJS defaults to reliable; still sub-20ms on Wi-Fi!)
+          const conn = peer.connect(targetId, { reliable: false });
+          this._attachConn(conn, resolve, reject);
+        });
+        peer.on("error", (err) => {
+          const msg = err?.type === "peer-unavailable"
+            ? `Room "${clean}" not found — check the code!`
+            : `Connection error: ${err?.message || err?.type || "network"}`;
+          this._emitStatus(msg, true);
+          reject(err);
+        });
+      });
+    }
+
+    _attachConn(conn, onOpenResolve, onOpenReject) {
+      this.conn = conn;
+      let opened = false;
+      const openTimeout = setTimeout(() => {
+        if (!opened) {
+          this._emitStatus("Timed out reaching host — try again on Wi-Fi or 4G.", true);
+          if (onOpenReject) onOpenReject(new Error("Timeout"));
+        }
+      }, 12000);
+
+      conn.on("open", () => {
+        opened = true;
+        clearTimeout(openTimeout);
+        this.connected = true;
+        this._emitStatus(`Connected to room ${this.roomCode}!`);
+        this._startPingLoop();
+        if (this.callbacks.onConnected) this.callbacks.onConnected(this.role, this.roomCode);
+        if (onOpenResolve) onOpenResolve(this.roomCode);
+      });
+
+      conn.on("data", (msg) => this._handleMessage(msg));
+
+      const onDrop = () => {
+        clearTimeout(openTimeout);
+        const wasConnected = this.connected;
+        this.connected = false;
+        this.inMatch = false;
+        this._stopPingLoop();
+        if (wasConnected && this.callbacks.onDisconnected) {
+          this.callbacks.onDisconnected();
+        }
+      };
+      conn.on("close", onDrop);
+      conn.on("error", onDrop);
+    }
+
+    _startPingLoop() {
+      this._stopPingLoop();
+      this._pingInterval = setInterval(() => {
+        if (this.connected && this.conn && this.conn.open) {
+          this.send({ t: "ping", ts: performance.now() });
+        }
+      }, 1500);
+    }
+
+    _stopPingLoop() {
+      if (this._pingInterval) {
+        clearInterval(this._pingInterval);
+        this._pingInterval = null;
+      }
+    }
+
+    send(obj) {
+      if (this.conn && this.conn.open) {
+        try {
+          this.conn.send(obj);
+        } catch (_) {}
+      }
+    }
+
+    sendLobby(payload) {
+      this.send({ t: "lobby", ...payload });
+    }
+
+    sendStartMatch(payload) {
+      this.send({ t: "start", ...payload });
+    }
+
+    sendRematch() {
+      this.send({ t: "rematch" });
+    }
+
+    resetMatchState() {
+      this.inMatch = true;
+      this.frame = 0;
+      this.localInputs.clear();
+      this.remoteInputs.clear();
+      this.predictedRemote.clear();
+      this.snapshots.clear();
+      // Pre-seed initial inputDelay frames as neutral so frame 0..inputDelay-1 start immediately!
+      for (let f = 0; f < this.inputDelay; f++) {
+        this.localInputs.set(f, 0);
+        this.remoteInputs.set(f, 0);
+      }
+      this.remoteConfirmedFrame = this.inputDelay - 1;
+      this.lastRemoteSimFrame = 0;
+      this.rollbackTargetFrame = null;
+      this.rollbackCount = 0;
+      this.paceSkipTick = 0;
+    }
+
+    _handleMessage(msg) {
+      if (!msg || typeof msg !== "object") return;
+      if (msg.t === "ping") {
+        this.send({ t: "pong", ts: msg.ts });
+        return;
+      }
+      if (msg.t === "pong") {
+        const sample = Math.max(1, Math.round(performance.now() - msg.ts));
+        this.rttMs = this.rttMs ? Math.round(this.rttMs * 0.65 + sample * 0.35) : sample;
+        return;
+      }
+      if (msg.t === "lobby") {
+        if (this.callbacks.onLobbyMsg) this.callbacks.onLobbyMsg(msg);
+        return;
+      }
+      if (msg.t === "start") {
+        if (this.callbacks.onStartMatch) this.callbacks.onStartMatch(msg);
+        return;
+      }
+      if (msg.t === "rematch") {
+        if (this.callbacks.onRematch) this.callbacks.onRematch();
+        return;
+      }
+      if (msg.t === "in" && this.inMatch) {
+        if (typeof msg.sim === "number" && msg.sim > this.lastRemoteSimFrame) {
+          this.lastRemoteSimFrame = msg.sim;
+        }
+        // Apply redundant history window (oldest -> newest) so dropped UDP packets recover instantly!
+        const entries = Array.isArray(msg.h) ? msg.h : [[msg.f, msg.m]];
+        for (const pair of entries) {
+          const rf = pair[0];
+          const rm = pair[1];
+          if (typeof rf !== "number" || rf < 0) continue;
+          if (!this.remoteInputs.has(rf)) {
+            this.remoteInputs.set(rf, rm);
+            if (rf < this.frame && this.predictedRemote.has(rf) && this.predictedRemote.get(rf) !== rm) {
+              if (this.rollbackTargetFrame === null || rf < this.rollbackTargetFrame) {
+                this.rollbackTargetFrame = rf;
+              }
+            }
+          }
+        }
+        // Advance contiguous confirmed frame pointer
+        while (this.remoteInputs.has(this.remoteConfirmedFrame + 1)) {
+          this.remoteConfirmedFrame++;
+        }
+      }
+    }
+
+    _getPairForFrame(f) {
+      const locCurr = this.localInputs.get(f) ?? 0;
+      const locPrev = f > 0 ? (this.localInputs.get(f - 1) ?? 0) : 0;
+
+      let remCurr;
+      if (this.remoteInputs.has(f)) {
+        remCurr = this.remoteInputs.get(f);
+      } else {
+        remCurr = this.remoteConfirmedFrame >= 0 ? (this.remoteInputs.get(this.remoteConfirmedFrame) ?? 0) : 0;
+        this.predictedRemote.set(f, remCurr);
+      }
+      let remPrev = 0;
+      if (f > 0) {
+        remPrev = this.remoteInputs.has(f - 1)
+          ? this.remoteInputs.get(f - 1)
+          : (this.predictedRemote.get(f - 1) ?? 0);
+      }
+
+      const locIn = unpackInput(locCurr, locPrev);
+      const remIn = unpackInput(remCurr, remPrev);
+      return this.localSlot === 0 ? [locIn, remIn] : [remIn, locIn];
+    }
+
+    // Called once per 60Hz sim tick while Online 2P match is active
+    stepMatch(engine, inputManager) {
+      if (!this.connected || !this.inMatch) return;
+
+      // 1) Execute pending rollback if a past prediction was corrected!
+      if (this.rollbackTargetFrame !== null && this.rollbackTargetFrame < this.frame) {
+        const targetF = this.rollbackTargetFrame;
+        const snap = this.snapshots.get(targetF);
+        if (snap) {
+          engine.loadSnapshot(snap);
+          engine.suppressSideEffects = true;
+          for (let f = targetF; f < this.frame; f++) {
+            this.snapshots.set(f, engine.saveSnapshot());
+            const [in1, in2] = this._getPairForFrame(f);
+            engine.stepWithInputs(in1, in2);
+          }
+          engine.suppressSideEffects = false;
+          this.rollbackCount++;
+        }
+        this.rollbackTargetFrame = null;
+      }
+
+      // 2) Hard cap: never drift further than maxRollback frames ahead of remote confirmation
+      if (this.frame - this.remoteConfirmedFrame > this.maxRollback - 2) {
+        return;
+      }
+
+      // 3) Soft frame-advantage pacing: if we're >3 frames ahead of peer's clock, gently yield 1 tick every 4 ticks
+      if (this.frame - this.lastRemoteSimFrame > 3) {
+        this.paceSkipTick++;
+        if (this.paceSkipTick % 4 === 0) return;
+      } else {
+        this.paceSkipTick = 0;
+      }
+
+      // 4) Sample local P1 input (touch, keyboard, or gamepad) & broadcast with 8-frame redundant history
+      const rawHeld = inputManager._readRaw(0);
+      const mask = packHeld(rawHeld);
+      const sendFrame = this.frame + this.inputDelay;
+      this.localInputs.set(sendFrame, mask);
+
+      const hist = [];
+      const startH = Math.max(0, sendFrame - 7);
+      for (let hf = startH; hf <= sendFrame; hf++) {
+        hist.push([hf, this.localInputs.get(hf) ?? 0]);
+      }
+      this.send({ t: "in", f: sendFrame, m: mask, h: hist, sim: this.frame });
+
+      // 5) Save snapshot BEFORE simulating this.frame, then advance deterministic sim
+      this.snapshots.set(this.frame, engine.saveSnapshot());
+      const [in1, in2] = this._getPairForFrame(this.frame);
+      engine.stepWithInputs(in1, in2);
+      this.frame++;
+
+      // 6) Prune old history beyond rollback window to keep memory flat
+      const pruneBefore = this.frame - (this.maxRollback + 8);
+      if (pruneBefore > 0 && this.frame % 16 === 0) {
+        for (const k of this.snapshots.keys()) {
+          if (k < pruneBefore) this.snapshots.delete(k);
+        }
+        for (const k of this.localInputs.keys()) {
+          if (k < pruneBefore) this.localInputs.delete(k);
+        }
+        for (const k of this.remoteInputs.keys()) {
+          if (k < pruneBefore) this.remoteInputs.delete(k);
+        }
+        for (const k of this.predictedRemote.keys()) {
+          if (k < pruneBefore) this.predictedRemote.delete(k);
+        }
+      }
+    }
+
+    getHudText() {
+      if (!this.connected) return "";
+      const roleTag = this.role === "host" ? "P1 HOST" : "P2 GUEST";
+      return `🌐 ${roleTag} · ${this.rttMs || "--"}ms · RB:${this.rollbackCount}`;
+    }
+
+    disconnect() {
+      this._stopPingLoop();
+      this.connected = false;
+      this.inMatch = false;
+      this.role = null;
+      this.roomCode = "";
+      if (this.conn) {
+        try { this.conn.close(); } catch (_) {}
+        this.conn = null;
+      }
+      if (this.peer) {
+        try { this.peer.destroy(); } catch (_) {}
+        this.peer = null;
+      }
+    }
+  }
+
+  FG.NetplayManager = NetplayManager;
+  FG.NetplayPack = { packHeld, unpackInput };
+})(window.FightGame);

@@ -74,6 +74,54 @@ window.FightGame = window.FightGame || {};
       while (this.afterimages.length > 3) this.afterimages.shift();
     }
 
+    saveState() {
+      return {
+        x: this.x, y: this.y, vx: this.vx, vy: this.vy, facing: this.facing,
+        health: this.health, maxHealth: this.maxHealth, meter: this.meter, battleWear: this.battleWear,
+        state: this.state, stateFrame: this.stateFrame, pose: this.pose,
+        currentMove: this.currentMove, moveHasHit: this.moveHasHit, projectileFired: this.projectileFired,
+        stunFrames: this.stunFrames, hitFlash: this.hitFlash, invulnFrames: this.invulnFrames,
+        parryWindow: this.parryWindow, parryPoseFrames: this.parryPoseFrames,
+        superArmorHits: this.superArmorHits, cushionCounterFrames: this.cushionCounterFrames,
+        auditedFrames: this.auditedFrames, ultimateAuraFrames: this.ultimateAuraFrames,
+        ultimateAuraColor: this.ultimateAuraColor, comboCount: this.comboCount,
+        comboTimer: this.comboTimer, comboDamage: this.comboDamage,
+        framesSinceDamaged: this.framesSinceDamaged, walkCycle: this.walkCycle,
+        dissolveProgress: this.dissolveProgress, tookDamageThisRound: this.tookDamageThisRound,
+        flowStep: this.flowStep, lastMoveBlocked: this.lastMoveBlocked,
+        flowHistory: this.flowHistory ? this.flowHistory.slice() : [],
+        dashFrames: this.dashFrames, dashDir: this.dashDir,
+        lastTapDir: this.lastTapDir, lastTapTimer: this.lastTapTimer,
+        squashFrames: this.squashFrames, impactShakeFrames: this.impactShakeFrames,
+        hasBounced: this.hasBounced, _crouchBlock: !!this._crouchBlock,
+        fatalityHoldFrames: this.fatalityHoldFrames || 0,
+        afterimages: this.afterimages.map((g) => ({ ...g }))
+      };
+    }
+
+    loadState(s) {
+      this.x = s.x; this.y = s.y; this.vx = s.vx; this.vy = s.vy; this.facing = s.facing;
+      this.health = s.health; this.maxHealth = s.maxHealth; this.meter = s.meter; this.battleWear = s.battleWear;
+      this.state = s.state; this.stateFrame = s.stateFrame; this.pose = s.pose;
+      this.currentMove = s.currentMove; this.moveHasHit = s.moveHasHit; this.projectileFired = s.projectileFired;
+      this.stunFrames = s.stunFrames; this.hitFlash = s.hitFlash; this.invulnFrames = s.invulnFrames;
+      this.parryWindow = s.parryWindow; this.parryPoseFrames = s.parryPoseFrames;
+      this.superArmorHits = s.superArmorHits; this.cushionCounterFrames = s.cushionCounterFrames;
+      this.auditedFrames = s.auditedFrames; this.ultimateAuraFrames = s.ultimateAuraFrames;
+      this.ultimateAuraColor = s.ultimateAuraColor; this.comboCount = s.comboCount;
+      this.comboTimer = s.comboTimer; this.comboDamage = s.comboDamage;
+      this.framesSinceDamaged = s.framesSinceDamaged; this.walkCycle = s.walkCycle;
+      this.dissolveProgress = s.dissolveProgress; this.tookDamageThisRound = s.tookDamageThisRound;
+      this.flowStep = s.flowStep; this.lastMoveBlocked = s.lastMoveBlocked;
+      this.flowHistory = s.flowHistory ? s.flowHistory.slice() : [];
+      this.dashFrames = s.dashFrames; this.dashDir = s.dashDir;
+      this.lastTapDir = s.lastTapDir; this.lastTapTimer = s.lastTapTimer;
+      this.squashFrames = s.squashFrames; this.impactShakeFrames = s.impactShakeFrames;
+      this.hasBounced = s.hasBounced; this._crouchBlock = !!s._crouchBlock;
+      this.fatalityHoldFrames = s.fatalityHoldFrames || 0;
+      this.afterimages = s.afterimages.map((g) => ({ ...g }));
+    }
+
     isGrounded() {
       return this.y >= this.floorY - 0.5;
     }

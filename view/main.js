@@ -4,7 +4,7 @@ window.FightGame = window.FightGame || {};
 (function (FG) {
   const $ = (id) => document.getElementById(id);
 
-  const MODES = ["STORY", "1P", "2P", "PRACTICE"];
+  const MODES = ["STORY", "1P", "2P", "ONLINE", "PRACTICE"];
   const DIFFS = ["easy", "medium", "hard"];
   const SCORE_KEY = "bonk_kombat_highscores_v2";
   const LAST_INITIALS_KEY = "bonk_kombat_last_initials";
@@ -200,6 +200,120 @@ window.FightGame = window.FightGame || {};
     }
   });
   if (FG.Diag) FG.Diag.attachEngine(engine);
+
+  // --- ONLINE 2P ROLLBACK NETPLAY MANAGER ---
+  let lastOnlineMatchPayload = null;
+  const setOnlineStatus = (msg, isError = false) => {
+    const el = $("online-status");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.toggle("error", !!isError);
+  };
+
+  function startOnlineMatch(payload) {
+    lastOnlineMatchPayload = payload;
+    selectedP1 = payload.p1Idx;
+    selectedP2 = payload.p2Idx;
+    selectedStage = payload.stageIdx;
+    const f1 = FG.DATA.FIGHTERS[selectedP1];
+    const f2 = FG.DATA.FIGHTERS[selectedP2];
+    const stage = FG.DATA.STAGES[selectedStage];
+    assets.preloadFighter(f1.id);
+    assets.preloadFighter(f2.id);
+    assets.preloadStage(stage.id);
+    assets.preloadProps();
+
+    $("vs-p1-name").textContent = f1.name;
+    $("vs-p2-name").textContent = f2.name;
+    $("vs-stage-name").textContent = `${stage.name} · ONLINE P2P`;
+    const p1Port = assets.getPortrait(f1.id);
+    const p2Port = assets.getPortrait(f2.id);
+    if (p1Port) {
+      $("vs-p1-portrait").src = p1Port.src;
+      if ($("p1-hud-portrait")) $("p1-hud-portrait").src = p1Port.src;
+    }
+    if (p2Port) {
+      $("vs-p2-portrait").src = p2Port.src;
+      if ($("p2-hud-portrait")) $("p2-hud-portrait").src = p2Port.src;
+    }
+    const banter = FG.getIntroBanter ? FG.getIntroBanter(f1.id, f2.id) : null;
+    if ($("vs-p1-quote")) $("vs-p1-quote").textContent = banter ? `"${banter.p1}"` : "";
+    if ($("vs-p2-quote")) $("vs-p2-quote").textContent = banter ? `"${banter.p2}"` : "";
+
+    showScreen("VS");
+    sound.play("vsClash");
+    setTimeout(() => {
+      if (screen !== "VS" || !netplay.connected) return;
+      showScreen("FIGHT");
+      $("post-match-bar").classList.add("hidden");
+      $("practice-bar").classList.add("hidden");
+      input.setTwoPlayerLocal(false);
+      input.clearBuffers();
+      const moods = stage.moods || [];
+      const stageMood = moods.length ? moods[(payload.stageMoodIdx || 0) % moods.length] : null;
+      netplay.resetMatchState();
+      engine.startMatch(f1, f2, stage, { mode: "ONLINE", difficulty: "medium", seed: payload.seed, stageMood });
+      assets.playStageVideo(stage.id);
+      sound.startStageMusic(stage.id);
+    }, 2400);
+  }
+
+  const netplay = new FG.NetplayManager({
+    onStatus: (text, isErr) => setOnlineStatus(text, isErr),
+    onConnected: (role) => {
+      $("online-modal").classList.add("hidden");
+      mode = "ONLINE";
+      p2Joined = true;
+      p1Locked = false;
+      p2Locked = false;
+      selectedP1 = 0;
+      selectedP2 = 1;
+      sound.play("gong");
+      showScreen("FIGHTER_SELECT");
+      if (role === "host") {
+        netplay.sendLobby({ slot: 0, idx: selectedP1, locked: false });
+      } else {
+        netplay.sendLobby({ slot: 1, idx: selectedP2, locked: false });
+      }
+    },
+    onDisconnected: () => {
+      if (mode === "ONLINE") {
+        showBanner("RIVAL DISCONNECTED", "RETURNING TO TITLE", 150);
+        setTimeout(() => {
+          if (!netplay.connected && mode === "ONLINE") showScreen("TITLE");
+        }, 1600);
+      }
+    },
+    onLobbyMsg: (msg) => {
+      if (mode !== "ONLINE") return;
+      if (msg.slot === 0) {
+        if (typeof msg.idx === "number") selectedP1 = msg.idx;
+        if (typeof msg.locked === "boolean") p1Locked = msg.locked;
+      } else if (msg.slot === 1) {
+        if (typeof msg.idx === "number") selectedP2 = msg.idx;
+        if (typeof msg.locked === "boolean") p2Locked = msg.locked;
+      }
+      if (screen === "FIGHTER_SELECT") {
+        renderFighterSelect();
+        if (p1Locked && p2Locked && netplay.role === "host") {
+          showScreen("ARENA_SELECT");
+        }
+      }
+    },
+    onStartMatch: (payload) => {
+      startOnlineMatch(payload);
+    },
+    onRematch: () => {
+      if (mode === "ONLINE" && netplay.role === "host" && lastOnlineMatchPayload) {
+        const nextPayload = {
+          ...lastOnlineMatchPayload,
+          seed: Math.floor(Math.random() * 0x7fffffff) || 1337
+        };
+        netplay.sendStartMatch(nextPayload);
+        startOnlineMatch(nextPayload);
+      }
+    }
+  });
 
   // Shared Bonk & Co. Google Sheets Web App Leaderboard URL
   const LEADERBOARD_URL = "https://script.google.com/macros/s/AKfycbwK1B-wbw1VmKOsRJ8ukcQzXMUhlBshpuKDPvenjmiw86z7vDeTzMka98E5m13Sy5sgmA/exec";
@@ -403,6 +517,11 @@ window.FightGame = window.FightGame || {};
   }
 
   function executeTitleMenuAction(action) {
+    if (action === "ONLINE") {
+      $("online-modal").classList.remove("hidden");
+      sound.play("whoosh");
+      return;
+    }
     if (action === "SCORES") {
       renderHighScores();
       $("scores-modal").classList.remove("hidden");
@@ -447,6 +566,10 @@ window.FightGame = window.FightGame || {};
     $("pause-modal").classList.add("hidden");
     engine.paused = false;
 
+    if (next === "TITLE") {
+      if (netplay && netplay.connected) netplay.disconnect();
+      if ($("netplay-hud-badge")) $("netplay-hud-badge").classList.add("hidden");
+    }
     if (next !== "FIGHT") {
       engine.phase = "MENU";
       assets.pauseAllVideos();
@@ -729,6 +852,19 @@ window.FightGame = window.FightGame || {};
       }
 
       tile.onclick = () => {
+        if (mode === "ONLINE") {
+          if (lockedSecret) { sound.play("block"); return; }
+          if (netplay.role === "host" && !p1Locked) {
+            selectedP1 = idx;
+            netplay.sendLobby({ slot: 0, idx: selectedP1, locked: false });
+          } else if (netplay.role === "guest" && !p2Locked) {
+            selectedP2 = idx;
+            netplay.sendLobby({ slot: 1, idx: selectedP2, locked: false });
+          }
+          sound.play("whoosh");
+          renderFighterSelect();
+          return;
+        }
         if (lockedSecret) {
           sound.play("block");
           if (mode === "STORY" || !p1Locked) selectedP1 = idx;
@@ -760,7 +896,25 @@ window.FightGame = window.FightGame || {};
 
     const hint = $("select-status-hint");
     const contBtn = $("btn-to-arena");
-    if (mode === "STORY") {
+    if (mode === "ONLINE") {
+      const myLocked = netplay.role === "host" ? p1Locked : p2Locked;
+      const mySecret = netplay.role === "host" ? f1LockedSecret : f2LockedSecret;
+      if (!myLocked) {
+        hint.textContent = `ONLINE ${netplay.role === "host" ? "P1 HOST" : "P2 GUEST"}: Pick your fighter and tap LOCK FIGHTER ✓`;
+        contBtn.textContent = "LOCK FIGHTER ✓";
+        contBtn.classList.toggle("hidden", mySecret);
+      } else if (!(p1Locked && p2Locked)) {
+        hint.textContent = "Locked in! Waiting for your rival to pick their fighter...";
+        contBtn.classList.add("hidden");
+      } else if (netplay.role === "host") {
+        hint.textContent = "Both fighters ready! Tap CHOOSE ARENA →";
+        contBtn.textContent = "CHOOSE ARENA →";
+        contBtn.classList.remove("hidden");
+      } else {
+        hint.textContent = "Both fighters ready! Waiting for Host to pick the Arena...";
+        contBtn.classList.add("hidden");
+      }
+    } else if (mode === "STORY") {
       hint.textContent = f1LockedSecret
         ? "Locked mystery fighter — beat Story Mode to unlock!"
         : "Browse fighters to view stats, then click START STORY → (or press SPACE / A)";
@@ -951,6 +1105,20 @@ window.FightGame = window.FightGame || {};
   }
 
   function handlePostMatchPrimary() {
+    if (mode === "ONLINE" && netplay.connected && lastOnlineMatchPayload) {
+      if (netplay.role === "host") {
+        const nextPayload = {
+          ...lastOnlineMatchPayload,
+          seed: Math.floor(Math.random() * 0x7fffffff) || 1337
+        };
+        netplay.sendStartMatch(nextPayload);
+        startOnlineMatch(nextPayload);
+      } else {
+        netplay.sendRematch();
+        $("btn-rematch").textContent = "WAITING FOR HOST...";
+      }
+      return;
+    }
     if (mode === "STORY" && activeStory) {
       if (storyPlayerWon) {
         if (storyStep + 1 < activeStory.stages.length) {
@@ -1671,6 +1839,25 @@ window.FightGame = window.FightGame || {};
   $("btn-to-arena").onclick = () => {
     const f1Sel = FG.DATA.FIGHTERS[selectedP1];
     const f2Sel = FG.DATA.FIGHTERS[selectedP2];
+    if (mode === "ONLINE") {
+      if (netplay.role === "host") {
+        if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
+        p1Locked = true;
+        assets.preloadFighter(f1Sel.id);
+        sound.announceClip(f1Sel.id);
+        netplay.sendLobby({ slot: 0, idx: selectedP1, locked: true });
+        if (p1Locked && p2Locked) showScreen("ARENA_SELECT");
+        else renderFighterSelect();
+      } else {
+        if (f2Sel.secret && !isFighterUnlocked(f2Sel.id)) { sound.play("block"); return; }
+        p2Locked = true;
+        assets.preloadFighter(f2Sel.id);
+        sound.announceClip(f2Sel.id);
+        netplay.sendLobby({ slot: 1, idx: selectedP2, locked: true });
+        renderFighterSelect();
+      }
+      return;
+    }
     if (mode === "STORY") {
       if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
       p1Locked = true;
@@ -1704,7 +1891,22 @@ window.FightGame = window.FightGame || {};
     showScreen("ARENA_SELECT");
   };
   $("btn-back-fighters").onclick = () => showScreen("FIGHTER_SELECT");
-  $("btn-fight").onclick = () => startFight();
+  $("btn-fight").onclick = () => {
+    if (mode === "ONLINE" && netplay.connected) {
+      const stage = FG.DATA.STAGES[selectedStage];
+      const payload = {
+        p1Idx: selectedP1,
+        p2Idx: selectedP2,
+        stageIdx: selectedStage,
+        seed: Math.floor(Math.random() * 0x7fffffff) || 1337,
+        stageMoodIdx: Math.floor(Math.random() * Math.max(1, (stage.moods || []).length))
+      };
+      netplay.sendStartMatch(payload);
+      startOnlineMatch(payload);
+      return;
+    }
+    startFight();
+  };
   $("btn-story-quit").onclick = () => showScreen("TITLE");
   $("btn-story-fight").onclick = startStoryFight;
   $("btn-ending-title").onclick = () => showScreen("TITLE");
@@ -1763,6 +1965,62 @@ window.FightGame = window.FightGame || {};
   $("dummy-mode").onchange = (e) => { engine.practiceDummy = e.target.value; };
   $("btn-test-fatality").onclick = () => { engine.triggerPracticeFinishHim(); };
 
+  // Online 2P Modal Controls + ?room=XXXX WhatsApp Auto-Join
+  const closeOnlineModal = () => {
+    $("online-modal").classList.add("hidden");
+    if (!netplay.connected) netplay.disconnect();
+    sound.play("whoosh");
+  };
+  if ($("btn-close-online")) $("btn-close-online").onclick = closeOnlineModal;
+  if ($("btn-close-online-x")) $("btn-close-online-x").onclick = closeOnlineModal;
+  if ($("online-modal")) {
+    $("online-modal").addEventListener("click", (e) => {
+      if (e.target === $("online-modal")) closeOnlineModal();
+    });
+  }
+  if ($("online-delay-select")) {
+    $("online-delay-select").onchange = (e) => {
+      netplay.inputDelay = Math.max(0, Math.min(4, Number(e.target.value) || 0));
+    };
+  }
+  if ($("btn-online-create")) {
+    $("btn-online-create").onclick = async () => {
+      sound.play("whoosh");
+      try {
+        const code = await netplay.createRoom();
+        $("online-room-code").textContent = code;
+        $("online-host-box").classList.remove("hidden");
+      } catch (_) {}
+    };
+  }
+  if ($("btn-copy-invite")) {
+    $("btn-copy-invite").onclick = async () => {
+      const url = `${window.location.origin}${window.location.pathname}?room=${netplay.roomCode}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        $("btn-copy-invite").textContent = "✓ INVITE LINK COPIED!";
+        setTimeout(() => { $("btn-copy-invite").textContent = "📋 COPY WHATSAPP INVITE LINK"; }, 2400);
+      } catch (_) {
+        prompt("Copy & paste this invite link into WhatsApp:", url);
+      }
+      sound.play("whoosh");
+    };
+  }
+  if ($("btn-online-join")) {
+    $("btn-online-join").onclick = async () => {
+      sound.play("whoosh");
+      try {
+        await netplay.joinRoom($("online-code-input").value);
+      } catch (_) {}
+    };
+  }
+  const urlRoom = new URLSearchParams(window.location.search).get("room");
+  if (urlRoom && $("online-modal")) {
+    $("online-code-input").value = urlRoom.toUpperCase();
+    $("online-modal").classList.remove("hidden");
+    netplay.joinRoom(urlRoom).catch(() => {});
+  }
+
   // Fixed 60 FPS Loop
   const STEP = 1000 / 60;
   let lastTime = performance.now();
@@ -1776,7 +2034,16 @@ window.FightGame = window.FightGame || {};
     pollGamepadsForMenus();
 
     while (acc >= STEP) {
-      engine.step(input);
+      if (mode === "ONLINE" && screen === "FIGHT" && netplay.inMatch) {
+        netplay.stepMatch(engine, input);
+        const badge = $("netplay-hud-badge");
+        if (badge) {
+          badge.textContent = netplay.getHudText();
+          badge.classList.remove("hidden");
+        }
+      } else {
+        engine.step(input);
+      }
       if (bannerTimer > 0) {
         bannerTimer--;
         if (bannerTimer === 0) {

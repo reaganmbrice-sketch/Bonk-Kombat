@@ -102,6 +102,7 @@
         <button id="btn-fullscreen-hud" title="Toggle Full Screen (F)">⛶ FULL</button>
         <button id="btn-back-menu">SELECT</button>
       </div>
+      <div id="netplay-hud-badge" class="netplay-hud-badge hidden"></div>
     </div>
 
     <!-- Announcer Banner -->
@@ -221,6 +222,9 @@
         </button>
         <button class="arcade-menu-item" data-action="2P">
           <span class="menu-arrow">▶</span> 2P VERSUS
+        </button>
+        <button class="arcade-menu-item" data-action="ONLINE">
+          <span class="menu-arrow">▶</span> 🌐 ONLINE 2P (P2P)
         </button>
         <button class="arcade-menu-item" data-action="PRACTICE">
           <span class="menu-arrow">▶</span> PRACTICE MODE
@@ -427,6 +431,51 @@
       </div>
     </div>
 
+    <!-- Online 2P Rollback Netplay Lobby Modal -->
+    <div id="online-modal" class="hidden">
+      <div class="modal-card online-card">
+        <div class="modal-header">
+          <h3>🌐 ONLINE 2P — ROLLBACK NETPLAY</h3>
+          <button type="button" id="btn-close-online-x" class="modal-close-x" aria-label="Close Online Lobby">✕</button>
+        </div>
+        <div class="modal-scroll-body">
+          <div class="online-split">
+            <div class="online-pane">
+              <h4>HOST A MATCH (P1)</h4>
+              <p class="online-desc">Create a room and drop the WhatsApp invite link into chat.</p>
+              <button type="button" id="btn-online-create" class="btn-primary online-action-btn">CREATE ROOM</button>
+              <div id="online-host-box" class="online-host-box hidden">
+                <div class="room-code-label">ROOM CODE</div>
+                <div id="online-room-code" class="room-code-display">----</div>
+                <button type="button" id="btn-copy-invite" class="online-copy-btn">📋 COPY WHATSAPP INVITE LINK</button>
+              </div>
+            </div>
+            <div class="online-pane">
+              <h4>JOIN A RIVAL (P2)</h4>
+              <p class="online-desc">Enter your colleague's 4-letter code (or tap their invite link).</p>
+              <div class="online-join-row">
+                <input id="online-code-input" type="text" maxlength="6" placeholder="CODE" autocomplete="off" spellcheck="false" />
+                <button type="button" id="btn-online-join" class="btn-primary online-action-btn">JOIN</button>
+              </div>
+              <label class="online-delay-row">
+                <span>Rollback Input Delay:</span>
+                <select id="online-delay-select">
+                  <option value="0">0f (LAN / Same Wi-Fi)</option>
+                  <option value="1">1f (Fast Wi-Fi)</option>
+                  <option value="2" selected>2f (Balanced — Recommended)</option>
+                  <option value="3">3f (4G / Mobile Data)</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div id="online-status" class="online-status">Peer-to-peer WebRTC with GGPO-style rollback netcode. Zero server lag on showroom Wi-Fi!</div>
+        </div>
+        <div class="modal-footer">
+          <button id="btn-close-online">CLOSE</button>
+        </div>
+      </div>
+    </div>
+
     <!-- High Scores Modal -->
     <div id="scores-modal" class="hidden">
       <div class="modal-card scores-card">
@@ -517,6 +566,7 @@
   <script src="engine/fighter.js"></script>
   <script src="engine/ai.js"></script>
   <script src="engine/game.js"></script>
+  <script src="engine/netplay.js"></script>
 
   <!-- Browser View Layer -->
   <script src="view/assets.js"></script>

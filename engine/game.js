@@ -60,6 +60,320 @@ window.FightGame = window.FightGame || {};
       this.difficulty = "medium";
       this.activeThrow = null;
       this.jobSpecialFx = [];
+      this.simFrame = 0;
+      this.rngState = 0x9e3779b9;
+      this.scheduledEvents = [];
+      this.suppressSideEffects = false;
+    }
+
+    _rand() {
+      // Deterministic xorshift32 PRNG for 100% rollback-safe simulation
+      let x = this.rngState | 0;
+      if (x === 0) x = 0x9e3779b9;
+      x ^= x << 13;
+      x ^= x >>> 17;
+      x ^= x << 5;
+      this.rngState = x >>> 0;
+      return (this.rngState & 0xfffffff) / 0x10000000;
+    }
+
+    _scheduleEvent(delayFrames, payload) {
+      this.scheduledEvents.push({
+        dueFrame: this.simFrame + Math.max(0, Math.round(delayFrames)),
+        round: this.round,
+        ...payload
+      });
+    }
+
+    _processScheduledEvents() {
+      if (!this.scheduledEvents.length) return;
+      for (let i = this.scheduledEvents.length - 1; i >= 0; i--) {
+        const ev = this.scheduledEvents[i];
+        if (ev.round !== this.round) {
+          this.scheduledEvents.splice(i, 1);
+          continue;
+        }
+        if (this.simFrame < ev.dueFrame) continue;
+        this.scheduledEvents.splice(i, 1);
+        if (this.phase !== "FIGHT") continue;
+
+        if (ev.type === "barkSound") {
+          this.emitSound("bark");
+        } else if (ev.type === "forceLightningHit") {
+          const owner = this.fighters[ev.ownerSlot];
+          const target = this.fighters[ev.targetSlot];
+          if (!owner || !target) continue;
+          const isFinal = ev.idx === 2;
+          const dmg = ev.beamKind === "stockTakeLaser" ? 8 + ev.idx * 3 : isFinal ? 12 : 9;
+          const res = target.receiveHit(
+            { ...ev.cfg, damage: dmg, launchY: isFinal ? -14 : 0, knockdown: isFinal, knockback: isFinal ? 16 : 4 },
+            owner.facing,
+            owner.stats.damageScale,
+            this
+          );
+          if (res.hit) {
+            if (res.blocked) {
+              this.matchStats[target.slot].blocks++;
+              this.matchStats[target.slot].score += 350;
+              target.meter = Math.min(100, target.meter + 12);
+              this.emitEffect("block", target.x, target.y - 180, ev.cfg.color || "#60a5fa", 14);
+              this.emitSound("block");
+              if (ev.idx === 0) this.spawnCallout("GUARD BONUS!", target.x, target.y - 285, "#67e8f9");
+            } else {
+              owner.comboCount++;
+              owner.comboDamage += res.damage || 0;
+              owner.comboTimer = 60;
+              this.matchStats[owner.slot].hits++;
+              this.matchStats[owner.slot].maxCombo = Math.max(this.matchStats[owner.slot].maxCombo, owner.comboCount);
+              this.lastHitDamage = res.damage || 0;
+              this.shake = isFinal ? 14 : 7;
+              this.emitEffect("block", target.x, target.y - 180, ev.cfg.color || "#93c5fd", 18);
+              this.emitSound(ev.beamKind === "cloudSyncDrain" ? "cashRegister" : "hit");
+              if (ev.beamKind === "cloudSyncDrain") {
+                owner.health = Math.min(owner.maxHealth, owner.health + 4);
+                target.meter = Math.max(0, target.meter - 6);
+                this.emitEffect("block", owner.x, owner.y - 180, "#10b981", 10);
+              }
+            }
+          }
+        } else if (ev.type === "themedVolleyShot") {
+          const owner = this.fighters[ev.ownerSlot];
+          if (!owner) continue;
+          const isFinal = ev.i === ev.count - 1;
+          this.projectiles.push({
+            owner,
+            kind: ev.baseKind,
+            isSuper: true,
+            facing: owner.facing,
+            x: owner.x + owner.facing * (ev.cfg.offsetX || 130),
+            y: owner.y + (ev.cfg.offsetY || -185) + (ev.i % 2 === 0 ? -22 : 24),
+            vx: owner.facing * (ev.cfg.speed || 16),
+            radius: ev.cfg.radius || 24,
+            age: ev.i * 5,
+            variant: ev.i,
+            cfg: { ...ev.cfg, launchY: isFinal ? -13 : 0, knockdown: isFinal, knockback: isFinal ? 16 : ev.cfg.knockback }
+          });
+          this.emitSound(
+            ev.baseKind === "football" || ev.baseKind === "celticBall"
+              ? "kickBall"
+              : ev.baseKind === "pan"
+                ? "panClang"
+                : "whooshHeavy"
+          );
+        } else if (ev.type === "cadLockSnap") {
+          const owner = this.fighters[ev.ownerSlot];
+          const target = this.fighters[ev.targetSlot];
+          if (!owner || !target) continue;
+          if (Math.abs(target.x - ev.tx) < 115) {
+            const res = target.receiveHit({ ...ev.cfg, damage: 14, knockback: 7, hitstun: 24, type: "mid" }, ev.dir, owner.stats.damageScale, this);
+            if (res.hit && !res.blocked) {
+              this.emitSound("forceLightning");
+              this.emitEffect("block", target.x, target.y - 170, "#38bdf8", 22);
+              this.spawnCallout("CAD LOCKED!", target.x, target.y - 295, "#38bdf8");
+              this.matchStats[owner.slot].hits++;
+            } else if (res.blocked) this.emitSound("block");
+          }
+        } else if (ev.type === "bgeEruptHit") {
+          const owner = this.fighters[ev.ownerSlot];
+          const target = this.fighters[ev.targetSlot];
+          if (!owner || !target) continue;
+          if (Math.abs(target.x - ev.tx) < 110 && target.y >= this.stage.floorY - 60) {
+            const res = target.receiveHit({ ...ev.cfg, damage: 15, knockback: 9, launchY: -12, knockdown: true, type: "low" }, ev.dir, owner.stats.damageScale, this);
+            if (res.hit && !res.blocked) {
+              this.emitSound("hitHeavy");
+              this.emitEffect("blood", target.x, target.y - 120, "#f97316", 18);
+              this.addFloorMark(ev.tx, "#1c1917", 36);
+              this.spawnCallout("COAL ERUPTION!", ev.tx, this.stage.floorY - 300, "#4ade80");
+              this.matchStats[owner.slot].hits++;
+            } else if (res.blocked) this.emitSound("block");
+          }
+        } else if (ev.type === "nailShot") {
+          const owner = this.fighters[ev.ownerSlot];
+          if (!owner) continue;
+          const spreadY = ev.isSuper ? ((ev.i % 3) - 1) * 34 : ((ev.i % 2) * 24 - 12);
+          const isFinal = ev.isSuper && ev.i === ev.count - 1;
+          this.projectiles.push({
+            owner,
+            kind: "nail",
+            isSuper: ev.isSuper,
+            facing: owner.facing,
+            x: owner.x + owner.facing * (ev.cfg.offsetX || 145),
+            y: owner.y + (ev.cfg.offsetY || -214) + spreadY,
+            vx: owner.facing * (ev.cfg.speed || 22),
+            radius: ev.cfg.radius || 12,
+            age: 0,
+            cfg: { ...ev.cfg, launchY: isFinal ? -13 : 0, knockdown: isFinal, knockback: isFinal ? 16 : ev.cfg.knockback }
+          });
+          this.emitSound("nailgun");
+          this.emitEffect("block", owner.x + owner.facing * 140, owner.y - 214 + spreadY, ev.isSuper ? "#fde047" : "#93c5fd", 4);
+        }
+      }
+    }
+
+    saveSnapshot() {
+      return {
+        simFrame: this.simFrame,
+        rngState: this.rngState,
+        phase: this.phase,
+        phaseTimer: this.phaseTimer,
+        round: this.round,
+        wins: [this.wins[0], this.wins[1]],
+        roundTime: this.roundTime,
+        secondTicker: this.secondTicker,
+        lastHitDamage: this.lastHitDamage,
+        dogToggle: this.dogToggle,
+        hitstop: this.hitstop,
+        shake: this.shake,
+        darken: this.darken,
+        superFlash: this.superFlash,
+        superFlashColor: this.superFlashColor,
+        ultimateCutIn: this.ultimateCutIn ? { ...this.ultimateCutIn } : null,
+        slowMoFrames: this.slowMoFrames,
+        slowMoRate: this.slowMoRate,
+        slowMoAcc: this.slowMoAcc,
+        cameraZoom: this.cameraZoom,
+        cameraZoomTarget: this.cameraZoomTarget,
+        finishLockFrames: this.finishLockFrames,
+        finishWinnerSlot: this.finishWinnerSlot,
+        finishLoserSlot: this.finishLoserSlot,
+        roundEndElapsed: this.roundEndElapsed || 0,
+        cameraX: this.cameraX,
+        zoomFocusX: this.zoomFocusX,
+        zoomFocusY: this.zoomFocusY,
+        frontSlot: this.frontSlot,
+        winnerSlot: this.winnerSlot,
+        matchStats: [{ ...this.matchStats[0] }, { ...this.matchStats[1] }],
+        fighters: this.fighters.map((f) => f.saveState()),
+        projectiles: this.projectiles.map((p) => ({
+          ...p,
+          ownerSlot: p.owner ? p.owner.slot : 0,
+          owner: null,
+          cfg: p.cfg ? { ...p.cfg } : null
+        })),
+        callouts: this.callouts.map((c) => ({ ...c })),
+        scheduledEvents: this.scheduledEvents.map((e) => ({ ...e })),
+        lightningBeam: this.lightningBeam
+          ? {
+              ...this.lightningBeam,
+              ownerSlot: this.lightningBeam.owner ? this.lightningBeam.owner.slot : 0,
+              targetSlot: this.lightningBeam.target ? this.lightningBeam.target.slot : 1,
+              owner: null,
+              target: null
+            }
+          : null,
+        activeThrow: this.activeThrow
+          ? {
+              ...this.activeThrow,
+              attackerSlot: this.activeThrow.attacker.slot,
+              defenderSlot: this.activeThrow.defender.slot,
+              attacker: null,
+              defender: null
+            }
+          : null,
+        jobSpecialFx: this.jobSpecialFx.map((fx) => ({
+          ...fx,
+          ownerSlot: fx.owner ? fx.owner.slot : null,
+          targetSlot: fx.target ? fx.target.slot : null,
+          owner: null,
+          target: null
+        })),
+        fatalityCinematic: this.fatalityCinematic
+          ? {
+              ...this.fatalityCinematic,
+              attackerSlot: this.fatalityCinematic.attacker ? this.fatalityCinematic.attacker.slot : 0,
+              victimSlot: this.fatalityCinematic.victim ? this.fatalityCinematic.victim.slot : 1,
+              attacker: null,
+              victim: null,
+              debris: this.fatalityCinematic.debris ? this.fatalityCinematic.debris.map((d) => ({ ...d })) : undefined
+            }
+          : null
+      };
+    }
+
+    loadSnapshot(s) {
+      this.simFrame = s.simFrame;
+      this.rngState = s.rngState;
+      this.phase = s.phase;
+      this.phaseTimer = s.phaseTimer;
+      this.round = s.round;
+      this.wins = [s.wins[0], s.wins[1]];
+      this.roundTime = s.roundTime;
+      this.secondTicker = s.secondTicker;
+      this.lastHitDamage = s.lastHitDamage;
+      this.dogToggle = s.dogToggle;
+      this.hitstop = s.hitstop;
+      this.shake = s.shake;
+      this.darken = s.darken;
+      this.superFlash = s.superFlash;
+      this.superFlashColor = s.superFlashColor;
+      this.ultimateCutIn = s.ultimateCutIn ? { ...s.ultimateCutIn } : null;
+      this.slowMoFrames = s.slowMoFrames;
+      this.slowMoRate = s.slowMoRate;
+      this.slowMoAcc = s.slowMoAcc;
+      this.cameraZoom = s.cameraZoom;
+      this.cameraZoomTarget = s.cameraZoomTarget;
+      this.finishLockFrames = s.finishLockFrames;
+      this.finishWinnerSlot = s.finishWinnerSlot;
+      this.finishLoserSlot = s.finishLoserSlot;
+      this.roundEndElapsed = s.roundEndElapsed || 0;
+      this.cameraX = s.cameraX;
+      this.zoomFocusX = s.zoomFocusX;
+      this.zoomFocusY = s.zoomFocusY;
+      this.frontSlot = s.frontSlot;
+      this.winnerSlot = s.winnerSlot;
+      this.matchStats = [{ ...s.matchStats[0] }, { ...s.matchStats[1] }];
+      for (let i = 0; i < this.fighters.length; i++) {
+        this.fighters[i].loadState(s.fighters[i]);
+      }
+      this.projectiles = s.projectiles.map((p) => ({
+        ...p,
+        owner: this.fighters[p.ownerSlot],
+        cfg: p.cfg ? { ...p.cfg } : null
+      }));
+      this.callouts = s.callouts.map((c) => ({ ...c }));
+      this.scheduledEvents = s.scheduledEvents.map((e) => ({ ...e }));
+      this.lightningBeam = s.lightningBeam
+        ? {
+            ...s.lightningBeam,
+            owner: this.fighters[s.lightningBeam.ownerSlot],
+            target: this.fighters[s.lightningBeam.targetSlot]
+          }
+        : null;
+      this.activeThrow = s.activeThrow
+        ? {
+            ...s.activeThrow,
+            attacker: this.fighters[s.activeThrow.attackerSlot],
+            defender: this.fighters[s.activeThrow.defenderSlot]
+          }
+        : null;
+      this.jobSpecialFx = s.jobSpecialFx.map((fx) => ({
+        ...fx,
+        owner: fx.ownerSlot !== null ? this.fighters[fx.ownerSlot] : undefined,
+        target: fx.targetSlot !== null ? this.fighters[fx.targetSlot] : undefined
+      }));
+      this.fatalityCinematic = s.fatalityCinematic
+        ? {
+            ...s.fatalityCinematic,
+            attacker: this.fighters[s.fatalityCinematic.attackerSlot],
+            victim: this.fighters[s.fatalityCinematic.victimSlot],
+            debris: s.fatalityCinematic.debris ? s.fatalityCinematic.debris.map((d) => ({ ...d })) : undefined
+          }
+        : null;
+    }
+
+    computeChecksum() {
+      const [p1, p2] = this.fighters;
+      if (!p1 || !p2) return 0;
+      let h = (this.simFrame * 2654435761) >>> 0;
+      const vals = [
+        this.round, this.roundTime, this.rngState & 0xffff,
+        Math.round(p1.x * 10), Math.round(p1.y * 10), Math.round(p1.health * 10), Math.round(p1.meter * 10), p1.stateFrame,
+        Math.round(p2.x * 10), Math.round(p2.y * 10), Math.round(p2.health * 10), Math.round(p2.meter * 10), p2.stateFrame
+      ];
+      for (const v of vals) {
+        h = ((h ^ (v | 0)) * 16777619) >>> 0;
+      }
+      return h >>> 0;
     }
 
     triggerDramaticSlowMo(frames, rate = 0.28, zoom = 1.14, focusX = 640, focusY = 440) {
@@ -74,10 +388,13 @@ window.FightGame = window.FightGame || {};
       this.p1Def = p1Def;
       this.p2Def = p2Def;
       this.stage = stageDef;
+      this.rngState = (options.seed >>> 0) || 0x9e3779b9;
+      this.simFrame = 0;
+      this.scheduledEvents = [];
       const moods = stageDef.moods || [];
       this.stageMood =
         options.stageMood ||
-        (moods.length ? moods[Math.floor(Math.random() * moods.length)] : null);
+        (moods.length ? moods[Math.floor(this._rand() * moods.length)] : null);
       this.introBanter = FG.getIntroBanter ? FG.getIntroBanter(p1Def.id, p2Def.id) : null;
       this.mode = options.mode || "1P";
       this.difficulty = options.difficulty || "medium";
@@ -113,6 +430,7 @@ window.FightGame = window.FightGame || {};
       this.lightningBeam = null;
       this.activeThrow = null;
       this.jobSpecialFx = [];
+      this.scheduledEvents = [];
       this.hitstop = 0;
       this.shake = 0;
       this.darken = 0;
@@ -161,7 +479,29 @@ window.FightGame = window.FightGame || {};
 
     step(inputManager) {
       if (this.paused || this.phase === "MENU") return;
-      if (FG.Diag) FG.Diag.tickFrame();
+      const [p1, p2] = this.fighters;
+      let in1 = null;
+      let in2 = null;
+      if (this.phase === "FIGHT" || this.phase === "FINISH_HIM") {
+        in1 = inputManager.sample(0);
+        in2 =
+          this.mode === "2P"
+            ? inputManager.sample(1)
+            : this.mode === "PRACTICE"
+              ? this.ai.thinkPractice(p2, p1, this, this.practiceDummy)
+              : this.ai.think(p2, p1, this);
+        if (FG.Diag) {
+          FG.Diag.logInput(0, inputManager.activeScheme || "kb", in1);
+          FG.Diag.logInput(1, this.mode === "2P" ? "p2" : "ai", in2);
+        }
+      }
+      this.stepWithInputs(in1, in2);
+    }
+
+    stepWithInputs(in1, in2) {
+      if (this.paused || this.phase === "MENU") return;
+      this.simFrame++;
+      if (FG.Diag && !this.suppressSideEffects) FG.Diag.tickFrame();
 
       // Smooth camera zoom easing & dramatic slow-motion time dilation
       if (this.slowMoFrames > 0) {
@@ -271,7 +611,11 @@ window.FightGame = window.FightGame || {};
         this._resolveKOSeparation(p1, p2);
         this.roundEndElapsed = (this.roundEndElapsed || 0) + 1;
         const speaking =
-          this.roundEndElapsed < 250 && this.callbacks.isAnnouncing ? this.callbacks.isAnnouncing() : false;
+          this.mode === "ONLINE"
+            ? false
+            : this.roundEndElapsed < 250 && this.callbacks.isAnnouncing
+              ? this.callbacks.isAnnouncing()
+              : false;
         if (speaking) {
           // Keep at least a 0.7s victory-pose beat AFTER the announcer finishes speaking!
           this.phaseTimer = Math.max(this.phaseTimer, 42);
@@ -289,7 +633,7 @@ window.FightGame = window.FightGame || {};
             const champ = this.wins[0] >= this.roundsToWin ? p1 : p2;
             this.winnerSlot = champ.slot;
             this.emitBanner(`${champ.def.name} WINS`, "MATCH COMPLETE", 240);
-            if (this.callbacks.onMatchEnd) this.callbacks.onMatchEnd(champ);
+            if (!this.suppressSideEffects && this.callbacks.onMatchEnd) this.callbacks.onMatchEnd(champ);
           } else {
             this.round++;
             this._startRound();
@@ -361,18 +705,8 @@ window.FightGame = window.FightGame || {};
         }
       }
 
-      const in1 = inputManager.sample(0);
-      const in2 =
-        this.mode === "2P"
-          ? inputManager.sample(1)
-          : this.mode === "PRACTICE"
-            ? this.ai.thinkPractice(p2, p1, this, this.practiceDummy)
-            : this.ai.think(p2, p1, this);
-
-      if (FG.Diag) {
-        FG.Diag.logInput(0, inputManager.activeScheme || "kb", in1);
-        FG.Diag.logInput(1, this.mode === "2P" ? "p2" : "ai", in2);
-      }
+      // Process deterministic frame-scheduled special/projectile events
+      this._processScheduledEvents();
 
       // Tick active Job-Role Special VFX overlays
       for (let i = this.jobSpecialFx.length - 1; i >= 0; i--) {
@@ -556,7 +890,7 @@ window.FightGame = window.FightGame || {};
         } else if (fc.stage === "delete") {
           victim.dissolveProgress = Math.min(1, victim.dissolveProgress + 0.032);
           if (fc.frame % 4 === 0) {
-            this.emitEffect("block", victim.x + (Math.random() - 0.5) * 90, victim.y - 80 - Math.random() * 200, "#38bdf8", 6);
+            this.emitEffect("block", victim.x + (this._rand() - 0.5) * 90, victim.y - 80 - this._rand() * 200, "#38bdf8", 6);
           }
           if (victim.dissolveProgress >= 1 && victim.state !== "dead") {
             victim.state = "dead";
@@ -737,13 +1071,13 @@ window.FightGame = window.FightGame || {};
         if (fc.frame >= 44 && fc.stage !== "shatter") {
           fc.stage = "shatter";
           fc.shards = Array.from({ length: 16 }, () => ({
-            x: victim.x + (Math.random() - 0.5) * 140,
-            y: victim.y - 40 - Math.random() * 260,
-            vx: (Math.random() - 0.5) * 24,
-            vy: -10 - Math.random() * 14,
-            rot: Math.random() * Math.PI * 2,
-            vrot: (Math.random() - 0.5) * 0.4,
-            size: 14 + Math.random() * 24
+            x: victim.x + (this._rand() - 0.5) * 140,
+            y: victim.y - 40 - this._rand() * 260,
+            vx: (this._rand() - 0.5) * 24,
+            vy: -10 - this._rand() * 14,
+            rot: this._rand() * Math.PI * 2,
+            vrot: (this._rand() - 0.5) * 0.4,
+            size: 14 + this._rand() * 24
           }));
           this.emitEffect("fatalityBurst", victim.x, victim.y - 150, fc.type === "bsod" ? "#2563eb" : "#38bdf8");
           this.emitEffect("block", victim.x, victim.y - 150, "#e0f2fe", 42);
@@ -790,14 +1124,14 @@ window.FightGame = window.FightGame || {};
             fc.shatterFrame = 0;
             // Create 8 flying wooden plank splinters for the shattering timber wall!
             fc.splinters = Array.from({ length: 8 }, (_, i) => ({
-              x: fc.x + (Math.random() - 0.5) * 90,
+              x: fc.x + (this._rand() - 0.5) * 90,
               y: fc.y - 60 - i * 34,
-              vx: fc.dir * (10 + Math.random() * 14) + (Math.random() - 0.5) * 8,
-              vy: -14 - Math.random() * 12,
-              rot: (Math.random() - 0.5) * 0.6,
-              vrot: (Math.random() - 0.5) * 0.35,
-              w: 44 + Math.random() * 48,
-              h: 12 + Math.random() * 14
+              vx: fc.dir * (10 + this._rand() * 14) + (this._rand() - 0.5) * 8,
+              vy: -14 - this._rand() * 12,
+              rot: (this._rand() - 0.5) * 0.6,
+              vrot: (this._rand() - 0.5) * 0.35,
+              w: 44 + this._rand() * 48,
+              h: 12 + this._rand() * 14
             }));
             this.emitEffect("fatalityBurst", victim.x, victim.y - 160, victim.def.palette.blood || "#b80f0a");
             this.emitEffect("block", victim.x, victim.y - 160, "#fef08a", 34);
@@ -826,7 +1160,7 @@ window.FightGame = window.FightGame || {};
       } else if (fc && (fc.type === "penaltyKick" || fc.type === "paradiseVolley" || fc.type === "zoomiesStampede")) {
         fc.frame++;
         if (fc.frame % 10 === 2 && fc.frame < 62) {
-          this.emitEffect("block", victim.x + (Math.random() - 0.5) * 60, victim.y - 140 + (Math.random() - 0.5) * 70, fc.color || "#fde047", 14);
+          this.emitEffect("block", victim.x + (this._rand() - 0.5) * 60, victim.y - 140 + (this._rand() - 0.5) * 70, fc.color || "#fde047", 14);
           this.emitSound(fc.type === "nailPinup" ? "nailgun" : fc.type === "zoomiesStampede" ? "bark" : "kickBall");
           this.shake = 10;
         }
@@ -1175,7 +1509,7 @@ window.FightGame = window.FightGame || {};
         this.shake = isHeavyImpact ? 11 : 5;
         defender.impactShakeFrames = this.hitstop;
         this.emitEffect("blood", hitX, hitY, defender.def.palette.blood, move.heavy ? 24 : 12);
-        this.addFloorMark(defender.x + (Math.random() - 0.5) * 48, defender.def.palette.blood, move.heavy ? 26 : 15);
+        this.addFloorMark(defender.x + (this._rand() - 0.5) * 48, defender.def.palette.blood, move.heavy ? 26 : 15);
         this.emitSound(move.heavy ? "hitHeavy" : "hit");
         if (move.type === "unblockable") {
           // Dramatic Mortal Kombat Shoulder-Slam Throw!
@@ -1257,80 +1591,34 @@ window.FightGame = window.FightGame || {};
 
     spawnForceLightning(owner, target, cfg, beamKind = "forceLightning") {
       if (!target) return;
-      const startRound = this.round;
       this.lightningBeam = { owner, target, frames: 36, color: cfg.color || "#60a5fa", kind: beamKind };
       this.emitSound("cadLock");
       this.emitSound("forceLightning");
 
-      [0, 140, 280].forEach((delay, idx) => {
-        setTimeout(() => {
-          if (this.phase !== "FIGHT" || this.round !== startRound) return;
-          const isFinal = idx === 2;
-          const dmg = beamKind === "stockTakeLaser" ? 8 + idx * 3 : isFinal ? 12 : 9;
-          const res = target.receiveHit(
-            { ...cfg, damage: dmg, launchY: isFinal ? -14 : 0, knockdown: isFinal, knockback: isFinal ? 16 : 4 },
-            owner.facing,
-            owner.stats.damageScale,
-            this
-          );
-          if (res.hit) {
-            if (res.blocked) {
-              this.matchStats[target.slot].blocks++;
-              this.matchStats[target.slot].score += 350;
-              target.meter = Math.min(100, target.meter + 12);
-              this.emitEffect("block", target.x, target.y - 180, cfg.color || "#60a5fa", 14);
-              this.emitSound("block");
-              if (idx === 0) this.spawnCallout("GUARD BONUS!", target.x, target.y - 285, "#67e8f9");
-            } else {
-              owner.comboCount++;
-              owner.comboDamage += res.damage || 0;
-              owner.comboTimer = 60;
-              this.matchStats[owner.slot].hits++;
-              this.matchStats[owner.slot].maxCombo = Math.max(this.matchStats[owner.slot].maxCombo, owner.comboCount);
-              this.lastHitDamage = res.damage || 0;
-              this.shake = isFinal ? 14 : 7;
-              this.emitEffect("block", target.x, target.y - 180, cfg.color || "#93c5fd", 18);
-              this.emitSound(beamKind === "cloudSyncDrain" ? "cashRegister" : "hit");
-              if (beamKind === "cloudSyncDrain") {
-                owner.health = Math.min(owner.maxHealth, owner.health + 4);
-                target.meter = Math.max(0, target.meter - 6);
-                this.emitEffect("block", owner.x, owner.y - 180, "#10b981", 10);
-              }
-            }
-          }
-        }, delay);
+      [0, 8, 17].forEach((delayFrames, idx) => {
+        this._scheduleEvent(delayFrames, {
+          type: "forceLightningHit",
+          ownerSlot: owner.slot,
+          targetSlot: target.slot,
+          idx,
+          cfg: { ...cfg },
+          beamKind
+        });
       });
     }
 
     spawnThemedVolley(owner, cfg, baseKind, count = 3) {
-      const startRound = this.round;
       if (baseKind === "cake" || baseKind === "parcel") this.emitSound("cashRegister");
       else if (baseKind === "football" || baseKind === "celticBall") this.emitSound("crowdCheer");
       for (let i = 0; i < count; i++) {
-        setTimeout(() => {
-          if (this.phase !== "FIGHT" || this.round !== startRound) return;
-          const isFinal = i === count - 1;
-          this.projectiles.push({
-            owner,
-            kind: baseKind,
-            isSuper: true,
-            facing: owner.facing,
-            x: owner.x + owner.facing * (cfg.offsetX || 130),
-            y: owner.y + (cfg.offsetY || -185) + (i % 2 === 0 ? -22 : 24),
-            vx: owner.facing * (cfg.speed || 16),
-            radius: cfg.radius || 24,
-            age: i * 5,
-            variant: i,
-            cfg: { ...cfg, launchY: isFinal ? -13 : 0, knockdown: isFinal, knockback: isFinal ? 16 : cfg.knockback }
-          });
-          this.emitSound(
-            baseKind === "football" || baseKind === "celticBall"
-              ? "kickBall"
-              : baseKind === "pan"
-                ? "panClang"
-                : "whooshHeavy"
-          );
-        }, i * 145);
+        this._scheduleEvent(i * 9, {
+          type: "themedVolleyShot",
+          ownerSlot: owner.slot,
+          i,
+          count,
+          baseKind,
+          cfg: { ...cfg }
+        });
       }
     }
 
@@ -1436,19 +1724,7 @@ window.FightGame = window.FightGame || {};
         const tx = target.x;
         this.jobSpecialFx.push({ kind: "cadWireframeLock", x: tx, y: this.stage.floorY, frame: 0, maxFrames: 28, color: "#38bdf8" });
         this.emitSound("cadLock");
-        const startRound = this.round;
-        setTimeout(() => {
-          if (this.phase !== "FIGHT" || this.round !== startRound) return;
-          if (Math.abs(target.x - tx) < 115) {
-            const res = target.receiveHit({ ...cfg, damage: 14, knockback: 7, hitstun: 24, type: "mid" }, dir, owner.stats.damageScale, this);
-            if (res.hit && !res.blocked) {
-              this.emitSound("forceLightning");
-              this.emitEffect("block", target.x, target.y - 170, "#38bdf8", 22);
-              this.spawnCallout("CAD LOCKED!", target.x, target.y - 295, "#38bdf8");
-              this.matchStats[owner.slot].hits++;
-            } else if (res.blocked) this.emitSound("block");
-          }
-        }, 180);
+        this._scheduleEvent(11, { type: "cadLockSnap", ownerSlot: owner.slot, targetSlot: target.slot, tx, dir, cfg: { ...cfg } });
         return;
       }
 
@@ -1472,20 +1748,7 @@ window.FightGame = window.FightGame || {};
         const tx = target.x;
         this.jobSpecialFx.push({ kind: "bgeEruption", x: tx, y: this.stage.floorY, frame: 0, maxFrames: 30, color: "#22c55e" });
         this.emitSound("projectile");
-        const startRound = this.round;
-        setTimeout(() => {
-          if (this.phase !== "FIGHT" || this.round !== startRound) return;
-          if (Math.abs(target.x - tx) < 110 && target.y >= this.stage.floorY - 60) {
-            const res = target.receiveHit({ ...cfg, damage: 15, knockback: 9, launchY: -12, knockdown: true, type: "low" }, dir, owner.stats.damageScale, this);
-            if (res.hit && !res.blocked) {
-              this.emitSound("hitHeavy");
-              this.emitEffect("blood", target.x, target.y - 120, "#f97316", 18);
-              this.addFloorMark(tx, "#1c1917", 36);
-              this.spawnCallout("COAL ERUPTION!", tx, this.stage.floorY - 300, "#4ade80");
-              this.matchStats[owner.slot].hits++;
-            } else if (res.blocked) this.emitSound("block");
-          }
-        }, 190);
+        this._scheduleEvent(11, { type: "bgeEruptHit", ownerSlot: owner.slot, targetSlot: target.slot, tx, dir, cfg: { ...cfg } });
         return;
       }
 
@@ -1543,30 +1806,17 @@ window.FightGame = window.FightGame || {};
     }
 
     spawnNailBurst(owner, cfg, count = 3, isSuper = false) {
-      const startRound = this.round;
       // Bob's Paslode Laser Sightline on startup!
       this.jobSpecialFx.push({ kind: "paslodeLaser", startX: owner.x + owner.facing * 115, y: owner.y - 210, dir: owner.facing, frame: 0, maxFrames: 18, color: "#ef4444" });
       for (let i = 0; i < count; i++) {
-        const delayMs = i * (isSuper ? 65 : 95);
-        setTimeout(() => {
-          if (this.phase !== "FIGHT" || this.round !== startRound) return;
-          const spreadY = isSuper ? ((i % 3) - 1) * 34 : ((i % 2) * 24 - 12);
-          const isFinal = isSuper && i === count - 1;
-          this.projectiles.push({
-            owner,
-            kind: "nail",
-            isSuper,
-            facing: owner.facing,
-            x: owner.x + owner.facing * (cfg.offsetX || 145),
-            y: owner.y + (cfg.offsetY || -214) + spreadY,
-            vx: owner.facing * (cfg.speed || 22),
-            radius: cfg.radius || 12,
-            age: 0,
-            cfg: { ...cfg, launchY: isFinal ? -13 : 0, knockdown: isFinal, knockback: isFinal ? 16 : cfg.knockback }
-          });
-          this.emitSound("nailgun");
-          this.emitEffect("block", owner.x + owner.facing * 140, owner.y - 214 + spreadY, isSuper ? "#fde047" : "#93c5fd", 4);
-        }, delayMs);
+        this._scheduleEvent(i * (isSuper ? 4 : 6), {
+          type: "nailShot",
+          ownerSlot: owner.slot,
+          i,
+          count,
+          isSuper,
+          cfg: { ...cfg }
+        });
       }
     }
 
@@ -1592,7 +1842,7 @@ window.FightGame = window.FightGame || {};
       });
       this.emitSound("whistle");
       this.emitSound("bark");
-      setTimeout(() => this.emitSound("bark"), 220);
+      this._scheduleEvent(13, { type: "barkSound" });
     }
 
     spawnProjectile(owner, cfg) {
@@ -1764,7 +2014,7 @@ window.FightGame = window.FightGame || {};
               this.shake = p.kind === "stageProp" ? 13 : 8;
               const fxColor = p.kind === "cake" ? "#f472b6" : p.kind === "firelog" ? "#ff6b1a" : p.cfg.color || target.def.palette.blood;
               this.emitEffect("blood", p.x, p.y, fxColor, p.kind === "stageProp" ? 26 : 18);
-              this.addFloorMark(target.x + (Math.random() - 0.5) * 44, p.kind === "firelog" || p.kind === "bbqSear" ? "#1c1917" : fxColor, 24);
+              this.addFloorMark(target.x + (this._rand() - 0.5) * 44, p.kind === "firelog" || p.kind === "bbqSear" ? "#1c1917" : fxColor, 24);
               this.emitSound(p.kind === "cake" ? "splat" : p.kind === "stageProp" ? "hitHeavy" : "hit");
               if (p.kind === "stageProp" && p.propStyle === "bowling") {
                 this.spawnCallout("STRIKE!", target.x, target.y - 260, "#ec4899");
@@ -2005,7 +2255,7 @@ window.FightGame = window.FightGame || {};
       }
       this.emitBanner(`${winner.def.name} WINS`, flawless ? "FLAWLESS VICTORY!" : `ROUND ${this.round}`, 120);
       this.emitSound("ko");
-      if (this.callbacks.onRoundWin) this.callbacks.onRoundWin(winner, flawless);
+      if (!this.suppressSideEffects && this.callbacks.onRoundWin) this.callbacks.onRoundWin(winner, flawless);
       this.emitHud();
     }
 
@@ -2019,24 +2269,24 @@ window.FightGame = window.FightGame || {};
       if (this.floorMarks.length > 42) this.floorMarks.shift();
       // Deterministic satellite splatter blobs for organic AAA floor marks (no flat circles!)
       const blobs = [];
-      const count = 4 + Math.floor(Math.random() * 4);
+      const count = 4 + Math.floor(this._rand() * 4);
       for (let i = 0; i < count; i++) {
-        const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.7;
-        const dist = size * (0.35 + Math.random() * 0.75);
+        const ang = (i / count) * Math.PI * 2 + (this._rand() - 0.5) * 0.7;
+        const dist = size * (0.35 + this._rand() * 0.75);
         blobs.push({
           ox: Math.cos(ang) * dist,
           oy: Math.sin(ang) * dist * 0.24,
-          rx: size * (0.22 + Math.random() * 0.32),
-          ry: Math.max(2, size * (0.06 + Math.random() * 0.08))
+          rx: size * (0.22 + this._rand() * 0.32),
+          ry: Math.max(2, size * (0.06 + this._rand() * 0.08))
         });
       }
       this.floorMarks.push({
         x,
-        y: this.stage.floorY + (Math.random() - 0.5) * 14,
-        rx: size * (0.85 + Math.random() * 0.5),
-        ry: Math.max(4, size * (0.19 + Math.random() * 0.09)),
+        y: this.stage.floorY + (this._rand() - 0.5) * 14,
+        rx: size * (0.85 + this._rand() * 0.5),
+        ry: Math.max(4, size * (0.19 + this._rand() * 0.09)),
         color,
-        alpha: 0.32 + Math.random() * 0.16,
+        alpha: 0.32 + this._rand() * 0.16,
         blobs
       });
     }
@@ -2045,10 +2295,10 @@ window.FightGame = window.FightGame || {};
       this.callouts.push({ text, x, y, color, life: 48, maxLife: 48 });
     }
 
-    emitSound(name) { if (this.callbacks.onSound) this.callbacks.onSound(name); }
-    emitEffect(type, x, y, color, count) { if (this.callbacks.onEffect) this.callbacks.onEffect(type, x, y, color, count); }
-    emitBanner(title, subtitle, duration) { if (this.callbacks.onBanner) this.callbacks.onBanner(title, subtitle, duration); }
-    emitHud() { if (this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this); }
+    emitSound(name) { if (!this.suppressSideEffects && this.callbacks.onSound) this.callbacks.onSound(name); }
+    emitEffect(type, x, y, color, count) { if (!this.suppressSideEffects && this.callbacks.onEffect) this.callbacks.onEffect(type, x, y, color, count); }
+    emitBanner(title, subtitle, duration) { if (!this.suppressSideEffects && this.callbacks.onBanner) this.callbacks.onBanner(title, subtitle, duration); }
+    emitHud() { if (!this.suppressSideEffects && this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this); }
   }
 
   FG.FightEngine = FightEngine;
