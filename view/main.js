@@ -7,6 +7,21 @@ window.FightGame = window.FightGame || {};
   const MODES = ["STORY", "1P", "2P", "PRACTICE"];
   const DIFFS = ["easy", "medium", "hard"];
   const SCORE_KEY = "bonk_kombat_highscores_v2";
+  const LAST_INITIALS_KEY = "bonk_kombat_last_initials";
+  function loadLastInitials() {
+    try {
+      return (localStorage.getItem(LAST_INITIALS_KEY) || "").trim().toUpperCase().slice(0, 10);
+    } catch (_) {
+      return "";
+    }
+  }
+  function saveLastInitials(name) {
+    const clean = String(name || "").trim().toUpperCase().slice(0, 10);
+    if (!clean) return;
+    try {
+      localStorage.setItem(LAST_INITIALS_KEY, clean);
+    } catch (_) {}
+  }
   let modeIdx = 0;
   let diffIdx = 1;
   let titleRowFocus = 0; // 0 = mode pills, 1 = difficulty pills (when 1P selected)
@@ -160,6 +175,10 @@ window.FightGame = window.FightGame || {};
       const canSaveScore = mode === "1P" && winner.slot === 0;
       $("score-save-row").classList.toggle("hidden", !canSaveScore || displayScore <= 0);
       $("post-match-score").textContent = `SCORE: ${displayScore.toLocaleString()}`;
+      const savedName = loadLastInitials();
+      if (savedName && $("score-name-input")) {
+        $("score-name-input").value = savedName;
+      }
       $("btn-save-score").disabled = false;
       $("btn-save-score").textContent = "SAVE SCORE";
       if (mode === "STORY" && activeStory) {
@@ -252,6 +271,7 @@ window.FightGame = window.FightGame || {};
       mode: modeLabel,
       score: Math.round(Number(score) || 0)
     };
+    saveLastInitials(entry.name);
     const scores = loadScores();
     scores.push(entry);
     _cacheScores(scores);
@@ -902,8 +922,12 @@ window.FightGame = window.FightGame || {};
       track.appendChild(rung);
     });
 
-    // Reset 3-initial arcade entry
-    arcadeInitials = [0, 0, 0];
+    // Pre-fill 3-initial arcade entry from last saved initials (or AAA on first run)
+    const lastLetters = loadLastInitials().replace(/[^A-Z]/g, "");
+    arcadeInitials = [0, 1, 2].map((i) => {
+      const idx = lastLetters[i] ? ALPHABET.indexOf(lastLetters[i]) : -1;
+      return idx >= 0 ? idx : 0;
+    });
     activeInitialSlot = 0;
     arcadeInitialsSaved = false;
     $("btn-arcade-save-initials").disabled = false;
