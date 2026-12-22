@@ -243,7 +243,9 @@ window.FightGame = window.FightGame || {};
 
     showScreen("VS");
     sound.play("vsClash");
-    setTimeout(() => {
+    netplay.localVsReady = false;
+    netplay.remoteVsReady = false;
+    const launchSynced = () => {
       if (screen !== "VS" || !netplay.connected) return;
       showScreen("FIGHT");
       $("post-match-bar").classList.add("hidden");
@@ -256,6 +258,13 @@ window.FightGame = window.FightGame || {};
       engine.startMatch(f1, f2, stage, { mode: "ONLINE", difficulty: "medium", seed: payload.seed, stageMood });
       assets.playStageVideo(stage.id);
       sound.startStageMusic(stage.id);
+    };
+    setTimeout(() => {
+      if (screen !== "VS" || !netplay.connected) return;
+      // Synchronized VS Ready Barrier: both phones start Frame 0 at the exact same instant!
+      netplay.signalVsReady(launchSynced);
+      // 1.5s safety fallback in case peer is still finishing VS screen
+      setTimeout(launchSynced, 1500);
     }, 2400);
   }
 

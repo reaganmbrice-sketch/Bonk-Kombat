@@ -99,6 +99,9 @@ window.FightGame = window.FightGame || {};
       this.rollbackCount = 0;
       this.paceSkipTick = 0;
       this.rttMs = 0;
+      this.localVsReady = false;
+      this.remoteVsReady = false;
+      this._onBothVsReady = null;
       this._pingInterval = null;
       this._openTimeout = null;
       this._authRetryInterval = null;
@@ -311,8 +314,22 @@ window.FightGame = window.FightGame || {};
       this.send({ t: "rematch" });
     }
 
+    signalVsReady(onBothReady) {
+      this.localVsReady = true;
+      this._onBothVsReady = onBothReady || null;
+      this.send({ t: "vs_ready" });
+      if (this.remoteVsReady && this._onBothVsReady) {
+        const fn = this._onBothVsReady;
+        this._onBothVsReady = null;
+        fn();
+      }
+    }
+
     resetMatchState() {
       this.inMatch = true;
+      this.localVsReady = false;
+      this.remoteVsReady = false;
+      this._onBothVsReady = null;
       this.frame = 0;
       this.localInputs.clear();
       this.remoteInputs.clear();
@@ -399,6 +416,15 @@ window.FightGame = window.FightGame || {};
         if (this.callbacks.onRematch) this.callbacks.onRematch();
         return;
       }
+      if (msg.t === "vs_ready") {
+        this.remoteVsReady = true;
+        if (this.localVsReady && this._onBothVsReady) {
+          const fn = this._onBothVsReady;
+          this._onBothVsReady = null;
+          fn();
+        }
+        return;
+      }
       if (msg.t === "in" && this.inMatch) {
         if (typeof msg.sim === "number" && msg.sim > this.lastRemoteSimFrame) {
           this.lastRemoteSimFrame = msg.sim;
@@ -448,6 +474,15 @@ window.FightGame = window.FightGame || {};
       return this.localSlot === 0 ? [locIn, remIn] : [remIn, locIn];
     }
 
+    _sendInputHistory(upToFrame) {
+      const hist = [];
+      const startH = Math.max(0, upToFrame - 5);
+      for (let hf = startH; hf <= upToFrame; hf++) {
+        hist.push([hf, this.localInputs.get(hf) ?? 0]);
+      }
+      this.send({ t: "in", f: upToFrame, m: this.localInputs.get(upToFrame) ?? 0, h: hist, sim: this.frame });
+    }
+
     // Called once per 60Hz sim tick while Online 2P match is active
     stepMatch(engine, inputManager) {
       if (!this.connected || !this.inMatch) return;
@@ -460,7 +495,9 @@ window.FightGame = window.FightGame || {};
           engine.loadSnapshot(snap);
           engine.suppressSideEffects = true;
           for (let f = targetF; f < this.frame; f++) {
-            this.snapshots.set(f, engine.saveSnapshot());
+            if (f > this.remoteConfirmedFrame) {
+              this.snapshots.set(f, engine.saveSnapshot());
+            }
             const [in1, in2] = this._getPairForFrame(f);
             engine.stepWithInputs(in1, in2);
           }
@@ -471,33 +508,36 @@ window.FightGame = window.FightGame || {};
       }
 
       // 2) Hard cap: never drift further than maxRollback frames ahead of remote confirmation
+      // Always re-broadcast latest inputs while waiting so peer is NEVER starved!
       if (this.frame - this.remoteConfirmedFrame > this.maxRollback - 2) {
+        this._sendInputHistory(this.frame + this.inputDelay - 1);
         return;
       }
 
-      // 3) Soft frame-advantage pacing: if we're >3 frames ahead of peer's clock, gently yield 1 tick every 4 ticks
-      if (this.frame - this.lastRemoteSimFrame > 3) {
+      // 3) True RTT-compensated soft frame-advantage pacing (gentle 1-in-8 yield instead of 25% slowdown!)
+      const halfRttFrames = Math.round(((this.rttMs || 16) * 0.5) / 16.67);
+      const advantage = (this.frame - this.lastRemoteSimFrame) - halfRttFrames;
+      if (advantage > 4) {
         this.paceSkipTick++;
-        if (this.paceSkipTick % 4 === 0) return;
+        if (this.paceSkipTick % 8 === 0) {
+          this._sendInputHistory(this.frame + this.inputDelay - 1);
+          return;
+        }
       } else {
         this.paceSkipTick = 0;
       }
 
-      // 4) Sample local P1 input (touch, keyboard, or gamepad) & broadcast with 8-frame redundant history
+      // 4) Sample local P1 input (touch, keyboard, or gamepad) & broadcast with compact 6-frame history
       const rawHeld = inputManager._readRaw(0);
       const mask = packHeld(rawHeld);
       const sendFrame = this.frame + this.inputDelay;
       this.localInputs.set(sendFrame, mask);
+      this._sendInputHistory(sendFrame);
 
-      const hist = [];
-      const startH = Math.max(0, sendFrame - 7);
-      for (let hf = startH; hf <= sendFrame; hf++) {
-        hist.push([hf, this.localInputs.get(hf) ?? 0]);
+      // 5) Only snapshot when remote isn't already confirmed for this frame (saves GC allocations!)
+      if (this.frame > this.remoteConfirmedFrame) {
+        this.snapshots.set(this.frame, engine.saveSnapshot());
       }
-      this.send({ t: "in", f: sendFrame, m: mask, h: hist, sim: this.frame });
-
-      // 5) Save snapshot BEFORE simulating this.frame, then advance deterministic sim
-      this.snapshots.set(this.frame, engine.saveSnapshot());
       const [in1, in2] = this._getPairForFrame(this.frame);
       engine.stepWithInputs(in1, in2);
       this.frame++;
