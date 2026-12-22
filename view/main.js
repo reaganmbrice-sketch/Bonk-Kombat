@@ -2049,60 +2049,11 @@ window.FightGame = window.FightGame || {};
   };
   window.addEventListener("click", tryAutoFullscreen, { once: true });
 
-  // --- PWA SERVICE WORKER & MOBILE INSTALL BUTTON ---
+  // --- PWA SERVICE WORKER (Cache-First Assets + Network-First Code) ---
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     });
-  }
-  const installBtn = $("btn-install-app");
-  const iosTip = $("ios-install-tip");
-  const isStandalonePwa =
-    (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
-    window.navigator.standalone === true;
-  const isIosSafari =
-    (/iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) &&
-    !window.MSStream;
-  let deferredInstallPrompt = null;
-  let installTipTimer = null;
-
-  if (installBtn && !isStandalonePwa) {
-    // Always show the subtle Install App pill in browser mode (auto-hidden once launched as an installed PWA)
-    installBtn.classList.remove("hidden");
-
-    window.addEventListener("beforeinstallprompt", (e) => {
-      e.preventDefault();
-      deferredInstallPrompt = e;
-      installBtn.classList.remove("hidden");
-    });
-    window.addEventListener("appinstalled", () => {
-      deferredInstallPrompt = null;
-      installBtn.classList.add("hidden");
-      if (iosTip) iosTip.classList.add("hidden");
-    });
-    installBtn.onclick = async () => {
-      sound.play("whoosh");
-      if (deferredInstallPrompt) {
-        deferredInstallPrompt.prompt();
-        try {
-          const res = await deferredInstallPrompt.userChoice;
-          if (res && res.outcome === "accepted") {
-            installBtn.classList.add("hidden");
-          }
-        } catch (_) {}
-        deferredInstallPrompt = null;
-      } else if (iosTip) {
-        iosTip.textContent = isIosSafari
-          ? "Tap the Share button (⎋) → Add to Home Screen"
-          : isTouchDevice
-            ? "Open browser menu (⋮) → Install App / Add to Home Screen"
-            : "Click the Install icon in your address bar (or Menu → Install Bonk Kombat)";
-        iosTip.classList.remove("hidden");
-        clearTimeout(installTipTimer);
-        installTipTimer = setTimeout(() => iosTip.classList.add("hidden"), 5500);
-      }
-    };
   }
 
   if ($("title-version-badge") && FG.VERSION) {

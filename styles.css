@@ -2569,50 +2569,6 @@ body.is-mobile .vs-emblem-img {
   cursor: pointer;
 }
 
-/* Title Screen PWA Install Button & iOS Tip */
-.title-install-btn {
-  position: absolute !important;
-  left: max(calc(2.4 * var(--u)), env(safe-area-inset-left, 14px));
-  bottom: max(calc(1.8 * var(--u)), env(safe-area-inset-bottom, 12px));
-  z-index: 6 !important;
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-family: var(--font-ui);
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: #fef08a;
-  background: rgba(15, 23, 42, 0.78);
-  border: 1px solid rgba(245, 158, 11, 0.55);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-  cursor: pointer;
-  transition: transform 0.12s, background 0.12s, border-color 0.12s;
-}
-.title-install-btn:hover {
-  background: rgba(180, 83, 9, 0.45);
-  border-color: #facc15;
-  transform: translateY(-1px);
-}
-.title-install-btn.hidden { display: none !important; }
-.ios-install-tip {
-  position: absolute !important;
-  left: 50%;
-  bottom: max(54px, env(safe-area-inset-bottom, 54px));
-  transform: translateX(-50%);
-  z-index: 20 !important;
-  padding: 8px 16px;
-  border-radius: 999px;
-  font-family: var(--font-ui);
-  font-size: 13px;
-  font-weight: 700;
-  color: #fef9c3;
-  background: rgba(7, 8, 11, 0.92);
-  border: 1px solid rgba(250, 204, 21, 0.65);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.65);
-  white-space: nowrap;
-}
-.ios-install-tip.hidden { display: none !important; }
-
 /* Mobile Landscape Compactness for Viewport-Locked Modals (e.g. 844x390) */
 @media (max-height: 520px) {
   .modal-card {
