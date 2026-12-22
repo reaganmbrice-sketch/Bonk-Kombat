@@ -4,88 +4,100 @@ window.FightGame = window.FightGame || {};
 (function (FG) {
   const PROFILES = {
     novice: {
-      reactChance: 0.14,
+      reactionFrames: 14,
+      attackCooldown: 28,
+      reactChance: 0.18,
       blockChance: 0.16,
       mixupRead: 0.25,
       parryChance: 0.0,
       throwTechChance: 0.0,
       dashStrikeChance: 0.0,
-      aggro: 0.030,
-      comboChance: 0.15,
-      specialChance: 0.010,
-      ultimateChance: 0.025,
+      aggro: 0.035,
+      comboChance: 0.18,
+      specialChance: 0.012,
+      ultimateChance: 0.015,
       jumpInChance: 0.0,
-      flairChance: 0.06
+      flairChance: 0.08
     },
     easy: {
+      reactionFrames: 12,
+      attackCooldown: 22,
       reactChance: 0.28,
-      blockChance: 0.28,
-      mixupRead: 0.42,
+      blockChance: 0.25,
+      mixupRead: 0.38,
       parryChance: 0.0,
-      throwTechChance: 0.0,
+      throwTechChance: 0.05,
       dashStrikeChance: 0.0,
       aggro: 0.048,
-      comboChance: 0.32,
+      comboChance: 0.30,
       specialChance: 0.018,
-      ultimateChance: 0.045,
-      jumpInChance: 0.008,
+      ultimateChance: 0.024,
+      jumpInChance: 0.006,
       flairChance: 0.14
     },
     medium: {
-      reactChance: 0.50,
-      blockChance: 0.45,
-      mixupRead: 0.62,
-      parryChance: 0.04,
-      throwTechChance: 0.15,
-      dashStrikeChance: 0.008,
-      aggro: 0.078,
-      comboChance: 0.58,
-      specialChance: 0.030,
-      ultimateChance: 0.075,
-      jumpInChance: 0.016,
-      flairChance: 0.26
+      reactionFrames: 10,
+      attackCooldown: 17,
+      reactChance: 0.38,
+      blockChance: 0.35,
+      mixupRead: 0.50,
+      parryChance: 0.02,
+      throwTechChance: 0.12,
+      dashStrikeChance: 0.005,
+      aggro: 0.062,
+      comboChance: 0.44,
+      specialChance: 0.025,
+      ultimateChance: 0.034,
+      jumpInChance: 0.010,
+      flairChance: 0.20
     },
     tough: {
-      reactChance: 0.58,
-      blockChance: 0.46,
-      mixupRead: 0.62,
-      parryChance: 0.06,
-      throwTechChance: 0.25,
-      dashStrikeChance: 0.012,
-      aggro: 0.092,
-      comboChance: 0.60,
-      specialChance: 0.036,
-      ultimateChance: 0.085,
-      jumpInChance: 0.020,
-      flairChance: 0.28
+      reactionFrames: 8,
+      attackCooldown: 13,
+      reactChance: 0.48,
+      blockChance: 0.44,
+      mixupRead: 0.58,
+      parryChance: 0.04,
+      throwTechChance: 0.20,
+      dashStrikeChance: 0.009,
+      aggro: 0.074,
+      comboChance: 0.54,
+      specialChance: 0.032,
+      ultimateChance: 0.044,
+      jumpInChance: 0.014,
+      flairChance: 0.26
     },
     hard: {
-      reactChance: 0.68,
-      blockChance: 0.48,
+      reactionFrames: 6,
+      attackCooldown: 9,
+      reactChance: 0.60,
+      blockChance: 0.54,
       mixupRead: 0.68,
-      parryChance: 0.08,
-      throwTechChance: 0.35,
-      dashStrikeChance: 0.016,
-      aggro: 0.105,
-      comboChance: 0.68,
-      specialChance: 0.042,
-      ultimateChance: 0.095,
-      jumpInChance: 0.024,
-      flairChance: 0.34
+      parryChance: 0.07,
+      throwTechChance: 0.30,
+      dashStrikeChance: 0.014,
+      aggro: 0.088,
+      comboChance: 0.66,
+      specialChance: 0.040,
+      ultimateChance: 0.058,
+      jumpInChance: 0.018,
+      flairChance: 0.32
     },
     boss: {
-      reactChance: 0.78,
-      blockChance: 0.56,
+      reactionFrames: 5,
+      attackCooldown: 6,
+      reactChance: 0.72,
+      blockChance: 0.64,
       mixupRead: 0.76,
-      parryChance: 0.12,
-      throwTechChance: 0.45,
-      dashStrikeChance: 0.020,
-      aggro: 0.128,
-      comboChance: 0.78,
-      specialChance: 0.054,
-      ultimateChance: 0.125,
-      jumpInChance: 0.030,
-      flairChance: 0.42
+      parryChance: 0.11,
+      throwTechChance: 0.42,
+      dashStrikeChance: 0.018,
+      aggro: 0.105,
+      comboChance: 0.76,
+      specialChance: 0.050,
+      ultimateChance: 0.075,
+      jumpInChance: 0.024,
+      flairChance: 0.40
     }
   };
 
@@ -112,6 +124,16 @@ window.FightGame = window.FightGame || {};
       this._throwTechRolled = false;
       this._throwTechDelay = -1;
       this._pendingDashStrike = 0;
+      this._lastBlockedMoveRef = null;
+      this._lastOppStateFrame = -1;
+      this._attackBlockRolled = false;
+      this._lastBlockedProjRef = null;
+      this._antiAirRolled = false;
+      this._lastPunishMoveRef = null;
+      this._punishRolled = false;
+      this.attackCooldown = 0;
+      this._wasAttacking = false;
+      this._ultReadyDelay = -1;
     }
 
     setDifficulty(diff) {
@@ -133,16 +155,20 @@ window.FightGame = window.FightGame || {};
       if (dummyMode === "light") {
         const prev = this.profile;
         this.profile = {
+          reactionFrames: 12,
+          attackCooldown: 24,
           reactChance: 0.25,
-          blockChance: 0.30,
-          mixupRead: 0.45,
+          blockChance: 0.24,
+          mixupRead: 0.40,
           parryChance: 0.0,
+          throwTechChance: 0.0,
+          dashStrikeChance: 0.0,
           aggro: 0.032,
-          comboChance: 0.35,
+          comboChance: 0.30,
           specialChance: 0.010,
-          ultimateChance: 0.03,
-          jumpInChance: 0.008,
-          flairChance: 0.15
+          ultimateChance: 0.02,
+          jumpInChance: 0.006,
+          flairChance: 0.12
         };
         const res = this.think(self, opponent, game);
         this.profile = prev;
@@ -160,6 +186,27 @@ window.FightGame = window.FightGame || {};
       const towardLeft = dx < 0;
       const forwardKey = towardLeft ? "left" : "right";
       const backKey = towardLeft ? "right" : "left";
+
+      // Track post-attack breathing room & Ultimate hesitation window
+      if (self.state === "attack" || self.state === "special") {
+        this._wasAttacking = true;
+      } else if (this._wasAttacking && self.canAct()) {
+        this._wasAttacking = false;
+        const baseCd = this.profile.attackCooldown ?? 14;
+        this.attackCooldown = Math.max(0, Math.round(baseCd * (0.8 + Math.random() * 0.4)));
+      }
+      if (this.attackCooldown > 0 && self.canAct()) {
+        this.attackCooldown--;
+      }
+      if (self.meter >= 100) {
+        if (this._ultReadyDelay < 0) {
+          this._ultReadyDelay = 24 + Math.floor(Math.random() * 48); // 0.4s-1.2s human hesitation
+        } else if (this._ultReadyDelay > 0) {
+          this._ultReadyDelay--;
+        }
+      } else {
+        this._ultReadyDelay = -1;
+      }
 
       // 1) NATURAL 3-HIT FLOW COMBO CHAINING (runs while self.state === "attack"!)
       if (
@@ -293,7 +340,7 @@ window.FightGame = window.FightGame || {};
         this._aiFatalityChosen = null;
       }
 
-      // 4) REACTIVE BLOCKING (High/Low aware + Flow-Breaking + Occasional Just-Parry!)
+      // 4) REACTIVE BLOCKING (Once per incoming attack + human reactionFrames floor!)
       if (this.holdBlockFrames > 0) {
         this.holdBlockFrames--;
         held.block = true;
@@ -307,44 +354,78 @@ window.FightGame = window.FightGame || {};
         oppMove &&
         opponent.stateFrame < oppMove.startup + oppMove.active + 2 &&
         dist < 255;
-      const incomingProj = game.projectiles.some(
+
+      if (oppAttacking) {
+        if (oppMove !== this._lastBlockedMoveRef || opponent.stateFrame < this._lastOppStateFrame) {
+          this._lastBlockedMoveRef = oppMove;
+          this._attackBlockRolled = false;
+        }
+        this._lastOppStateFrame = opponent.stateFrame;
+      } else {
+        this._lastBlockedMoveRef = null;
+        this._lastOppStateFrame = -1;
+        this._attackBlockRolled = false;
+      }
+
+      const incomingProjObj = game.projectiles.find(
         (p) =>
           p.owner !== self &&
           Math.abs(p.x - self.x) < 210 &&
           ((p.vx > 0 && p.x < self.x) || (p.vx < 0 && p.x > self.x))
       );
-
-      // Boost guard awareness if opponent is chaining a flow combo so AI tries to break the flow!
-      const flowPressureBoost = opponent.flowStep > 0 ? 1.45 : 1.0;
-      if ((oppAttacking || incomingProj) && Math.random() < this.profile.blockChance * 0.30 * flowPressureBoost) {
-        // Decide High vs Low guard cleanly based on mixupRead
-        let wantCrouch = false;
-        if (oppAttacking && oppMove) {
-          if (oppMove.type === "low") {
-            wantCrouch = Math.random() < this.profile.mixupRead;
-          } else if (oppMove.type === "overhead") {
-            wantCrouch = Math.random() > this.profile.mixupRead;
-          } else {
-            wantCrouch = Math.random() < 0.28;
-          }
-        }
-        // Occasional Just-Parry tap on higher tiers (short block tap instead of long turtle)
-        const tryParry =
-          Math.random() < this.profile.parryChance &&
-          (incomingProj || (oppAttacking && oppMove && opponent.stateFrame >= Math.max(1, oppMove.startup - 3)));
-        this.crouchBlock = wantCrouch;
-        this.holdBlockFrames = tryParry ? 4 : 11 + Math.floor(Math.random() * 6);
-        held.block = true;
-        if (tryParry) pressed.block = true; // Only grant Just-Parry window when tier intentionally parries!
-        if (wantCrouch) held.down = true;
-        return { held, pressed };
+      if (!incomingProjObj) {
+        this._lastBlockedProjRef = null;
       }
 
-      // 5) ANTI-AIR UPPERCUT if opponent jumps in close
-      if (!opponent.isGrounded() && dist < 185 && Math.random() < this.profile.reactChance * 0.16) {
-        held.down = true;
-        pressed.punch = true;
-        return { held, pressed };
+      const reactFloor = this.profile.reactionFrames ?? 8;
+      const canReactMelee = oppAttacking && !this._attackBlockRolled && opponent.stateFrame >= reactFloor;
+      const canReactProj =
+        !!incomingProjObj &&
+        incomingProjObj !== this._lastBlockedProjRef &&
+        (incomingProjObj.age || 0) >= Math.max(2, Math.floor(reactFloor * 0.5));
+
+      if (canReactMelee || canReactProj) {
+        if (canReactMelee) this._attackBlockRolled = true;
+        if (canReactProj) this._lastBlockedProjRef = incomingProjObj;
+
+        // Slight guard awareness bump if opponent is chaining a flow combo (still rolled ONCE per hit!)
+        const flowPressureBoost = opponent.flowStep > 0 ? 1.15 : 1.0;
+        const effectiveBlockChance = Math.min(0.85, this.profile.blockChance * flowPressureBoost);
+        if (Math.random() < effectiveBlockChance) {
+          // Decide High vs Low guard cleanly based on mixupRead
+          let wantCrouch = false;
+          if (canReactMelee && oppMove) {
+            if (oppMove.type === "low") {
+              wantCrouch = Math.random() < this.profile.mixupRead;
+            } else if (oppMove.type === "overhead") {
+              wantCrouch = Math.random() > this.profile.mixupRead;
+            } else {
+              wantCrouch = Math.random() < 0.28;
+            }
+          }
+          // Occasional Just-Parry tap on higher tiers (short block tap instead of long turtle)
+          const tryParry =
+            Math.random() < this.profile.parryChance &&
+            (canReactProj || (canReactMelee && oppMove && opponent.stateFrame >= Math.max(1, oppMove.startup - 3)));
+          this.crouchBlock = wantCrouch;
+          this.holdBlockFrames = tryParry ? 4 : 11 + Math.floor(Math.random() * 6);
+          held.block = true;
+          if (tryParry) pressed.block = true; // Only grant Just-Parry window when tier intentionally parries!
+          if (wantCrouch) held.down = true;
+          return { held, pressed };
+        }
+      }
+
+      // 5) ANTI-AIR UPPERCUT (rolled ONCE per opponent jump!)
+      if (opponent.isGrounded()) {
+        this._antiAirRolled = false;
+      } else if (dist < 185 && !this._antiAirRolled) {
+        this._antiAirRolled = true;
+        if (Math.random() < this.profile.reactChance * 0.72) {
+          held.down = true;
+          pressed.punch = true;
+          return { held, pressed };
+        }
       }
 
       // 6) RESPECT WAKEUP INVULNERABILITY (don't mindlessly mash into invuln frames)
@@ -353,25 +434,38 @@ window.FightGame = window.FightGame || {};
         return { held, pressed };
       }
 
-      // 7) WHIFF PUNISH! If opponent is stuck in late recovery nearby, punish cleanly
+      // 7) WHIFF PUNISH! (rolled ONCE per opponent recovery phase!)
       const oppRecovering =
         opponent.state === "attack" &&
         oppMove &&
         opponent.stateFrame >= oppMove.startup + oppMove.active &&
         dist < 225;
-      if (oppRecovering && Math.random() < this.profile.reactChance * 0.28) {
-        if (dist > 155) {
-          held[backKey] = true;
-          pressed.punch = true; // Counter Haymaker lunge punish!
-        } else {
-          pressed.lowPunch = true; // Fast 6f starter into Flow Combo!
+      if (!oppRecovering) {
+        this._punishRolled = false;
+        this._lastPunishMoveRef = null;
+      } else if (!this._punishRolled || oppMove !== this._lastPunishMoveRef) {
+        this._punishRolled = true;
+        this._lastPunishMoveRef = oppMove;
+        if (Math.random() < this.profile.reactChance * 0.78) {
+          if (dist > 155) {
+            held[backKey] = true;
+            pressed.punch = true; // Counter Haymaker lunge punish!
+          } else {
+            pressed.lowPunch = true; // Fast 6f starter into Flow Combo!
+          }
+          return { held, pressed };
         }
-        return { held, pressed };
       }
 
-      // 8) PROACTIVE 100% ULTIMATE & 50% JOB-ROLE SPECIAL USAGE (range-aware!)
-      if (opponent.state !== "knockdown" && opponent.invulnFrames === 0) {
-        if (self.meter >= 100 && dist > 130 && dist < 560 && Math.random() < this.profile.ultimateChance) {
+      // 8) PROACTIVE 100% ULTIMATE & 50% JOB-ROLE SPECIAL USAGE (range-aware, gated by attackCooldown + Ult hesitation!)
+      if (this.attackCooldown <= 0 && opponent.state !== "knockdown" && opponent.invulnFrames === 0) {
+        if (
+          self.meter >= 100 &&
+          this._ultReadyDelay === 0 &&
+          dist > 130 &&
+          dist < 560 &&
+          Math.random() < this.profile.ultimateChance
+        ) {
           pressed.special = true;
           return { held, pressed };
         }
@@ -408,7 +502,10 @@ window.FightGame = window.FightGame || {};
       if (this.moveIntent === -1) held.left = true;
       if (this.moveIntent === 1) held.right = true;
 
-      // 10) OCCASIONAL SIGNATURE DASH STRIKE & JUMP-IN PRESSURE from mid-range
+      // 10) OCCASIONAL SIGNATURE DASH STRIKE & JUMP-IN PRESSURE from mid-range (gated by attackCooldown!)
+      if (this.attackCooldown > 0) {
+        return { held, pressed };
+      }
       if (
         dist >= 195 &&
         dist <= 345 &&
