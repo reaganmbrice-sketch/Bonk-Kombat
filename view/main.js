@@ -150,6 +150,11 @@ window.FightGame = window.FightGame || {};
 
   const engine = new FG.FightEngine({
     onSound: (name) => sound.play(name),
+    onVoice: (fighter, kind) => {
+      if (fighter?.def?.voice) {
+        sound.playVoice(fighter.slot, fighter.def.voice.type, kind, fighter.def.voice.pitch || 1.0);
+      }
+    },
     onEffect: (type, x, y, color, count) => renderer.spawnEffect(type, x, y, color, count),
     onBanner: (title, subtitle, duration) => showBanner(title, subtitle, duration),
     onHudUpdate: (eng) => {
@@ -234,6 +239,8 @@ window.FightGame = window.FightGame || {};
     assets.preloadFighter(f2.id);
     assets.preloadStage(stage.id);
     assets.preloadProps();
+    if (f1.voice?.type) sound.preloadVoicePack(f1.voice.type);
+    if (f2.voice?.type) sound.preloadVoicePack(f2.voice.type);
 
     $("vs-p1-name").textContent = f1.name;
     $("vs-p2-name").textContent = f2.name;
@@ -1491,6 +1498,8 @@ window.FightGame = window.FightGame || {};
     assets.preloadFighter(f2.id);
     assets.preloadStage(stage.id);
     assets.preloadProps();
+    if (f1.voice?.type) sound.preloadVoicePack(f1.voice.type);
+    if (f2.voice?.type) sound.preloadVoicePack(f2.voice.type);
     const engMode = overrideEngineMode || (mode === "STORY" ? "1P" : mode);
     const moods = stage.moods || [];
     const stageMood = presetMood || (moods.length ? moods[Math.floor(Math.random() * moods.length)] : null);

@@ -262,7 +262,7 @@ window.FightGame = window.FightGame || {};
               this.vy = -Math.min(9.0, prevVy * 0.42);
               this.y = this.floorY - 2;
               game.shake = Math.max(game.shake, 7);
-              game.emitSound("block");
+              game.emitSound("bodyFall");
               return;
             }
           }
@@ -772,6 +772,14 @@ window.FightGame = window.FightGame || {};
         this.vx = this.facing * 2.2;
       }
       game.emitSound(move.heavy ? "whooshHeavy" : "whoosh");
+      if (
+        game.emitVoice &&
+        (move.heavy || move.knockdown || move.launchY || move.type === "overhead" || move.dashStyle) &&
+        game._rand &&
+        game._rand() < 0.35
+      ) {
+        game.emitVoice(this, "attack");
+      }
     }
 
     receiveHit(move, attackerFacing, damageScale, game) {

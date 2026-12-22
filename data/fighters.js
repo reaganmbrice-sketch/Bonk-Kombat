@@ -11,6 +11,7 @@ window.FightGame.DATA = window.FightGame.DATA || {};
 window.FightGame.DATA.FIGHTERS = [
   {
     id: "chris",
+    voice: { type: "male", pitch: 0.94 },
     name: "CHRIS",
     pronoun: "him",
     title: "Warehouse Enforcer",
@@ -163,6 +164,7 @@ window.FightGame.DATA.FIGHTERS = [
   },
   {
     id: "reagan",
+    voice: { type: "male", pitch: 0.98 },
     name: "REAGAN",
     pronoun: "him",
     title: "Master of the Hearth & CAD",
@@ -310,6 +312,7 @@ window.FightGame.DATA.FIGHTERS = [
   },
   {
     id: "bob",
+    voice: { type: "male", pitch: 0.90 },
     name: "BOB",
     pronoun: "him",
     title: "Hard-as-Nails Builder",
@@ -458,6 +461,7 @@ window.FightGame.DATA.FIGHTERS = [
   },
   {
     id: "bernie",
+    voice: { type: "female", pitch: 1.05 },
     name: "BERNIE",
     pronoun: "her",
     title: "Cake Baker & Sales Closer",
@@ -607,6 +611,7 @@ window.FightGame.DATA.FIGHTERS = [
   },
   {
     id: "deborah",
+    voice: { type: "female", pitch: 0.96 },
     name: "DEBORAH",
     pronoun: "her",
     title: "Office Mum & Homewares Queen",
@@ -756,6 +761,7 @@ window.FightGame.DATA.FIGHTERS = [
   },
   {
     id: "neil",
+    voice: { type: "male", pitch: 1.06 },
     name: "NEIL",
     pronoun: "him",
     title: "Cooker Boss & Staggies Fan",
@@ -905,6 +911,7 @@ window.FightGame.DATA.FIGHTERS = [
   },
   {
     id: "alex",
+    voice: { type: "male", pitch: 1.04 },
     name: "ALEX",
     pronoun: "him",
     title: "Managing Director & Viral Boss",
@@ -1054,6 +1061,7 @@ window.FightGame.DATA.FIGHTERS = [
   },
   {
     id: "fraser",
+    voice: { type: "male", pitch: 0.96 },
     name: "FRASER",
     pronoun: "him",
     title: "Stove Installer & Pitmaster",
@@ -1203,6 +1211,7 @@ window.FightGame.DATA.FIGHTERS = [
   },
   {
     id: "olaf",
+    voice: { type: "male", pitch: 1.02 },
     name: "OLAF",
     pronoun: "him",
     title: "The Forgetful Installer",
@@ -1352,6 +1361,7 @@ window.FightGame.DATA.FIGHTERS = [
   },
   {
     id: "andrew",
+    voice: { type: "male", pitch: 1.00 },
     name: "ANDREW",
     pronoun: "him",
     title: "The Stove & Stock Take Master",
@@ -1499,6 +1509,7 @@ window.FightGame.DATA.FIGHTERS = [
   },
   {
     id: "emma",
+    voice: { type: "female", pitch: 1.00 },
     name: "EMMA",
     pronoun: "her",
     title: "Director & Master Bookkeeper",
@@ -1646,6 +1657,7 @@ window.FightGame.DATA.FIGHTERS = [
   },
   {
     id: "bella",
+    voice: { type: "dog", pitch: 1.00 },
     name: "BELLA",
     secret: true,
     pronoun: "her",

@@ -181,6 +181,7 @@ window.FightGame = window.FightGame || {};
             const res = target.receiveHit({ ...ev.cfg, damage: 15, knockback: 9, launchY: -12, knockdown: true, type: "low" }, ev.dir, owner.stats.damageScale, this);
             if (res.hit && !res.blocked) {
               this.emitSound("hitHeavy");
+              this.emitVoice(target, "heavy");
               this.emitEffect("blood", target.x, target.y - 120, "#f97316", 18);
               this.addFloorMark(ev.tx, "#1c1917", 36);
               this.spawnCallout("COAL ERUPTION!", ev.tx, this.stage.floorY - 300, "#4ade80");
@@ -1042,6 +1043,7 @@ window.FightGame = window.FightGame || {};
             fc.dropY = fc.y;
             fc.stage = "kick";
             this.emitSound("hitHeavy");
+            this.emitVoice(victim, "ko");
             this.shake = 12;
           }
         } else if (fc.stage === "kick") {
@@ -1107,6 +1109,7 @@ window.FightGame = window.FightGame || {};
             fc.pinFrame = 0;
             this.emitEffect("dust", fc.x, fc.y, "#d6d3d1", 18);
             this.emitSound("hitHeavy");
+            this.emitVoice(victim, "ko");
             this.shake = 16;
           }
         } else if (fc.stage === "pinning") {
@@ -1400,6 +1403,9 @@ window.FightGame = window.FightGame || {};
         this.shake = 15;
         this.hitstop = 5;
         defender.impactShakeFrames = 5;
+        this.emitSound("bodyFall");
+        this.emitVoice(defender, "heavy");
+        if (this._rand() < 0.5) this.emitVoice(attacker, "attack");
       }
 
       if (at.frame >= 24) {
@@ -1443,7 +1449,7 @@ window.FightGame = window.FightGame || {};
         defender.pose = "grabbed";
         defender.vx = 0;
         defender.currentMove = null;
-        this.emitSound("whooshHeavy");
+        this.emitSound("grab");
         return;
       }
 
@@ -1454,6 +1460,7 @@ window.FightGame = window.FightGame || {};
         attacker.state = "victory";
         this.emitEffect("blood", hb.x + hb.w * 0.5, hb.y + hb.h * 0.5, defender.def.palette.blood);
         this.emitSound("hitHeavy");
+        this.emitVoice(defender, "ko");
         this.shake = 12;
         this._finishRound(attacker.slot, false);
         return;
@@ -1511,6 +1518,11 @@ window.FightGame = window.FightGame || {};
         this.emitEffect("blood", hitX, hitY, defender.def.palette.blood, move.heavy ? 24 : 12);
         this.addFloorMark(defender.x + (this._rand() - 0.5) * 48, defender.def.palette.blood, move.heavy ? 26 : 15);
         this.emitSound(move.heavy ? "hitHeavy" : "hit");
+        if (isHeavyImpact || move.type === "overhead" || move.dashStyle || move.callout) {
+          this.emitVoice(defender, "heavy");
+        } else if (this._rand() < 0.75) {
+          this.emitVoice(defender, "hit");
+        }
         if (move.type === "unblockable") {
           // Dramatic Mortal Kombat Shoulder-Slam Throw!
           attacker.pose = "special";
@@ -1709,6 +1721,7 @@ window.FightGame = window.FightGame || {};
             target.x = Math.max(112, Math.min(this.stage.stageWidth - 112, owner.x + dir * 132));
             target.vx = 0;
             this.emitSound("hitHeavy");
+            this.emitVoice(target, "heavy");
             this.emitEffect("block", target.x, target.y - 175, "#fb923c", 18);
             this.spawnCallout("GET OVER HERE!", owner.x, owner.y - 305, "#fb923c");
             this.matchStats[owner.slot].hits++;
@@ -1796,6 +1809,7 @@ window.FightGame = window.FightGame || {};
           if (res.hit && !res.blocked) {
             target.meter = Math.max(0, target.meter - 15);
             this.emitSound("hitHeavy");
+            this.emitVoice(target, "heavy");
             this.emitEffect("block", target.x, target.y - 150, "#ef4444", 22);
             this.spawnCallout("-15% METER OVERDUE!", target.x, target.y - 300, "#f87171");
             this.shake = 12;
@@ -2016,6 +2030,11 @@ window.FightGame = window.FightGame || {};
               this.emitEffect("blood", p.x, p.y, fxColor, p.kind === "stageProp" ? 26 : 18);
               this.addFloorMark(target.x + (this._rand() - 0.5) * 44, p.kind === "firelog" || p.kind === "bbqSear" ? "#1c1917" : fxColor, 24);
               this.emitSound(p.kind === "cake" ? "splat" : p.kind === "stageProp" ? "hitHeavy" : "hit");
+              if (p.isSuper || p.kind === "stageProp" || p.cfg?.heavy) {
+                this.emitVoice(target, "heavy");
+              } else if (this._rand() < 0.75) {
+                this.emitVoice(target, "hit");
+              }
               if (p.kind === "stageProp" && p.propStyle === "bowling") {
                 this.spawnCallout("STRIKE!", target.x, target.y - 260, "#ec4899");
                 this.emitSound("panClang");
@@ -2048,6 +2067,7 @@ window.FightGame = window.FightGame || {};
       this.emitEffect("fatalityBurst", loser.x, loser.y - 165, loser.def.palette.blood || "#b80f0a");
       this.emitEffect("block", loser.x, loser.y - 170, "#fef08a", 28);
       this.emitSound("hitHeavy");
+      this.emitVoice(loser, "ko");
 
       const isMatchPoint = this.wins[winner.slot] + 1 >= this.roundsToWin;
       if (FG.Diag) {
@@ -2296,6 +2316,7 @@ window.FightGame = window.FightGame || {};
     }
 
     emitSound(name) { if (!this.suppressSideEffects && this.callbacks.onSound) this.callbacks.onSound(name); }
+    emitVoice(fighter, kind) { if (!this.suppressSideEffects && this.callbacks.onVoice) this.callbacks.onVoice(fighter, kind); }
     emitEffect(type, x, y, color, count) { if (!this.suppressSideEffects && this.callbacks.onEffect) this.callbacks.onEffect(type, x, y, color, count); }
     emitBanner(title, subtitle, duration) { if (!this.suppressSideEffects && this.callbacks.onBanner) this.callbacks.onBanner(title, subtitle, duration); }
     emitHud() { if (!this.suppressSideEffects && this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this); }

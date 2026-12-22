@@ -261,6 +261,14 @@ window.FightGame = window.FightGame || {};
       this._activeAnnouncer = null;
       this._announcerQueue = [];
       this._announcerPending = false;
+      this._buffers = new Map();
+      this._bufferPromises = new Map();
+      this._foleyPreloaded = false;
+      this._preloadedVoicePacks = new Set();
+      this._lastFoleyIdx = {};
+      this._lastVoiceIdx = {};
+      this._lastVoiceMs = { 0: 0, 1: 0 };
+      this._activeVoiceSrc = { 0: null, 1: null };
       this._initVoices();
     }
 
@@ -313,6 +321,7 @@ window.FightGame = window.FightGame || {};
         musicGain.connect(musicLP);
         musicLP.connect(comp);
         this.musicBus = musicGain;
+        this._preloadFoley();
 
         // Subtle echo bus for leads & pads
         const delay = ctx.createDelay(0.5);
@@ -785,6 +794,154 @@ window.FightGame = window.FightGame || {};
       });
     }
 
+    // --- ZERO-LATENCY WEB AUDIO FOLEY & VOICE BUFFER POOL ---
+    _loadBuffer(url) {
+      if (!url || !this.ctx) return Promise.resolve(null);
+      if (this._buffers.has(url)) return Promise.resolve(this._buffers.get(url));
+      if (this._bufferPromises.has(url)) return this._bufferPromises.get(url);
+
+      const p = fetch(url)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .then((arr) => (arr && this.ctx ? this.ctx.decodeAudioData(arr) : null))
+        .then((buf) => {
+          this._buffers.set(url, buf || null);
+          return buf || null;
+        })
+        .catch(() => {
+          this._buffers.set(url, null);
+          return null;
+        });
+      this._bufferPromises.set(url, p);
+      return p;
+    }
+
+    _preloadFoley() {
+      if (this._foleyPreloaded || !this.ctx) return;
+      this._foleyPreloaded = true;
+      const foleyUrls = [
+        "assets/audio/sfx/hit_1.mp3", "assets/audio/sfx/hit_2.mp3", "assets/audio/sfx/hit_3.mp3", "assets/audio/sfx/hit_4.mp3",
+        "assets/audio/sfx/hit_heavy_1.mp3", "assets/audio/sfx/hit_heavy_2.mp3", "assets/audio/sfx/hit_heavy_3.mp3", "assets/audio/sfx/hit_heavy_4.mp3",
+        "assets/audio/sfx/whoosh_1.mp3", "assets/audio/sfx/whoosh_2.mp3", "assets/audio/sfx/whoosh_3.mp3",
+        "assets/audio/sfx/grab_1.mp3", "assets/audio/sfx/grab_2.mp3",
+        "assets/audio/sfx/body_fall_1.mp3", "assets/audio/sfx/body_fall_2.mp3"
+      ];
+      for (const u of foleyUrls) this._loadBuffer(u);
+    }
+
+    _playFoley(groupKey, urls, gainVal = 0.9, pitchMin = 0.94, pitchMax = 1.06) {
+      if (!this.ctx || !this.master) return false;
+      const ready = [];
+      for (let i = 0; i < urls.length; i++) {
+        const b = this._buffers.get(urls[i]);
+        if (b) ready.push({ idx: i, buf: b });
+      }
+      if (!ready.length) return false;
+      const last = this._lastFoleyIdx[groupKey];
+      const pool = ready.length > 1 ? ready.filter((x) => x.idx !== last) : ready;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      this._lastFoleyIdx[groupKey] = pick.idx;
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = pick.buf;
+      src.playbackRate.value = pitchMin + Math.random() * (pitchMax - pitchMin);
+      const g = this.ctx.createGain();
+      g.gain.value = gainVal;
+      src.connect(g);
+      g.connect(this.master);
+      src.start(this.ctx.currentTime);
+      return true;
+    }
+
+    _voiceManifest(voiceType) {
+      if (voiceType === "male") {
+        return {
+          hit: ["hit_1", "hit_2", "hit_3", "hit_4"],
+          heavy: ["heavy_1", "heavy_2"],
+          ko: ["ko_1", "ko_2"],
+          attack: ["attack_1", "attack_2", "attack_3", "attack_4"]
+        };
+      }
+      if (voiceType === "female") {
+        return {
+          hit: ["hit_1", "hit_2", "hit_3"],
+          heavy: ["heavy_1", "heavy_2"],
+          ko: ["ko_1", "ko_2"],
+          attack: ["attack_1", "attack_2"]
+        };
+      }
+      if (voiceType === "dog") {
+        return {
+          hit: ["hit_1", "hit_2"],
+          heavy: ["heavy_1", "heavy_2"],
+          ko: ["ko_1"],
+          attack: []
+        };
+      }
+      return null;
+    }
+
+    preloadVoicePack(voiceType) {
+      if (!voiceType) return;
+      const ctx = this._ensureCtx();
+      if (!ctx || this._preloadedVoicePacks.has(voiceType)) return;
+      this._preloadedVoicePacks.add(voiceType);
+      const man = this._voiceManifest(voiceType);
+      if (!man) return;
+      for (const names of Object.values(man)) {
+        for (const n of names) {
+          this._loadBuffer(`assets/audio/voices/${voiceType}/${n}.mp3`);
+        }
+      }
+    }
+
+    playVoice(slot, voiceType, kind, basePitch = 1.0) {
+      if (this.muted || !voiceType) return;
+      const ctx = this._ensureCtx();
+      if (!ctx || !this.master) return;
+      if (!this._preloadedVoicePacks.has(voiceType)) this.preloadVoicePack(voiceType);
+
+      const nowMs = performance.now();
+      if (kind !== "ko" && nowMs - (this._lastVoiceMs[slot] || 0) < 160) return;
+
+      const man = this._voiceManifest(voiceType);
+      const names = man && man[kind] ? man[kind] : [];
+      if (!names.length) return;
+
+      const ready = [];
+      for (let i = 0; i < names.length; i++) {
+        const url = `assets/audio/voices/${voiceType}/${names[i]}.mp3`;
+        const b = this._buffers.get(url);
+        if (b) ready.push({ idx: i, buf: b });
+      }
+      if (!ready.length) return;
+
+      const key = `${slot}:${kind}`;
+      const last = this._lastVoiceIdx[key];
+      const pool = ready.length > 1 ? ready.filter((x) => x.idx !== last) : ready;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      this._lastVoiceIdx[key] = pick.idx;
+      this._lastVoiceMs[slot] = nowMs;
+
+      // Stop any previous voice playing on this same fighter slot so voices never overlap themselves!
+      if (this._activeVoiceSrc[slot]) {
+        try { this._activeVoiceSrc[slot].stop(); } catch (_) {}
+        this._activeVoiceSrc[slot] = null;
+      }
+
+      const src = ctx.createBufferSource();
+      src.buffer = pick.buf;
+      src.playbackRate.value = Math.max(0.65, Math.min(1.45, basePitch * (0.95 + Math.random() * 0.10)));
+      const g = ctx.createGain();
+      g.gain.value = kind === "ko" ? 1.0 : kind === "heavy" ? 0.92 : kind === "attack" ? 0.72 : 0.85;
+      src.connect(g);
+      g.connect(this.master);
+      this._activeVoiceSrc[slot] = src;
+      src.onended = () => {
+        if (this._activeVoiceSrc[slot] === src) this._activeVoiceSrc[slot] = null;
+      };
+      src.start(ctx.currentTime);
+    }
+
     // --- STUDIO COMBAT SFX ---
     play(name) {
       if (this.muted) return;
@@ -800,17 +957,39 @@ window.FightGame = window.FightGame || {};
       const now = ctx.currentTime;
       switch (name) {
         case "whoosh":
-          this._whoosh(ctx, now, 0.11, 520, 1850, 420, 0.22);
+          if (!this._playFoley("whoosh", ["assets/audio/sfx/whoosh_1.mp3", "assets/audio/sfx/whoosh_2.mp3", "assets/audio/sfx/whoosh_3.mp3"], 0.62, 0.96, 1.08)) {
+            this._whoosh(ctx, now, 0.11, 520, 1850, 420, 0.22);
+          }
           break;
         case "whooshHeavy":
-          this._whoosh(ctx, now, 0.19, 320, 1250, 240, 0.34);
-          this._tone(ctx, now, 130, 62, 0.14, "sine", 0.16);
+          if (!this._playFoley("whooshHeavy", ["assets/audio/sfx/whoosh_1.mp3", "assets/audio/sfx/whoosh_2.mp3", "assets/audio/sfx/whoosh_3.mp3"], 0.82, 0.80, 0.92)) {
+            this._whoosh(ctx, now, 0.19, 320, 1250, 240, 0.34);
+            this._tone(ctx, now, 130, 62, 0.14, "sine", 0.16);
+          }
           break;
         case "hit":
-          this._punchImpact(ctx, now, false);
+          if (this._playFoley("hit", ["assets/audio/sfx/hit_1.mp3", "assets/audio/sfx/hit_2.mp3", "assets/audio/sfx/hit_3.mp3", "assets/audio/sfx/hit_4.mp3"], 0.92, 0.94, 1.06)) {
+            this._tone(ctx, now, 115, 42, 0.08, "sine", 0.20);
+          } else {
+            this._punchImpact(ctx, now, false);
+          }
           break;
         case "hitHeavy":
-          this._punchImpact(ctx, now, true);
+          if (this._playFoley("hitHeavy", ["assets/audio/sfx/hit_heavy_1.mp3", "assets/audio/sfx/hit_heavy_2.mp3", "assets/audio/sfx/hit_heavy_3.mp3", "assets/audio/sfx/hit_heavy_4.mp3"], 1.0, 0.94, 1.05)) {
+            this._tone(ctx, now, 110, 28, 0.14, "sine", 0.30);
+          } else {
+            this._punchImpact(ctx, now, true);
+          }
+          break;
+        case "grab":
+          if (!this._playFoley("grab", ["assets/audio/sfx/grab_1.mp3", "assets/audio/sfx/grab_2.mp3"], 0.88, 0.95, 1.06)) {
+            this._whoosh(ctx, now, 0.07, 1100, 1800, 650, 0.25);
+          }
+          break;
+        case "bodyFall":
+          if (!this._playFoley("bodyFall", ["assets/audio/sfx/body_fall_1.mp3", "assets/audio/sfx/body_fall_2.mp3"], 0.94, 0.94, 1.06)) {
+            this._tone(ctx, now, 95, 28, 0.18, "sine", 0.38);
+          }
           break;
         case "block":
           // Tight leather/guard thud + crisp woody tap (zero harsh beep!)
