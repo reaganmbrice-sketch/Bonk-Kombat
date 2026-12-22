@@ -2034,15 +2034,19 @@ window.FightGame = window.FightGame || {};
   const installBtn = $("btn-install-app");
   const iosTip = $("ios-install-tip");
   const isStandalonePwa =
-    (window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: fullscreen)").matches)) ||
+    (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
     window.navigator.standalone === true;
-  const isIosSafari = /iPhone|iPad|iPod/i.test(navigator.userAgent || "") && !window.MSStream;
+  const isIosSafari =
+    (/iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) &&
+    !window.MSStream;
   let deferredInstallPrompt = null;
+  let installTipTimer = null;
 
   if (installBtn && !isStandalonePwa) {
-    if (isIosSafari) {
-      installBtn.classList.remove("hidden");
-    }
+    // Always show the subtle Install App pill in browser mode (auto-hidden once launched as an installed PWA)
+    installBtn.classList.remove("hidden");
+
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
@@ -2064,9 +2068,15 @@ window.FightGame = window.FightGame || {};
           }
         } catch (_) {}
         deferredInstallPrompt = null;
-      } else if (isIosSafari && iosTip) {
-        iosTip.classList.toggle("hidden");
-        setTimeout(() => iosTip.classList.add("hidden"), 5000);
+      } else if (iosTip) {
+        iosTip.textContent = isIosSafari
+          ? "Tap the Share button (⎋) → Add to Home Screen"
+          : isTouchDevice
+            ? "Open browser menu (⋮) → Install App / Add to Home Screen"
+            : "Click the Install icon in your address bar (or Menu → Install Bonk Kombat)";
+        iosTip.classList.remove("hidden");
+        clearTimeout(installTipTimer);
+        installTipTimer = setTimeout(() => iosTip.classList.add("hidden"), 5500);
       }
     };
   }
