@@ -788,6 +788,12 @@ window.FightGame = window.FightGame || {};
     // --- STUDIO COMBAT SFX ---
     play(name) {
       if (this.muted) return;
+      // 60ms per-SFX debounce prevents identical rollback audio echoes in Online 2P!
+      const nowMs = performance.now();
+      if (!this._lastSfxMs) this._lastSfxMs = {};
+      if (this._lastSfxMs[name] && nowMs - this._lastSfxMs[name] < 60) return;
+      this._lastSfxMs[name] = nowMs;
+
       const ctx = this._ensureCtx();
       if (!ctx) return;
 

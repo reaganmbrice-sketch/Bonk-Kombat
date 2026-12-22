@@ -151,7 +151,7 @@ window.FightGame = window.FightGame || {};
         sound.setMusicIntensity(false);
       }
     },
-    onAnnounce: (clips) => sound.announceSequence(clips),
+    onAnnounce: (clips) => { if (!engine.suppressSideEffects) sound.announceSequence(clips); },
     isAnnouncing: () => sound.isAnnouncing(),
     onRoundWin: (winner, flawless) => {
       sound.announceWinner(winner.def.name, flawless, true);
