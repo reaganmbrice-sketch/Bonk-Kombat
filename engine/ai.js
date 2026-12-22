@@ -8,6 +8,8 @@ window.FightGame = window.FightGame || {};
       blockChance: 0.16,
       mixupRead: 0.25,
       parryChance: 0.0,
+      throwTechChance: 0.0,
+      dashStrikeChance: 0.0,
       aggro: 0.030,
       comboChance: 0.15,
       specialChance: 0.010,
@@ -20,6 +22,8 @@ window.FightGame = window.FightGame || {};
       blockChance: 0.28,
       mixupRead: 0.42,
       parryChance: 0.0,
+      throwTechChance: 0.0,
+      dashStrikeChance: 0.0,
       aggro: 0.048,
       comboChance: 0.32,
       specialChance: 0.018,
@@ -32,6 +36,8 @@ window.FightGame = window.FightGame || {};
       blockChance: 0.45,
       mixupRead: 0.62,
       parryChance: 0.04,
+      throwTechChance: 0.15,
+      dashStrikeChance: 0.008,
       aggro: 0.078,
       comboChance: 0.58,
       specialChance: 0.030,
@@ -41,9 +47,11 @@ window.FightGame = window.FightGame || {};
     },
     tough: {
       reactChance: 0.58,
-      blockChance: 0.48,
+      blockChance: 0.46,
       mixupRead: 0.62,
       parryChance: 0.06,
+      throwTechChance: 0.25,
+      dashStrikeChance: 0.012,
       aggro: 0.092,
       comboChance: 0.60,
       specialChance: 0.036,
@@ -53,9 +61,11 @@ window.FightGame = window.FightGame || {};
     },
     hard: {
       reactChance: 0.68,
-      blockChance: 0.56,
+      blockChance: 0.48,
       mixupRead: 0.68,
       parryChance: 0.08,
+      throwTechChance: 0.35,
+      dashStrikeChance: 0.016,
       aggro: 0.105,
       comboChance: 0.68,
       specialChance: 0.042,
@@ -65,9 +75,11 @@ window.FightGame = window.FightGame || {};
     },
     boss: {
       reactChance: 0.78,
-      blockChance: 0.66,
+      blockChance: 0.56,
       mixupRead: 0.76,
       parryChance: 0.12,
+      throwTechChance: 0.45,
+      dashStrikeChance: 0.020,
       aggro: 0.128,
       comboChance: 0.78,
       specialChance: 0.054,
@@ -81,7 +93,7 @@ window.FightGame = window.FightGame || {};
     const held = {
       left: false, right: false, up: false, down: false, block: false,
       punch: false, lowPunch: false, kick: false, lowKick: false,
-      special: false, throwBtn: false
+      special: false, throwBtn: false, dashBtn: false
     };
     return { held, pressed: { ...held } };
   }
@@ -97,6 +109,9 @@ window.FightGame = window.FightGame || {};
       this.comboCommitted = false;
       this.lastFlowStep = -1;
       this.jumpKickDone = false;
+      this._throwTechRolled = false;
+      this._throwTechDelay = -1;
+      this._pendingDashStrike = 0;
     }
 
     setDifficulty(diff) {
@@ -216,8 +231,39 @@ window.FightGame = window.FightGame || {};
       }
       this.jumpKickDone = false;
 
-      if (!self.canAct()) {
+      // 2B) THROW TECH (THROW BREAK!) during the 8-frame grab window on Medium+
+      if (self.state === "grabbed") {
+        if (!this._throwTechRolled) {
+          this._throwTechRolled = true;
+          const techChance = this.profile.throwTechChance || 0;
+          this._throwTechDelay = Math.random() < techChance ? 3 + Math.floor(Math.random() * 4) : -1;
+        }
+        if (this._throwTechDelay > 0) {
+          this._throwTechDelay--;
+        } else if (this._throwTechDelay === 0) {
+          this._throwTechDelay = -1;
+          pressed.throwBtn = true;
+        }
         return { held, pressed };
+      } else {
+        this._throwTechRolled = false;
+        this._throwTechDelay = -1;
+      }
+
+      if (!self.canAct()) {
+        this._pendingDashStrike = 0;
+        return { held, pressed };
+      }
+
+      // 2C) Complete a queued Signature Dash Strike (Forward Dash -> High Punch!)
+      if (this._pendingDashStrike > 0 && self.dashFrames > 0) {
+        this._pendingDashStrike--;
+        if (this._pendingDashStrike === 0) {
+          pressed.punch = true;
+        }
+        return { held, pressed };
+      } else {
+        this._pendingDashStrike = 0;
       }
 
       // 3) During Finish Him, briefly pause menacingly then execute Fatality 1 or Secret Fatality 2!
@@ -362,7 +408,21 @@ window.FightGame = window.FightGame || {};
       if (this.moveIntent === -1) held.left = true;
       if (this.moveIntent === 1) held.right = true;
 
-      // 10) OCCASIONAL JUMP-IN PRESSURE from mid-range
+      // 10) OCCASIONAL SIGNATURE DASH STRIKE & JUMP-IN PRESSURE from mid-range
+      if (
+        dist >= 195 &&
+        dist <= 345 &&
+        self.dashFrames === 0 &&
+        opponent.isGrounded() &&
+        opponent.state !== "knockdown" &&
+        opponent.invulnFrames === 0 &&
+        Math.random() < (this.profile.dashStrikeChance || 0)
+      ) {
+        held[forwardKey] = true;
+        pressed.dashBtn = true;
+        this._pendingDashStrike = 3;
+        return { held, pressed };
+      }
       if (
         dist >= 205 &&
         dist <= 325 &&
