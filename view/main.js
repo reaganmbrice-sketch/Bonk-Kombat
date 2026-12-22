@@ -275,7 +275,7 @@ window.FightGame = window.FightGame || {};
   }
 
   function renderHighScores(refreshCloud = true) {
-    const scores = loadScores();
+    const scores = loadScores().slice(0, 10);
     const tbody = $("scores-tbody");
     if (!scores.length) {
       tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#9ca3af;padding:18px;">No scores yet — win a 1P Arcade or Story Mode run to claim #1!</td></tr>`;
@@ -1586,7 +1586,15 @@ window.FightGame = window.FightGame || {};
     };
   });
 
-  $("btn-close-scores").onclick = () => $("scores-modal").classList.add("hidden");
+  const closeScoresModal = () => {
+    $("scores-modal").classList.add("hidden");
+    sound.play("whoosh");
+  };
+  $("btn-close-scores").onclick = closeScoresModal;
+  if ($("btn-close-scores-x")) $("btn-close-scores-x").onclick = closeScoresModal;
+  $("scores-modal").addEventListener("click", (e) => {
+    if (e.target === $("scores-modal")) closeScoresModal();
+  });
   document.querySelectorAll(".scheme-tab").forEach((tab) => {
     tab.onclick = () => {
       renderControlsModal(tab.dataset.scheme);
@@ -1701,10 +1709,16 @@ window.FightGame = window.FightGame || {};
     renderControlsModal(input.activeScheme);
     $("controls-modal").classList.toggle("hidden");
   };
-  $("btn-close-controls").onclick = () => {
+  const closeControlsModal = () => {
     $("controls-modal").classList.add("hidden");
     engine.paused = false;
+    sound.play("whoosh");
   };
+  $("btn-close-controls").onclick = closeControlsModal;
+  if ($("btn-close-controls-x")) $("btn-close-controls-x").onclick = closeControlsModal;
+  $("controls-modal").addEventListener("click", (e) => {
+    if (e.target === $("controls-modal")) closeControlsModal();
+  });
   $("btn-music").onclick = () => {
     sound.musicMuted = !sound.musicMuted;
     $("btn-music").textContent = sound.musicMuted ? "MUSIC: OFF" : "MUSIC: ON";

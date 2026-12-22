@@ -53,14 +53,14 @@ html, body {
 .arena-shell #hud,
 .arena-shell .overlay-screen,
 .arena-shell #announcer-banner,
-.arena-shell #pause-modal,
-.arena-shell #controls-modal,
-.arena-shell #scores-modal {
+.arena-shell #pause-modal {
   width: min(var(--vw), calc(var(--vh) * 16 / 9));
   height: min(var(--vh), calc(var(--vw) * 9 / 16));
   margin: auto;
 }
-.arena-shell #touch-controls {
+.arena-shell #touch-controls,
+.arena-shell #controls-modal,
+.arena-shell #scores-modal {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -1559,8 +1559,52 @@ html, body {
   border: 2px solid rgba(234, 179, 8, 0.55);
   border-top: 4px solid #ef4444;
   box-shadow: 0 0 42px rgba(0, 0, 0, 0.92), 0 0 24px rgba(185, 28, 28, 0.35), inset 0 1px 0 rgba(254, 240, 138, 0.2);
-  padding: 22px 28px;
-  width: min(720px, 92%);
+  padding: 18px 24px;
+  width: min(720px, 92vw);
+  max-width: 92vw;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+  margin-bottom: 10px;
+}
+.modal-header h3 { margin-bottom: 0; }
+.modal-close-x {
+  flex-shrink: 0;
+  min-width: 40px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1.5px solid rgba(250, 204, 21, 0.55);
+  color: #fef08a;
+  font-size: 1.1rem;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.12s, transform 0.1s;
+}
+.modal-close-x:hover, .modal-close-x:active {
+  background: rgba(185, 28, 28, 0.8);
+  color: #ffffff;
+  transform: scale(0.95);
+}
+.modal-scroll-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-right: 4px;
 }
 .modal-card h3 {
   color: #fef08a;
@@ -1589,12 +1633,20 @@ html, body {
   padding-bottom: 4px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
-.controls-card { width: min(780px, 94%); }
+.controls-card { width: min(780px, 92vw); }
 .controls-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  gap: 10px;
+  flex-shrink: 0;
+  margin-bottom: 10px;
+}
+.controls-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 .controls-header h3 { margin-bottom: 0; }
 .scheme-badge {
@@ -1609,7 +1661,8 @@ html, body {
 .scheme-tabs {
   display: flex;
   gap: 8px;
-  margin-bottom: 14px;
+  flex-shrink: 0;
+  margin-bottom: 10px;
 }
 .scheme-tab {
   flex: 1;
@@ -1661,7 +1714,13 @@ html, body {
   color: #e5e7eb;
   line-height: 1.45;
 }
-.modal-footer { margin-top: 16px; text-align: right; }
+.modal-footer {
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  text-align: right;
+}
 .modal-footer button {
   background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
   color: #fff;
@@ -2553,3 +2612,73 @@ body.is-mobile .vs-emblem-img {
   white-space: nowrap;
 }
 .ios-install-tip.hidden { display: none !important; }
+
+/* Mobile Landscape Compactness for Viewport-Locked Modals (e.g. 844x390) */
+@media (max-height: 520px) {
+  .modal-card {
+    padding: 10px 14px;
+    max-height: 92dvh;
+    max-width: 94vw;
+  }
+  .modal-header,
+  .controls-header {
+    margin-bottom: 6px;
+  }
+  .modal-card h3 {
+    font-size: 0.92rem;
+    letter-spacing: 0.1em;
+  }
+  .scheme-badge {
+    font-size: 0.64rem;
+    padding: 3px 7px;
+  }
+  .scheme-tabs {
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .scheme-tab {
+    padding: 5px 8px;
+    font-size: 0.72rem;
+  }
+  .scores-table {
+    margin-top: 2px;
+    border-spacing: 0 2px;
+    font-size: 0.78rem;
+  }
+  .scores-table th {
+    padding: 4px 8px;
+    font-size: 0.68rem;
+  }
+  .scores-table td {
+    padding: 5px 8px;
+  }
+  .controls-options-bar {
+    padding: 6px 8px;
+    margin-bottom: 6px;
+    gap: 6px;
+  }
+  .visual-controls-grid {
+    gap: 5px 10px;
+  }
+  .ctrl-row {
+    padding: 4px 8px;
+    font-size: 0.74rem;
+  }
+  .ctrl-key {
+    padding: 2px 6px;
+    font-size: 0.72rem;
+  }
+  .controls-tips {
+    margin-top: 8px;
+    padding: 6px 9px;
+    font-size: 0.7rem;
+  }
+  .modal-footer {
+    margin-top: 8px;
+    padding-top: 6px;
+  }
+  .modal-footer button {
+    padding: 6px 20px;
+    font-size: 0.78rem;
+  }
+}

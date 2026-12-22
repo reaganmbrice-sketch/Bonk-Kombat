@@ -419,13 +419,18 @@
     <!-- High Scores Modal -->
     <div id="scores-modal" class="hidden">
       <div class="modal-card scores-card">
-        <h3>🏆 BONK KOMBAT — TOP 10 HIGH SCORES</h3>
-        <table class="scores-table">
-          <thead>
-            <tr><th>#</th><th>PLAYER</th><th>FIGHTER</th><th>MODE</th><th>SCORE</th></tr>
-          </thead>
-          <tbody id="scores-tbody"></tbody>
-        </table>
+        <div class="modal-header">
+          <h3>🏆 BONK KOMBAT — TOP 10 HIGH SCORES</h3>
+          <button type="button" id="btn-close-scores-x" class="modal-close-x" aria-label="Close High Scores">✕</button>
+        </div>
+        <div class="modal-scroll-body">
+          <table class="scores-table">
+            <thead>
+              <tr><th>#</th><th>PLAYER</th><th>FIGHTER</th><th>MODE</th><th>SCORE</th></tr>
+            </thead>
+            <tbody id="scores-tbody"></tbody>
+          </table>
+        </div>
         <div class="modal-footer">
           <button id="btn-close-scores">CLOSE</button>
         </div>
@@ -454,28 +459,33 @@
       <div class="modal-card controls-card">
         <div class="controls-header">
           <h3>CONTROLS &amp; MOVE LIST</h3>
-          <span id="detected-scheme-badge" class="scheme-badge">ACTIVE: KEYBOARD</span>
+          <div class="controls-header-right">
+            <span id="detected-scheme-badge" class="scheme-badge">ACTIVE: KEYBOARD</span>
+            <button type="button" id="btn-close-controls-x" class="modal-close-x" aria-label="Close Controls">✕</button>
+          </div>
         </div>
         <div class="scheme-tabs" id="scheme-tabs">
           <button class="scheme-tab active" data-scheme="keyboard">⌨️ KEYBOARD</button>
           <button class="scheme-tab" data-scheme="xbox">🎮 XBOX PAD</button>
           <button class="scheme-tab" data-scheme="playstation">🎮 PLAYSTATION</button>
         </div>
-        <div class="controls-options-bar">
-          <div id="kb-preset-bar" class="kb-preset-bar">
-            <span class="kb-preset-label">KB PRESET:</span>
-            <button type="button" class="kb-preset-btn active" data-preset="classic">A · CLASSIC PC (ARROWS)</button>
-            <button type="button" class="kb-preset-btn" data-preset="wasd">B · ARCADE WASD</button>
+        <div class="modal-scroll-body">
+          <div class="controls-options-bar">
+            <div id="kb-preset-bar" class="kb-preset-bar">
+              <span class="kb-preset-label">KB PRESET:</span>
+              <button type="button" class="kb-preset-btn active" data-preset="classic">A · CLASSIC PC (ARROWS)</button>
+              <button type="button" class="kb-preset-btn" data-preset="wasd">B · ARCADE WASD</button>
+            </div>
+            <label class="autoblock-toggle" title="Walk away from your opponent to automatically stand-block (great for casual phone play)">
+              <input type="checkbox" id="toggle-autoblock" />
+              <span>Hold Back to Auto-Block</span>
+            </label>
           </div>
-          <label class="autoblock-toggle" title="Walk away from your opponent to automatically stand-block (great for casual phone play)">
-            <input type="checkbox" id="toggle-autoblock" />
-            <span>Hold Back to Auto-Block</span>
-          </label>
-        </div>
-        <div id="controls-visual-grid" class="visual-controls-grid"></div>
-        <div class="controls-tips">
-          <b>PRO TIP:</b> Tap Block right before an attack lands for a <b>COUNTER PARRY!</b> (0 damage, +18% Meter, staggers your rival wide open!)<br />
-          <span style="color:#fde047;">★ <b>SHOWROOM RUMOUR:</b> Hidden dash attacks, 3-hit combos, and a secret <i>second</i> Fatality exist… try holding on when it's time to finish them.</span>
+          <div id="controls-visual-grid" class="visual-controls-grid"></div>
+          <div class="controls-tips">
+            <b>PRO TIP:</b> Tap Block right before an attack lands for a <b>COUNTER PARRY!</b> (0 damage, +18% Meter, staggers your rival wide open!)<br />
+            <span style="color:#fde047;">★ <b>SHOWROOM RUMOUR:</b> Hidden dash attacks, 3-hit combos, and a secret <i>second</i> Fatality exist… try holding on when it's time to finish them.</span>
+          </div>
         </div>
         <div class="modal-footer">
           <button id="btn-close-controls">CLOSE</button>
