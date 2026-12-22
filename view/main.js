@@ -1994,11 +1994,6 @@ window.FightGame = window.FightGame || {};
       if (e.target === $("online-modal")) closeOnlineModal();
     });
   }
-  if ($("online-delay-select")) {
-    $("online-delay-select").onchange = (e) => {
-      netplay.inputDelay = Math.max(0, Math.min(4, Number(e.target.value) || 0));
-    };
-  }
   if ($("btn-online-create")) {
     $("btn-online-create").onclick = async () => {
       sound.play("whoosh");
@@ -2063,10 +2058,12 @@ window.FightGame = window.FightGame || {};
     while (acc >= STEP) {
       if (mode === "ONLINE" && screen === "FIGHT" && netplay.inMatch) {
         netplay.stepMatch(engine, input);
-        const badge = $("netplay-hud-badge");
-        if (badge) {
-          badge.textContent = netplay.getHudText();
-          badge.classList.remove("hidden");
+        if (netplay.frame % 15 === 0) {
+          const badge = $("netplay-hud-badge");
+          if (badge) {
+            badge.textContent = netplay.getHudText();
+            badge.classList.remove("hidden");
+          }
         }
       } else {
         engine.step(input);

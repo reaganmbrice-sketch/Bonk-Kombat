@@ -78,7 +78,8 @@ window.FightGame = window.FightGame || {};
     constructor(callbacks = {}) {
       this.callbacks = callbacks; // { onStatus, onConnected, onDisconnected, onLobbyMsg, onStartMatch, onRematch }
       this.peer = null;
-      this.conn = null;
+      this.conn = null;       // Reliable channel: auth, lobby, start, vs_ready, rematch, ping
+      this.inputConn = null;  // Fast unordered UDP channel (reliable: false): 60Hz rollback inputs (zero head-of-line blocking!)
       this.role = null; // "host" (P1, slot 0) or "guest" (P2, slot 1)
       this.roomCode = "";
       this.password = "";
@@ -151,6 +152,10 @@ window.FightGame = window.FightGame || {};
           resolve(this.roomCode);
         });
         peer.on("connection", (conn) => {
+          if (conn.label === "inputs") {
+            this._attachInputConn(conn);
+            return;
+          }
           if (this.conn && this.conn.open) {
             conn.close();
             return;
@@ -192,8 +197,13 @@ window.FightGame = window.FightGame || {};
 
         peer.on("open", () => {
           this._emitStatus(`Connected to server — dialing Room ${clean}...`);
-          const conn = peer.connect(targetId, { reliable: true, serialization: "json" });
+          const conn = peer.connect(targetId, { label: "control", reliable: true, serialization: "json" });
           this._attachConn(conn, resolve, reject);
+          // Open parallel unordered UDP DataChannel for zero-stall 60Hz gameplay inputs!
+          try {
+            const fastConn = peer.connect(targetId, { label: "inputs", reliable: false, serialization: "json" });
+            this._attachInputConn(fastConn);
+          } catch (_) {}
         });
         peer.on("error", (err) => {
           const msg = err?.type === "peer-unavailable"
@@ -278,6 +288,26 @@ window.FightGame = window.FightGame || {};
       conn.on("error", (err) => onDrop(err));
     }
 
+    _attachInputConn(fastConn) {
+      this.inputConn = fastConn;
+      fastConn.on("data", (msg) => this._handleMessage(msg));
+      const clearFast = () => {
+        if (this.inputConn === fastConn) this.inputConn = null;
+      };
+      fastConn.on("close", clearFast);
+      fastConn.on("error", clearFast);
+    }
+
+    sendFast(obj) {
+      // Use unordered UDP channel for 60Hz inputs (zero SCTP head-of-line blocking!); fallback to reliable channel if not open yet
+      const ch = this.inputConn && this.inputConn.open ? this.inputConn : this.conn;
+      if (ch && ch.open) {
+        try {
+          ch.send(obj);
+        } catch (_) {}
+      }
+    }
+
     _startPingLoop() {
       this._stopPingLoop();
       this._pingInterval = setInterval(() => {
@@ -330,6 +360,10 @@ window.FightGame = window.FightGame || {};
       this.localVsReady = false;
       this.remoteVsReady = false;
       this._onBothVsReady = null;
+      // Auto-tune input delay from live RTT (zero manual settings needed!)
+      if (this.rttMs > 0 && this.rttMs <= 28) this.inputDelay = 1;
+      else if (this.rttMs <= 65 || this.rttMs === 0) this.inputDelay = 2;
+      else this.inputDelay = 3;
       this.frame = 0;
       this.localInputs.clear();
       this.remoteInputs.clear();
@@ -480,7 +514,7 @@ window.FightGame = window.FightGame || {};
       for (let hf = startH; hf <= upToFrame; hf++) {
         hist.push([hf, this.localInputs.get(hf) ?? 0]);
       }
-      this.send({ t: "in", f: upToFrame, m: this.localInputs.get(upToFrame) ?? 0, h: hist, sim: this.frame });
+      this.sendFast({ t: "in", f: upToFrame, m: this.localInputs.get(upToFrame) ?? 0, h: hist, sim: this.frame });
     }
 
     // Called once per 60Hz sim tick while Online 2P match is active
@@ -580,6 +614,10 @@ window.FightGame = window.FightGame || {};
       this.inMatch = false;
       this.role = null;
       this.roomCode = "";
+      if (this.inputConn) {
+        try { this.inputConn.close(); } catch (_) {}
+        this.inputConn = null;
+      }
       if (this.conn) {
         try { this.conn.close(); } catch (_) {}
         this.conn = null;
