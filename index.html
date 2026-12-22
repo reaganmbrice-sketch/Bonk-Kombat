@@ -128,16 +128,19 @@
         </div>
       </div>
 
-      <!-- Right Thumb: Shoulder Pills + 4-Button Arcade Diamond + Glowing Special/Fatality -->
+      <!-- Right Thumb: Upper Outer Arc (Throw + Special/Fatality) & Prime Lower Row (Guard/Parry + 4-Button Diamond) -->
       <div class="touch-right">
-        <div class="touch-shoulders">
-          <button type="button" class="touch-pill touch-block" data-action="block">GUARD / PARRY</button>
+        <div class="touch-upper-arc">
           <button type="button" class="touch-pill touch-throw" data-action="throwBtn">THROW</button>
-        </div>
-        <div class="touch-action-row">
           <button type="button" id="touch-btn-special" class="touch-special" data-action="special">
             <span class="ts-label">SPECIAL</span>
             <span class="ts-sub">50%</span>
+          </button>
+        </div>
+        <div class="touch-action-row">
+          <button type="button" class="touch-guard-thumb touch-block" data-action="block">
+            <span class="tg-label">GUARD</span>
+            <span class="tg-sub">PARRY</span>
           </button>
           <div class="touch-diamond">
             <button type="button" class="touch-btn tb-hp" data-action="punch">HP</button>
@@ -216,6 +219,7 @@
         <div id="btn-title-continue" class="title-hint-line">W / S OR D-PAD TO NAVIGATE · SPACE / A TO SELECT</div>
         <div id="gamepad-status" class="gamepad-status">KEYBOARD &amp; USB / BLUETOOTH CONTROLLERS SUPPORTED</div>
       </div>
+      <div id="title-version-badge" class="title-version-badge">v1.0.0</div>
     </div>
 
     <!-- 2. FIGHTER SELECT SCREEN -->
@@ -446,6 +450,17 @@
           <button class="scheme-tab active" data-scheme="keyboard">⌨️ KEYBOARD</button>
           <button class="scheme-tab" data-scheme="xbox">🎮 XBOX PAD</button>
           <button class="scheme-tab" data-scheme="playstation">🎮 PLAYSTATION</button>
+        </div>
+        <div class="controls-options-bar">
+          <div id="kb-preset-bar" class="kb-preset-bar">
+            <span class="kb-preset-label">KB PRESET:</span>
+            <button type="button" class="kb-preset-btn active" data-preset="classic">A · CLASSIC PC (ARROWS)</button>
+            <button type="button" class="kb-preset-btn" data-preset="wasd">B · ARCADE WASD</button>
+          </div>
+          <label class="autoblock-toggle" title="Walk away from your opponent to automatically stand-block (great for casual phone play)">
+            <input type="checkbox" id="toggle-autoblock" />
+            <span>Hold Back to Auto-Block</span>
+          </label>
         </div>
         <div id="controls-visual-grid" class="visual-controls-grid"></div>
         <div class="controls-tips">

@@ -232,8 +232,28 @@ window.FightGame = window.FightGame || {};
           this._drawFighter(ctx, f, stageLight, engine);
           this._drawFlairArc(ctx, f);
           if (f.state === "dizzy") this._drawDizzyStars(ctx, f);
+          if (f.auditedFrames > 0) {
+            ctx.save();
+            ctx.translate(f.x, f.y - 210);
+            ctx.rotate(-0.18);
+            ctx.fillStyle = "rgba(220, 38, 38, 0.88)";
+            ctx.strokeStyle = "#fef08a";
+            ctx.lineWidth = 3;
+            ctx.fillRect(-58, -18, 116, 36);
+            ctx.strokeRect(-58, -18, 116, 36);
+            ctx.fillStyle = "#fef08a";
+            ctx.font = "900 20px 'Bebas Neue', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("AUDITED!", 0, 7);
+            ctx.restore();
+          }
           if (this.showHitboxes) this._drawDebugBoxes(ctx, f);
         }
+      }
+
+      // 3b. Active Job-Role 50% Special VFX (Stove Rope Whip, CAD Lock, Ring-Light, BGE Coal Eruption, Ruler Snap, Barcode Beam, Overdue Stamp, Zoomie Cross-Up, Cushion Counter, Paslode Laser!)
+      if (engine.jobSpecialFx && engine.jobSpecialFx.length) {
+        this._drawJobSpecialFx(ctx, engine.jobSpecialFx);
       }
 
       // 4. Projectiles & Assists
@@ -533,78 +553,7 @@ window.FightGame = window.FightGame || {};
       ctx.restore();
     }
 
-    _drawIntroBanter(ctx, engine) {
-      const b = engine.introBanter;
-      if (!b || !engine.fighters || engine.fighters.length < 2) return;
-      const pt = engine.phaseTimer;
-      if (pt <= 50) return; // Vanish cleanly the instant FIGHT! hits
-
-      const drawBubble = (fighter, text, alpha) => {
-        if (!text || alpha <= 0.02) return;
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.font = "700 17px 'Chakra Petch', 'Segoe UI', sans-serif";
-        const padX = 16;
-        const maxW = 310;
-        // Simple 2-line word wrap if needed
-        const words = text.split(" ");
-        const lines = [];
-        let cur = "";
-        for (const wd of words) {
-          const test = cur ? `${cur} ${wd}` : wd;
-          if (ctx.measureText(test).width > maxW && cur) {
-            lines.push(cur);
-            cur = wd;
-          } else {
-            cur = test;
-          }
-        }
-        if (cur) lines.push(cur);
-
-        const boxW = Math.min(maxW + padX * 2, Math.max(...lines.map((l) => ctx.measureText(l).width)) + padX * 2);
-        const boxH = lines.length * 22 + 18;
-        const bx = Math.max(24, Math.min(1280 - boxW - 24, fighter.x - boxW * 0.5));
-        const by = Math.max(118, fighter.y - 385 - boxH);
-
-        // Stylized dark arcade speech bubble with fighter accent border
-        const accent = fighter.def.palette?.accent || "#facc15";
-        ctx.fillStyle = "rgba(10, 14, 24, 0.92)";
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.roundRect(bx, by, boxW, boxH, 10);
-        ctx.fill();
-        ctx.stroke();
-
-        // Pointer triangle toward fighter
-        const tipX = Math.max(bx + 20, Math.min(bx + boxW - 20, fighter.x));
-        ctx.beginPath();
-        ctx.moveTo(tipX - 9, by + boxH);
-        ctx.lineTo(tipX + 9, by + boxH);
-        ctx.lineTo(tipX, by + boxH + 11);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = "#f8fafc";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        lines.forEach((line, idx) => {
-          ctx.fillText(line, bx + boxW * 0.5, by + 18 + idx * 22);
-        });
-        ctx.restore();
-      };
-
-      // P1 speaks first (frames 148..51), P2 fires back (frames 106..51)
-      if (pt <= 148) {
-        const a1 = Math.min(1, (148 - pt) / 10) * Math.min(1, (pt - 50) / 10);
-        drawBubble(engine.fighters[0], b.p1, a1);
-      }
-      if (pt <= 106) {
-        const a2 = Math.min(1, (106 - pt) / 10) * Math.min(1, (pt - 50) / 10);
-        drawBubble(engine.fighters[1], b.p2, a2);
-      }
-    }
+    // (Unused _drawIntroBanter removed in v1.0.0 — banter renders on the VS Clash screen)
 
     _drawStage(ctx, W, H, stage, engine) {
       const bg = this.assets.getStageBg(stage.id);
@@ -952,6 +901,21 @@ window.FightGame = window.FightGame || {};
         return { img: this.assets.getFighterPose(id, "idle"), key: "idle" };
       }
 
+      if (f.state === "dizzy") {
+        if (has("dizzy")) return { img: has("dizzy"), key: "dizzy" };
+        return { img: this.assets.getFighterPose(id, "hit"), key: "hit" };
+      }
+
+      if (f.state === "throw_active" || f.state === "grabbed") {
+        const pKey = f.pose || (f.state === "grabbed" ? "grabbed" : "grab");
+        if (has(pKey)) return { img: has(pKey), key: pKey };
+        return { img: this.assets.getFighterPose(id, f.state === "grabbed" ? "hit" : "punch"), key: pKey };
+      }
+
+      if ((f.parryPoseFrames > 0 || f.cushionCounterFrames > 0) && has("parry")) {
+        return { img: has("parry"), key: "parry" };
+      }
+
       if (f.state === "idle") {
         // Time-based 2-pose Sheet C bounce (identical smooth pace on 60Hz mobile & 144Hz desktop!)
         if (has("idle_2") && has("idle_3")) {
@@ -999,9 +963,12 @@ window.FightGame = window.FightGame || {};
         } else if ((m === M.lowKick || p === "kick_low") && has("crouch_kick")) {
           impactKey = "crouch_kick";
           windupKey = has("crouch") ? "crouch" : null;
-        } else if ((p === "jump_kick" || m === M.jumpHighKick || m === M.jumpLowKick) && has("jump_kick")) {
+        } else if ((p === "jump_kick" || m === M.jumpKick || m === M.jumpLowKick) && has("jump_kick")) {
           impactKey = "jump_kick";
           windupKey = has("jump") ? "jump" : null;
+        } else if (p === "throw" && has("grab")) {
+          impactKey = "grab";
+          windupKey = null;
         } else if (p === "punch_high" || p === "punch_low" || p === "throw") {
           windupKey = "punch_windup";
         } else if (p === "kick_high" || p === "kick_low" || p === "jump_kick") {
@@ -1277,7 +1244,10 @@ window.FightGame = window.FightGame || {};
         }
 
         // Draw anchored to torso/pelvis pivot with real-time Stage Lighting & Energy Spill!
-        const defaultAnchors = { crouch_punch: 0.36, crouch_kick: 0.32, crouch_block: 0.48, jump_kick: 0.42 };
+        const defaultAnchors = {
+          crouch_punch: 0.36, crouch_kick: 0.32, crouch_block: 0.48, jump_kick: 0.42,
+          grab: 0.36, throw_hoist: 0.45, throw_slam: 0.36, grabbed: 0.5, dizzy: 0.5, parry: 0.44
+        };
         const anchorX = f.def.sprites?.anchors?.[poseKey] ?? defaultAnchors[poseKey] ?? 0.5;
         const wear = f.battleWear || 0;
         const dmgTier = wear > 0.65 ? 3 : wear > 0.4 ? 2 : wear > 0.2 ? 1 : 0;
@@ -1682,6 +1652,20 @@ window.FightGame = window.FightGame || {};
           ctx.moveTo(24, -34); ctx.lineTo(32 + stride, -6);
           ctx.moveTo(-26, -34); ctx.lineTo(-34 - stride, -6);
           ctx.stroke();
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (p.kind === "spareParts") {
+        const img = this.assets.getProp("spare_parts_barrage");
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.age || 0) * 0.24 * (p.facing || 1));
+        if (img) {
+          const h = 84;
+          const w = h * (img.width / Math.max(1, img.height));
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
         }
         ctx.restore();
         return;
@@ -3146,82 +3130,154 @@ window.FightGame = window.FightGame || {};
       }
     }
 
-    _drawStageProp(ctx, engine) {
-      const sp = engine.stageProp;
-      if (!sp || sp.usesLeft <= 0 || sp.cooldown > 0) return;
-
-      const near = engine.fighters.some((f) => Math.abs(f.x - sp.x) <= 155 && f.canAct());
-      const pulse = 0.65 + Math.sin(this.tick * 0.14) * 0.35;
-      const img = sp.propKey ? this.assets.getProp(sp.propKey) : null;
-
-      ctx.save();
-      // Ground shadow under stage prop
-      ctx.fillStyle = "rgba(0,0,0,0.48)";
-      ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y - 6, 48, 10, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (near) {
-        ctx.filter = `drop-shadow(0 0 ${10 + pulse * 10}px ${sp.color || "#facc15"})`;
-      }
-
-      if (img) {
-        const h = 92;
-        const w = h * (img.width / Math.max(1, img.height));
-        ctx.drawImage(img, sp.x - w / 2, sp.y - h - 8, w, h);
-      } else if (sp.style === "barrel") {
-        ctx.fillStyle = "#78350f";
-        ctx.strokeStyle = "#b45309";
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.roundRect(sp.x - 32, sp.y - 88, 64, 80, 12);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#374151";
-        ctx.fillRect(sp.x - 33, sp.y - 72, 66, 8);
-        ctx.fillRect(sp.x - 33, sp.y - 32, 66, 8);
-      } else if (sp.style === "bowling") {
-        // 3 bowling pins + neon ball resting at center lane
-        for (let i = -1; i <= 1; i++) {
-          const px = sp.x + i * 24;
-          const py = sp.y - 12 - (i === 0 ? 6 : 0);
-          ctx.fillStyle = "#f8fafc";
+    _drawJobSpecialFx(ctx, list) {
+      for (const fx of list) {
+        const t = fx.frame / Math.max(1, fx.maxFrames);
+        ctx.save();
+        if (fx.kind === "stoveRopeWhip") {
+          const ext = t < 0.45 ? t / 0.45 : Math.max(0, 1 - (t - 0.45) / 0.55);
+          const len = (fx.maxRange || 440) * ext;
+          const ex = fx.startX + fx.dir * len;
+          // Braided dark-charcoal stove rope cord with glowing ember sparks
+          ctx.strokeStyle = "#334155";
+          ctx.lineWidth = 10;
+          ctx.lineCap = "round";
           ctx.beginPath();
-          ctx.ellipse(px, py - 24, 10, 22, 0, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.moveTo(fx.startX, fx.y);
+          ctx.quadraticCurveTo(fx.startX + fx.dir * len * 0.5, fx.y + Math.sin(fx.frame * 0.8) * 26, ex, fx.y);
+          ctx.stroke();
+          ctx.strokeStyle = "#f97316";
+          ctx.lineWidth = 3;
+          ctx.setLineDash([8, 6]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const ropeImg = this.assets.getProp("stove_rope_whip");
+          if (ropeImg && ext > 0.1) {
+            ctx.save();
+            ctx.translate(ex, fx.y);
+            ctx.scale(fx.dir, 1);
+            const rw = 112, rh = rw * (ropeImg.height / Math.max(1, ropeImg.width));
+            ctx.drawImage(ropeImg, -rw * 0.65, -rh / 2, rw, rh);
+            ctx.restore();
+          }
+        } else if (fx.kind === "cadWireframeLock") {
+          const snap = Math.min(1, t * 2.2);
+          const halfW = 145 - snap * 55;
+          ctx.strokeStyle = snap > 0.85 ? "#fef08a" : "#38bdf8";
+          ctx.lineWidth = 3;
+          ctx.setLineDash([8, 4]);
+          ctx.strokeRect(fx.x - halfW, fx.y - 310, halfW * 2, 310);
+          ctx.setLineDash([]);
+          ctx.font = "bold 12px monospace";
+          ctx.fillStyle = "#38bdf8";
+          ctx.textAlign = "center";
+          ctx.fillText("SKETCHUP // SNAP LOCK", fx.x, fx.y - 320);
+        } else if (fx.kind === "cushionCounter") {
+          ctx.globalCompositeOperation = "lighter";
+          const r = 95 + Math.sin(fx.frame * 0.5) * 12;
+          const cg = ctx.createRadialGradient(fx.owner.x, fx.owner.y - 165, 16, fx.owner.x, fx.owner.y - 165, r);
+          cg.addColorStop(0, "rgba(244, 114, 182, 0.55)");
+          cg.addColorStop(1, "rgba(244, 114, 182, 0)");
+          ctx.fillStyle = cg;
+          ctx.beginPath(); ctx.arc(fx.owner.x, fx.owner.y - 165, r, 0, Math.PI * 2); ctx.fill();
+        } else if (fx.kind === "ringLightFlash") {
+          ctx.globalCompositeOperation = "lighter";
+          const r = 45 + t * 175;
+          ctx.globalAlpha = Math.max(0, 1 - t);
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 14 * (1 - t);
+          ctx.beginPath(); ctx.arc(fx.x, fx.y, r * 0.45, 0, Math.PI * 2); ctx.stroke();
+          const fg = ctx.createRadialGradient(fx.x, fx.y, 10, fx.x, fx.y, r);
+          fg.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+          fg.addColorStop(0.5, "rgba(254, 240, 138, 0.5)");
+          fg.addColorStop(1, "rgba(254, 240, 138, 0)");
+          ctx.fillStyle = fg;
+          ctx.beginPath(); ctx.arc(fx.x, fx.y, r, 0, Math.PI * 2); ctx.fill();
+        } else if (fx.kind === "bgeEruption") {
+          const rise = t < 0.35 ? t / 0.35 : Math.max(0, 1 - (t - 0.35) / 0.65);
+          const colH = 310 * rise;
+          ctx.globalCompositeOperation = "lighter";
+          const eg = ctx.createLinearGradient(fx.x, fx.y, fx.x, fx.y - Math.max(10, colH));
+          eg.addColorStop(0, "rgba(34, 197, 94, 0.9)");
+          eg.addColorStop(0.45, "rgba(249, 115, 22, 0.85)");
+          eg.addColorStop(1, "rgba(254, 240, 138, 0)");
+          ctx.fillStyle = eg;
+          ctx.fillRect(fx.x - 68, fx.y - colH, 136, colH);
+        } else if (fx.kind === "rulerSnap") {
+          const ext = t < 0.45 ? t / 0.45 : Math.max(0, 1 - (t - 0.45) / 0.55);
+          const len = (fx.range || 390) * ext;
+          ctx.strokeStyle = "#facc15";
+          ctx.lineWidth = 11;
+          ctx.lineJoin = "miter";
           ctx.beginPath();
-          ctx.arc(px, py - 50, 7, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = "#ef4444";
-          ctx.fillRect(px - 6, py - 43, 12, 4);
+          ctx.moveTo(fx.startX, fx.y);
+          const segs = 5;
+          for (let i = 1; i <= segs; i++) {
+            const sx = fx.startX + fx.dir * (len * (i / segs));
+            const sy = fx.y + (i % 2 === 0 ? -18 : 18) * (1 - ext * 0.65);
+            ctx.lineTo(sx, sy);
+          }
+          ctx.stroke();
+          ctx.strokeStyle = "#78350f";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else if (fx.kind === "barcodeBeam") {
+          const scanImg = this.assets.getProp("barcode_scanner");
+          if (scanImg) {
+            ctx.save();
+            ctx.translate(fx.startX, fx.y);
+            ctx.scale(fx.dir, 1);
+            ctx.drawImage(scanImg, -30, -40, 74, 84);
+            ctx.restore();
+          }
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = Math.max(0, 1 - t);
+          const sweepY = fx.y + Math.sin(t * Math.PI * 2) * 38;
+          ctx.strokeStyle = "#ef4444";
+          ctx.lineWidth = 14;
+          ctx.beginPath(); ctx.moveTo(fx.startX + fx.dir * 35, fx.y - 6); ctx.lineTo(fx.startX + fx.dir * 580, sweepY); ctx.stroke();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 4;
+          ctx.stroke();
+        } else if (fx.kind === "overdueStamp") {
+          const stampImg = this.assets.getProp("overdue_stamp");
+          const drop = Math.min(1, t * 3.2);
+          const sy = fx.y - 260 + drop * 210;
+          ctx.globalAlpha = t > 0.72 ? Math.max(0, (1 - t) / 0.28) : 1;
+          if (stampImg) {
+            const sz = 210;
+            const sw = sz * (stampImg.width / Math.max(1, stampImg.height));
+            ctx.drawImage(stampImg, fx.x - sw / 2, sy - sz * 0.72, sw, sz);
+          }
+        } else if (fx.kind === "zoomieCrossUp") {
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = Math.max(0, 1 - t);
+          const zg = ctx.createLinearGradient(fx.startX, fx.y - 90, fx.endX, fx.y - 90);
+          zg.addColorStop(0, "rgba(251, 146, 60, 0)");
+          zg.addColorStop(0.5, "rgba(250, 204, 21, 0.9)");
+          zg.addColorStop(1, "rgba(251, 146, 60, 0.4)");
+          ctx.strokeStyle = zg;
+          ctx.lineWidth = 26 * (1 - t * 0.5);
+          ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(fx.startX, fx.y - 85); ctx.lineTo(fx.endX, fx.y - 85); ctx.stroke();
+        } else if (fx.kind === "paslodeLaser") {
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = Math.max(0, 1 - t);
+          ctx.strokeStyle = "#ef4444";
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(fx.startX, fx.y); ctx.lineTo(fx.startX + fx.dir * 620, fx.y); ctx.stroke();
+        } else if (fx.kind === "barkRing") {
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = Math.max(0, 1 - t);
+          ctx.strokeStyle = "#facc15";
+          ctx.lineWidth = 6 * (1 - t);
+          ctx.beginPath(); ctx.arc(fx.x, fx.y, 24 + t * 110, 0, Math.PI * 2); ctx.stroke();
         }
-        ctx.fillStyle = "#be185d";
-        ctx.beginPath();
-        ctx.arc(sp.x - 42, sp.y - 26, 20, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.restore();
       }
-      ctx.filter = "none";
-
-      // Floating interact prompt when a fighter stands in grab range!
-      if (near && engine.phase === "FIGHT") {
-        const label = `[${this.interactHint || "E"}] ${sp.label}`;
-        ctx.font = "900 14px 'Chakra Petch', 'Segoe UI', sans-serif";
-        const tw = ctx.measureText(label).width + 20;
-        const bx = sp.x - tw / 2;
-        const by = sp.y - 134 - pulse * 5;
-        ctx.fillStyle = "rgba(10, 12, 18, 0.88)";
-        ctx.strokeStyle = sp.color || "#facc15";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(bx, by, tw, 26, 4);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#fef08a";
-        ctx.textAlign = "center";
-        ctx.fillText(label, sp.x, by + 17);
-      }
-      ctx.restore();
     }
+
+    // (Unused _drawStageProp removed in v1.0.0)
 
     _drawUltimateCutIn(ctx, W, H, ci) {
       const progress = 1 - ci.frames / ci.maxFrames; // 0 -> 1

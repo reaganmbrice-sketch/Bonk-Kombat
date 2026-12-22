@@ -55,13 +55,11 @@ window.FightGame = window.FightGame || {};
       ];
       this.stageMood = null;
       this.introBanter = null;
-      this.slowMoFrames = 0;
-      this.slowMoRate = 1.0;
-      this.slowMoAcc = 0;
-      this.cameraZoom = 1.0;
-      this.cameraZoomTarget = 1.0;
       this.zoomFocusX = 640;
       this.zoomFocusY = 440;
+      this.difficulty = "medium";
+      this.activeThrow = null;
+      this.jobSpecialFx = [];
     }
 
     triggerDramaticSlowMo(frames, rate = 0.28, zoom = 1.14, focusX = 640, focusY = 440) {
@@ -82,7 +80,8 @@ window.FightGame = window.FightGame || {};
         (moods.length ? moods[Math.floor(Math.random() * moods.length)] : null);
       this.introBanter = FG.getIntroBanter ? FG.getIntroBanter(p1Def.id, p2Def.id) : null;
       this.mode = options.mode || "1P";
-      this.ai.setDifficulty(options.difficulty || "medium");
+      this.difficulty = options.difficulty || "medium";
+      this.ai.setDifficulty(this.difficulty);
 
       this.round = 1;
       this.wins = [0, 0];
@@ -112,6 +111,8 @@ window.FightGame = window.FightGame || {};
       this.callouts = [];
       this.fatalityCinematic = null;
       this.lightningBeam = null;
+      this.activeThrow = null;
+      this.jobSpecialFx = [];
       this.hitstop = 0;
       this.shake = 0;
       this.darken = 0;
@@ -368,6 +369,23 @@ window.FightGame = window.FightGame || {};
       if (FG.Diag) {
         FG.Diag.logInput(0, inputManager.activeScheme || "kb", in1);
         FG.Diag.logInput(1, this.mode === "2P" ? "p2" : "ai", in2);
+      }
+
+      // Tick active Job-Role Special VFX overlays
+      for (let i = this.jobSpecialFx.length - 1; i >= 0; i--) {
+        this.jobSpecialFx[i].frame++;
+        if (this.jobSpecialFx[i].frame >= this.jobSpecialFx[i].maxFrames) {
+          this.jobSpecialFx.splice(i, 1);
+        }
+      }
+
+      // Choreographed 24-Frame Throw Sequence (with 8-frame Throw Tech window!)
+      if (this.activeThrow) {
+        this._stepThrow(in1, in2);
+        this._checkKO(p1, p2);
+        this._updateCamera();
+        this.emitHud();
+        return;
       }
 
       p1.update(in1, p2, this);
@@ -966,14 +984,132 @@ window.FightGame = window.FightGame || {};
       return true;
     }
 
+    _stepThrow(in1, in2) {
+      const at = this.activeThrow;
+      if (!at) return;
+      const { attacker, defender, dir } = at;
+      at.frame++;
+
+      // Frames 1–8: Grab Lock + 8-Frame Throw Tech Window!
+      if (at.frame <= 8) {
+        attacker.state = "throw_active";
+        attacker.pose = "grab";
+        defender.state = "grabbed";
+        defender.pose = "grabbed";
+        defender.facing = -dir;
+        const margin = 112;
+        const maxX = this.stage.stageWidth - margin;
+        defender.x = Math.max(margin, Math.min(maxX, attacker.x + dir * 72));
+        defender.y = this.stage.floorY;
+
+        const defInput = defender.slot === 0 ? in1 : in2;
+        const defPressedThrow =
+          defInput &&
+          (defInput.pressed.throwBtn ||
+            (defInput.pressed.punch && defInput.held.kick) ||
+            (defInput.pressed.lowPunch && defInput.held.lowKick));
+        if (defPressedThrow) {
+          // THROW BREAK! Mutual pushback reset to neutral
+          attacker.state = "idle";
+          attacker.pose = "idle";
+          attacker.vx = -dir * 11;
+          attacker.invulnFrames = 10;
+          defender.state = "idle";
+          defender.pose = "parry";
+          defender.parryPoseFrames = 12;
+          defender.vx = dir * 11;
+          defender.invulnFrames = 10;
+          this.hitstop = 8;
+          this.shake = 7;
+          const midX = (attacker.x + defender.x) * 0.5;
+          this.emitEffect("block", midX, this.stage.floorY - 175, "#fde047", 28);
+          this.emitSound("panClang");
+          this.spawnCallout("THROW BREAK!", midX, this.stage.floorY - 295, "#fde047");
+          this.activeThrow = null;
+        }
+        return;
+      }
+
+      // Frames 9–16: Hoist / Hip Toss (defender arcs overhead!)
+      if (at.frame <= 16) {
+        attacker.pose = "throw_hoist";
+        defender.pose = "grabbed";
+        const t = (at.frame - 8) / 8; // 0..1
+        const startX = attacker.x + dir * 72;
+        const endX = attacker.x + dir * 130;
+        defender.x = startX + (endX - startX) * t;
+        defender.y = this.stage.floorY - Math.sin(t * Math.PI) * 145;
+        return;
+      }
+
+      // Frames 17–24: Explosive Slam!
+      attacker.pose = "throw_slam";
+      if (at.frame === 17) {
+        const margin = 112;
+        const maxX = this.stage.stageWidth - margin;
+        defender.x = Math.max(margin, Math.min(maxX, attacker.x + dir * 140));
+        defender.y = this.stage.floorY - 8;
+        defender.state = "idle"; // Allow receiveHit to apply clean damage + knockdown!
+        const slamMove = { ...FG.DATA.MOVES.throwMove, type: "unblockable", damage: 13, knockback: 13, launchY: -10.5, knockdown: true };
+        const res = defender.receiveHit(slamMove, dir, attacker.stats.damageScale, this);
+        if (res.hit) {
+          attacker.meter = Math.min(100, attacker.meter + 12);
+          this.matchStats[attacker.slot].hits++;
+          this.matchStats[attacker.slot].score += Math.round(450 * this.diffMultiplier);
+        }
+        this.emitEffect("blood", defender.x, this.stage.floorY - 60, defender.def.palette.blood || "#b80f0a", 18);
+        this.emitEffect("dust", defender.x, this.stage.floorY - 4, "#e2e8f0", 16);
+        this.emitSound("hitHeavy");
+        this.shake = 15;
+        this.hitstop = 7;
+      }
+
+      if (at.frame >= 24) {
+        attacker.state = "idle";
+        attacker.pose = "idle";
+        attacker.currentMove = null;
+        this.activeThrow = null;
+      }
+    }
+
     _resolveMelee(attacker, defender) {
       const hb = attacker.getActiveHitbox();
       if (!hb) return;
       const hurt = defender.getHurtbox();
       if (!rectsOverlap(hb, hurt)) return;
 
-      attacker.moveHasHit = true;
       const move = attacker.currentMove;
+
+      // Unblockable Throw: whiffs over crouching (non-blocking) opponents for duck-punish Uppercuts!
+      if (move === FG.DATA.MOVES.throwMove || move.pose === "throw") {
+        if (defender.isCrouching() && defender.state !== "block" && defender.state !== "blockstun") {
+          attacker.moveHasHit = true;
+          this.spawnCallout("DUCKED!", defender.x, defender.y - 230, "#67e8f9");
+          return;
+        }
+        if (defender.invulnFrames > 0 || defender.state === "knockdown" || defender.state === "dead" || !defender.isGrounded()) {
+          return;
+        }
+        attacker.moveHasHit = true;
+        if (this.phase === "FINISH_HIM" && defender.state === "dizzy") {
+          defender.state = "dead";
+          attacker.state = "victory";
+          this._finishRound(attacker.slot, false);
+          return;
+        }
+        this.activeThrow = { attacker, defender, frame: 0, dir: attacker.facing };
+        attacker.state = "throw_active";
+        attacker.pose = "grab";
+        attacker.vx = 0;
+        defender.state = "grabbed";
+        defender.pose = "grabbed";
+        defender.vx = 0;
+        defender.currentMove = null;
+        this.emitSound("whooshHeavy");
+        return;
+      }
+
+      attacker.moveHasHit = true;
 
       if (this.phase === "FINISH_HIM" && defender.state === "dizzy") {
         defender.state = "dead";
@@ -1191,8 +1327,202 @@ window.FightGame = window.FightGame || {};
       }
     }
 
+    triggerCushionCounter(defender) {
+      const attacker = this.fighters[1 - defender.slot];
+      if (!attacker) return;
+      this.emitSound("panClang");
+      this.emitEffect("block", defender.x + defender.facing * 50, defender.y - 175, "#f472b6", 28);
+      this.emitEffect("dust", attacker.x, attacker.y - 140, "#fbcfe8", 16);
+      this.spawnCallout("CUSHION COUNTER!", defender.x, defender.y - 305, "#f472b6");
+      this.hitstop = 10;
+      this.shake = 14;
+      const dir = attacker.x >= defender.x ? 1 : -1;
+      const res = attacker.receiveHit(
+        { damage: 16, knockback: 16, launchY: -12, knockdown: true, hitstun: 24, type: "mid" },
+        dir,
+        defender.stats.damageScale,
+        this
+      );
+      if (res.hit && !res.blocked) {
+        this.matchStats[defender.slot].hits++;
+        this.matchStats[defender.slot].score += Math.round(800 * this.diffMultiplier);
+      }
+    }
+
+    triggerJobSpecial(owner, target, cfg, kind) {
+      if (!target) return;
+      const dir = owner.facing;
+      const dist = Math.abs(target.x - owner.x);
+
+      if (kind === "cushionCounter") {
+        // Deborah: Glowing homewares auto-parry stance!
+        owner.cushionCounterFrames = 24;
+        owner.pose = "parry";
+        this.jobSpecialFx.push({ kind: "cushionCounter", owner, x: owner.x, y: owner.y, dir, frame: 0, maxFrames: 24, color: "#f472b6" });
+        this.emitSound("cadLock");
+        this.spawnCallout("HOMEWARES PARRY!", owner.x, owner.y - 295, "#f472b6");
+        return;
+      }
+
+      if (kind === "zoomieCrossUp") {
+        // Bella: Lightning-fast low dash streaking THROUGH the opponent to switch sides!
+        const margin = 112;
+        const maxX = this.stage.stageWidth - margin;
+        const startX = owner.x;
+        const endX = Math.max(margin, Math.min(maxX, target.x + dir * 135));
+        owner.invulnFrames = Math.max(owner.invulnFrames, 10);
+        owner.x = endX;
+        owner.facing = target.x >= owner.x ? 1 : -1;
+        this.jobSpecialFx.push({ kind: "zoomieCrossUp", owner, startX, endX, y: owner.y, dir, frame: 0, maxFrames: 20, color: "#fb923c" });
+        this.emitSound("bark");
+        this.emitSound("whooshHeavy");
+        if (dist < 420 && target.isGrounded()) {
+          const res = target.receiveHit({ ...cfg, type: "low", damage: 13, knockback: 8, hitstun: 20 }, dir, owner.stats.damageScale, this);
+          if (res.hit && !res.blocked) {
+            this.matchStats[owner.slot].hits++;
+            this.emitEffect("blood", target.x, target.y - 110, target.def.palette.blood || "#b80f0a", 12);
+            this.spawnCallout("ZOOMIE CROSS-UP!", owner.x, owner.y - 270, "#fb923c");
+          }
+        }
+        return;
+      }
+
+      if (kind === "stoveRopeWhip") {
+        // Neil: Classic Scorpion braided stove-rope lasso! Yanks opponent in stunned for a free uppercut!
+        this.jobSpecialFx.push({ kind: "stoveRopeWhip", owner, target, startX: owner.x + dir * 75, y: owner.y - 185, dir, maxRange: 440, frame: 0, maxFrames: 24, color: "#f97316" });
+        this.emitSound("whooshHeavy");
+        if (dist <= 450 && Math.sign(target.x - owner.x) === dir) {
+          const res = target.receiveHit({ ...cfg, damage: 11, knockback: 0, hitstun: 30, type: "mid" }, dir, owner.stats.damageScale, this);
+          if (res.hit && !res.blocked) {
+            // Pull stunned opponent right into uppercut range!
+            target.x = Math.max(112, Math.min(this.stage.stageWidth - 112, owner.x + dir * 132));
+            target.vx = 0;
+            this.emitSound("hitHeavy");
+            this.emitEffect("block", target.x, target.y - 175, "#fb923c", 18);
+            this.spawnCallout("GET OVER HERE!", owner.x, owner.y - 305, "#fb923c");
+            this.matchStats[owner.slot].hits++;
+          } else if (res.blocked) {
+            this.emitSound("block");
+          }
+        }
+        return;
+      }
+
+      if (kind === "cadWireframeLock") {
+        // Reagan: Cyan SketchUp bounding-box mid-range trap snapping shut on opponent's spot!
+        const tx = target.x;
+        this.jobSpecialFx.push({ kind: "cadWireframeLock", x: tx, y: this.stage.floorY, frame: 0, maxFrames: 28, color: "#38bdf8" });
+        this.emitSound("cadLock");
+        const startRound = this.round;
+        setTimeout(() => {
+          if (this.phase !== "FIGHT" || this.round !== startRound) return;
+          if (Math.abs(target.x - tx) < 115) {
+            const res = target.receiveHit({ ...cfg, damage: 14, knockback: 7, hitstun: 24, type: "mid" }, dir, owner.stats.damageScale, this);
+            if (res.hit && !res.blocked) {
+              this.emitSound("forceLightning");
+              this.emitEffect("block", target.x, target.y - 170, "#38bdf8", 22);
+              this.spawnCallout("CAD LOCKED!", target.x, target.y - 295, "#38bdf8");
+              this.matchStats[owner.slot].hits++;
+            } else if (res.blocked) this.emitSound("block");
+          }
+        }, 180);
+        return;
+      }
+
+      if (kind === "ringLightFlash") {
+        // Alex: Close/mid-range blinding YouTube ring-light strobe stagger!
+        this.jobSpecialFx.push({ kind: "ringLightFlash", x: owner.x + dir * 130, y: owner.y - 190, dir, frame: 0, maxFrames: 20, color: "#fef08a" });
+        this.emitSound("superFlash");
+        if (dist <= 310 && Math.sign(target.x - owner.x) === dir) {
+          const res = target.receiveHit({ ...cfg, damage: 12, knockback: 6, hitstun: 28, type: "high" }, dir, owner.stats.damageScale, this);
+          if (res.hit && !res.blocked) {
+            this.emitEffect("block", target.x, target.y - 185, "#ffffff", 22);
+            this.spawnCallout("BLINDED!", target.x, target.y - 295, "#fef08a");
+            this.matchStats[owner.slot].hits++;
+          } else if (res.blocked) this.emitSound("block");
+        }
+        return;
+      }
+
+      if (kind === "bgeEruption") {
+        // Fraser: Ground-level Big Green Egg glowing BBQ coal column erupting under opponent's feet!
+        const tx = target.x;
+        this.jobSpecialFx.push({ kind: "bgeEruption", x: tx, y: this.stage.floorY, frame: 0, maxFrames: 30, color: "#22c55e" });
+        this.emitSound("projectile");
+        const startRound = this.round;
+        setTimeout(() => {
+          if (this.phase !== "FIGHT" || this.round !== startRound) return;
+          if (Math.abs(target.x - tx) < 110 && target.y >= this.stage.floorY - 60) {
+            const res = target.receiveHit({ ...cfg, damage: 15, knockback: 9, launchY: -12, knockdown: true, type: "low" }, dir, owner.stats.damageScale, this);
+            if (res.hit && !res.blocked) {
+              this.emitSound("hitHeavy");
+              this.emitEffect("blood", target.x, target.y - 120, "#f97316", 18);
+              this.addFloorMark(tx, "#1c1917", 36);
+              this.spawnCallout("COAL ERUPTION!", tx, this.stage.floorY - 300, "#4ade80");
+              this.matchStats[owner.slot].hits++;
+            } else if (res.blocked) this.emitSound("block");
+          }
+        }, 190);
+        return;
+      }
+
+      if (kind === "rulerSnap") {
+        // Olaf: Mechanical zigzag unfolding 2-metre wooden ruler whip + yoghurt splat tip!
+        this.jobSpecialFx.push({ kind: "rulerSnap", startX: owner.x + dir * 75, y: owner.y - 185, dir, range: 390, frame: 0, maxFrames: 22, color: "#facc15" });
+        this.emitSound("whooshHeavy");
+        if (dist <= 405 && Math.sign(target.x - owner.x) === dir) {
+          const res = target.receiveHit({ ...cfg, damage: 14, knockback: 12, hitstun: 20, type: "mid" }, dir, owner.stats.damageScale, this);
+          if (res.hit && !res.blocked) {
+            this.emitSound("splat");
+            this.emitEffect("blood", target.x, target.y - 175, "#f8fafc", 18);
+            this.addFloorMark(target.x, "#f8fafc", 28);
+            this.spawnCallout("2M SNAP!", target.x, target.y - 290, "#fde047");
+            this.matchStats[owner.slot].hits++;
+          } else if (res.blocked) this.emitSound("block");
+        }
+        return;
+      }
+
+      if (kind === "barcodeBeam") {
+        // Andrew: Sweeping red stock-scanner laser beam + "AUDITED" stun stamp!
+        this.jobSpecialFx.push({ kind: "barcodeBeam", startX: owner.x + dir * 88, y: owner.y - 190, dir, frame: 0, maxFrames: 24, color: "#ef4444" });
+        this.emitSound("cadLock");
+        if (dist <= 580 && Math.sign(target.x - owner.x) === dir) {
+          const res = target.receiveHit({ ...cfg, damage: 13, knockback: 7, hitstun: 24, type: "mid" }, dir, owner.stats.damageScale, this);
+          if (res.hit && !res.blocked) {
+            target.auditedFrames = 45;
+            this.emitSound("cashRegister");
+            this.emitEffect("block", target.x, target.y - 180, "#ef4444", 18);
+            this.spawnCallout("AUDITED!", target.x, target.y - 300, "#ef4444");
+            this.matchStats[owner.slot].hits++;
+          } else if (res.blocked) this.emitSound("block");
+        }
+        return;
+      }
+
+      if (kind === "overdueStamp") {
+        // Emma: Slams glowing crimson OVERDUE stamp at mid-range, draining 15% opponent meter!
+        const tx = Math.max(120, Math.min(this.stage.stageWidth - 120, owner.x + dir * Math.min(280, Math.max(130, dist))));
+        this.jobSpecialFx.push({ kind: "overdueStamp", x: tx, y: this.stage.floorY, frame: 0, maxFrames: 28, color: "#dc2626" });
+        this.emitSound("cashRegister");
+        if (Math.abs(target.x - tx) <= 135) {
+          const res = target.receiveHit({ ...cfg, damage: 14, knockback: 11, hitstun: 20, type: "overhead" }, dir, owner.stats.damageScale, this);
+          if (res.hit && !res.blocked) {
+            target.meter = Math.max(0, target.meter - 15);
+            this.emitSound("hitHeavy");
+            this.emitEffect("block", target.x, target.y - 150, "#ef4444", 22);
+            this.spawnCallout("-15% METER OVERDUE!", target.x, target.y - 300, "#f87171");
+            this.shake = 12;
+            this.matchStats[owner.slot].hits++;
+          } else if (res.blocked) this.emitSound("block");
+        }
+      }
+    }
+
     spawnNailBurst(owner, cfg, count = 3, isSuper = false) {
       const startRound = this.round;
+      // Bob's Paslode Laser Sightline on startup!
+      this.jobSpecialFx.push({ kind: "paslodeLaser", startX: owner.x + owner.facing * 115, y: owner.y - 210, dir: owner.facing, frame: 0, maxFrames: 18, color: "#ef4444" });
       for (let i = 0; i < count; i++) {
         const delayMs = i * (isSuper ? 65 : 95);
         setTimeout(() => {
@@ -1259,8 +1589,29 @@ window.FightGame = window.FightGame || {};
           age: 0,
           cfg
         });
+        this.jobSpecialFx.push({ kind: "barkRing", x: owner.x + owner.facing * 50, y: owner.y - 210, frame: 0, maxFrames: 18, color: "#facc15" });
+        this.emitEffect("dust", owner.x, owner.y - 6, "#fde047", 12);
         this.emitSound("whistle");
         this.emitSound("bark");
+        return;
+      }
+
+      if (cfg.kind === "spareParts") {
+        // Bernie: Hurls vermiculite firebrick + stove glass in a high/low arc that shatters on impact!
+        this.projectiles.push({
+          owner,
+          kind: "spareParts",
+          facing: owner.facing,
+          x: owner.x + owner.facing * (cfg.offsetX || 125),
+          y: owner.y + (cfg.offsetY || -210),
+          vx: owner.facing * (cfg.speed || 14),
+          vy: -7.8,
+          gravity: 0.42,
+          radius: cfg.radius || 28,
+          age: 0,
+          cfg
+        });
+        this.emitSound("whooshHeavy");
         return;
       }
 
@@ -1324,6 +1675,17 @@ window.FightGame = window.FightGame || {};
           }
         }
         p.age = (p.age || 0) + 1;
+
+        if (p.kind === "dogAssist" && p.age % 3 === 0) {
+          this.emitEffect("dust", p.x - (p.facing || 1) * 32, this.stage.floorY - 6, "#fde047", 3);
+        }
+        if (p.kind === "spareParts" && p.y >= this.stage.floorY - 26 && p.age > 6) {
+          this.emitEffect("block", p.x, this.stage.floorY - 20, "#e0f2fe", 18);
+          this.emitEffect("dust", p.x, this.stage.floorY - 8, "#d6d3d1", 10);
+          this.emitSound("panClang");
+          this.projectiles.splice(i, 1);
+          continue;
+        }
 
         if (p.x < -180 || p.x > this.stage.stageWidth + 180) {
           this.projectiles.splice(i, 1);

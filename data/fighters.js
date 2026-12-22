@@ -228,7 +228,7 @@ window.FightGame.DATA.FIGHTERS = [
     },
     specials: {
       projectile: {
-        name: "Blazing Firelog",
+        name: "CAD Wireframe Lock",
         inputHint: "Press [L] at 50% Meter",
         pose: "special",
         startup: 10,
@@ -237,7 +237,7 @@ window.FightGame.DATA.FIGHTERS = [
         meterCost: 50,
         meterGain: 0,
         projectile: {
-          kind: "firelog",
+          kind: "cadWireframeLock",
           speed: 16.5,
           radius: 26,
           damage: 14,
@@ -375,7 +375,7 @@ window.FightGame.DATA.FIGHTERS = [
     },
     specials: {
       projectile: {
-        name: "Nailgun Burst",
+        name: "Paslode Laser Burst",
         inputHint: "Press [L] at 50% Meter",
         pose: "special",
         startup: 9,
@@ -523,7 +523,7 @@ window.FightGame.DATA.FIGHTERS = [
     },
     specials: {
       projectile: {
-        name: "Cake Sling",
+        name: "Spare Parts Barrage",
         inputHint: "Press [L] at 50% Meter",
         pose: "special",
         startup: 9,
@@ -532,7 +532,7 @@ window.FightGame.DATA.FIGHTERS = [
         meterCost: 50,
         meterGain: 0,
         projectile: {
-          kind: "cake",
+          kind: "spareParts",
           speed: 14.5,
           radius: 22,
           damage: 14,
@@ -672,16 +672,16 @@ window.FightGame.DATA.FIGHTERS = [
     },
     specials: {
       projectile: {
-        name: "Homewares Toss",
+        name: "Cushion Counter",
         inputHint: "Press [L] at 50% Meter",
-        pose: "special",
+        pose: "parry",
         startup: 10,
         active: 4,
         recovery: 15,
         meterCost: 50,
         meterGain: 0,
         projectile: {
-          kind: "homewares",
+          kind: "cushionCounter",
           speed: 14.0,
           radius: 24,
           damage: 14,
@@ -821,7 +821,7 @@ window.FightGame.DATA.FIGHTERS = [
     },
     specials: {
       projectile: {
-        name: "Ross County Free Kick",
+        name: "Stove Rope Whip",
         inputHint: "Press [L] at 50% Meter",
         pose: "kick_high",
         startup: 9,
@@ -830,7 +830,7 @@ window.FightGame.DATA.FIGHTERS = [
         meterCost: 50,
         meterGain: 0,
         projectile: {
-          kind: "football",
+          kind: "stoveRopeWhip",
           speed: 16.5,
           radius: 22,
           damage: 15,
@@ -970,7 +970,7 @@ window.FightGame.DATA.FIGHTERS = [
     },
     specials: {
       projectile: {
-        name: "Snowboard Slash",
+        name: "Ring-Light Flash",
         inputHint: "Press [L] at 50% Meter",
         pose: "special",
         startup: 9,
@@ -979,7 +979,7 @@ window.FightGame.DATA.FIGHTERS = [
         meterCost: 50,
         meterGain: 0,
         projectile: {
-          kind: "snowboardSlash",
+          kind: "ringLightFlash",
           speed: 17.5,
           radius: 26,
           damage: 14,
@@ -1119,7 +1119,7 @@ window.FightGame.DATA.FIGHTERS = [
     },
     specials: {
       projectile: {
-        name: "Big Green Egg Sear",
+        name: "Big Green Egg Eruption",
         inputHint: "Press [L] at 50% Meter",
         pose: "special",
         startup: 10,
@@ -1128,7 +1128,7 @@ window.FightGame.DATA.FIGHTERS = [
         meterCost: 50,
         meterGain: 0,
         projectile: {
-          kind: "bbqSear",
+          kind: "bgeEruption",
           speed: 16.0,
           radius: 26,
           damage: 15,
@@ -1268,7 +1268,7 @@ window.FightGame.DATA.FIGHTERS = [
     },
     specials: {
       projectile: {
-        name: "Folding Ruler Flick",
+        name: "2-Metre Ruler Snap",
         inputHint: "Press [L] at 50% Meter",
         pose: "special",
         startup: 9,
@@ -1277,7 +1277,7 @@ window.FightGame.DATA.FIGHTERS = [
         meterCost: 50,
         meterGain: 0,
         projectile: {
-          kind: "rulerYoghurt",
+          kind: "rulerSnap",
           speed: 17.0,
           radius: 24,
           damage: 14,
@@ -1417,7 +1417,7 @@ window.FightGame.DATA.FIGHTERS = [
     },
     specials: {
       projectile: {
-        name: "Cast-Iron Heatwave",
+        name: "Barcode Stun Beam",
         inputHint: "Press [L] at 50% Meter",
         pose: "special",
         startup: 10,
@@ -1426,7 +1426,7 @@ window.FightGame.DATA.FIGHTERS = [
         meterCost: 50,
         meterGain: 0,
         projectile: {
-          kind: "stoveWave",
+          kind: "barcodeBeam",
           speed: 16.0,
           radius: 28,
           damage: 15,
@@ -1564,7 +1564,7 @@ window.FightGame.DATA.FIGHTERS = [
     },
     specials: {
       projectile: {
-        name: "Invoice Slash",
+        name: "Overdue Stamp Slam",
         inputHint: "Press [L] at 50% Meter",
         pose: "special",
         startup: 9,
@@ -1573,7 +1573,7 @@ window.FightGame.DATA.FIGHTERS = [
         meterCost: 50,
         meterGain: 0,
         projectile: {
-          kind: "invoiceSlash",
+          kind: "overdueStamp",
           speed: 17.5,
           radius: 24,
           damage: 14,
@@ -1712,7 +1712,7 @@ window.FightGame.DATA.FIGHTERS = [
     },
     specials: {
       projectile: {
-        name: "Carrot Crunch Toss",
+        name: "Zoomie Cross-Up",
         inputHint: "Press [L] at 50% Meter",
         pose: "special",
         startup: 8,
@@ -1721,7 +1721,7 @@ window.FightGame.DATA.FIGHTERS = [
         meterCost: 50,
         meterGain: 0,
         projectile: {
-          kind: "carrot",
+          kind: "zoomieCrossUp",
           speed: 17.5,
           radius: 22,
           damage: 14,

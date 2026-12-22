@@ -1,21 +1,40 @@
-// Auto-Detecting Input Manager (Keyboard + Xbox + PlayStation Gamepad support)
-// Tracks the active control scheme in real time so all on-screen prompts & layouts match!
+// Auto-Detecting Input Manager (Keyboard Presets + Xbox + PlayStation Gamepad support)
+// Tracks the active control scheme & keyboard preset in real time so all on-screen prompts match!
 window.FightGame = window.FightGame || {};
 
 (function (FG) {
-  const P1_MAP = {
+  const KB_PRESET_KEY = "bonk_kombat_kb_preset";
+
+  // Preset A: Classic PC (Default for 1P / Story / Practice)
+  const P1_CLASSIC_MAP = {
+    left: ["ArrowLeft"],
+    right: ["ArrowRight"],
+    up: ["ArrowUp"],
+    down: ["ArrowDown"],
+    block: ["Space", "ShiftLeft"],
+    punch: ["KeyA"],
+    kick: ["KeyS"],
+    lowPunch: ["KeyZ"],
+    lowKick: ["KeyX"],
+    special: ["KeyC"],
+    throwBtn: ["KeyD"],
+    interact: ["Space", "ShiftLeft"]
+  };
+
+  // Preset B: Arcade WASD (Default for 2P Local — zero collision with P2 Arrow Keys)
+  const P1_WASD_MAP = {
     left: ["KeyA"],
     right: ["KeyD"],
     up: ["KeyW"],
     down: ["KeyS"],
     block: ["Space", "ShiftLeft"],
-    punch: ["KeyI"],
-    kick: ["KeyO"],
+    punch: ["KeyU"],
+    kick: ["KeyI"],
     lowPunch: ["KeyJ"],
     lowKick: ["KeyK"],
     special: ["KeyL"],
-    throwBtn: ["KeyU"],
-    interact: ["KeyE"]
+    throwBtn: ["KeyO"],
+    interact: ["Space", "ShiftLeft"]
   };
 
   const P2_MAP = {
@@ -30,7 +49,7 @@ window.FightGame = window.FightGame || {};
     lowKick: ["Numpad2"],
     special: ["Numpad3"],
     throwBtn: ["NumpadEnter"],
-    interact: ["Numpad6", "ControlRight"]
+    interact: ["ShiftRight", "Numpad0"]
   };
 
   const ACTIONS = [
@@ -39,25 +58,55 @@ window.FightGame = window.FightGame || {};
     "special", "throwBtn", "interact"
   ];
 
-  const CONTROL_SCHEMES = {
-    keyboard: {
-      id: "keyboard",
-      name: "KEYBOARD",
+  const KEYBOARD_PRESETS = {
+    classic: {
+      id: "classic",
+      name: "KEYBOARD (CLASSIC PC)",
+      shortName: "Classic PC",
+      map: P1_CLASSIC_MAP,
+      move: "ARROW KEYS",
+      punch: "A",
+      lowPunch: "Z",
+      kick: "S",
+      lowKick: "X",
+      uppercut: "↓ + A",
+      sweep: "↓ + S",
+      throwMove: "D (or A+Z / Z+X)",
+      block: "SPACE / SHIFT",
+      parry: "TAP SPACE ON IMPACT",
+      special: "C",
+      interact: "SPACE / SHIFT",
+      confirm: "SPACE / ENTER",
+      back: "ESC",
+      pause: "ESC / P"
+    },
+    wasd: {
+      id: "wasd",
+      name: "KEYBOARD (ARCADE WASD)",
+      shortName: "Arcade WASD",
+      map: P1_WASD_MAP,
       move: "W A S D",
-      punch: "I",
+      punch: "U",
       lowPunch: "J",
-      kick: "O",
+      kick: "I",
       lowKick: "K",
-      uppercut: "S + I",
-      sweep: "S + O",
-      throwMove: "U",
+      uppercut: "S + U",
+      sweep: "S + I",
+      throwMove: "O (or U+J / J+K)",
       block: "SPACE / SHIFT",
       parry: "TAP SPACE ON IMPACT",
       special: "L",
-      interact: "E",
+      interact: "SPACE / SHIFT",
       confirm: "SPACE / J",
       back: "ESC",
       pause: "ESC / P"
+    }
+  };
+
+  const CONTROL_SCHEMES = {
+    keyboard: {
+      id: "keyboard",
+      ...KEYBOARD_PRESETS.classic
     },
     xbox: {
       id: "xbox",
@@ -73,7 +122,7 @@ window.FightGame = window.FightGame || {};
       block: "LB / RB",
       parry: "TAP LB/RB ON IMPACT",
       special: "RT",
-      interact: "RB (NEAR PROP)",
+      interact: "RB",
       confirm: "A / START",
       back: "B",
       pause: "START"
@@ -92,12 +141,20 @@ window.FightGame = window.FightGame || {};
       block: "L1 / R1",
       parry: "TAP L1/R1 ON IMPACT",
       special: "R2",
-      interact: "R1 (NEAR PROP)",
+      interact: "R1",
       confirm: "✕ / OPTIONS",
       back: "○",
       pause: "OPTIONS"
     }
   };
+
+  function loadSavedPreset() {
+    try {
+      const saved = localStorage.getItem(KB_PRESET_KEY);
+      if (saved && KEYBOARD_PRESETS[saved]) return saved;
+    } catch (_) {}
+    return "classic";
+  }
 
   function detectPadBrand(pad) {
     const id = String(pad?.id || "");
@@ -114,6 +171,9 @@ window.FightGame = window.FightGame || {};
       this.virtualState = this._emptyState();
       this.activeScheme = "keyboard";
       this.onSchemeChange = onSchemeChange || null;
+      this.twoPlayerLocal = false;
+      this.keyboardPreset = loadSavedPreset();
+      this._syncKeyboardSchemeLabels();
 
       this._onKeyDown = (e) => {
         if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
@@ -127,6 +187,34 @@ window.FightGame = window.FightGame || {};
       window.addEventListener("keyup", this._onKeyUp);
     }
 
+    _effectivePresetId() {
+      // In 2P Local keyboard matches, always use Arcade WASD for P1 so P2 can use Arrow Keys without collision
+      return this.twoPlayerLocal ? "wasd" : this.keyboardPreset;
+    }
+
+    _syncKeyboardSchemeLabels() {
+      const preset = KEYBOARD_PRESETS[this._effectivePresetId()] || KEYBOARD_PRESETS.classic;
+      Object.assign(CONTROL_SCHEMES.keyboard, preset, { id: "keyboard" });
+    }
+
+    setKeyboardPreset(presetId, persist = true) {
+      if (!KEYBOARD_PRESETS[presetId]) return;
+      this.keyboardPreset = presetId;
+      if (persist) {
+        try { localStorage.setItem(KB_PRESET_KEY, presetId); } catch (_) {}
+      }
+      this._syncKeyboardSchemeLabels();
+      if (this.onSchemeChange) this.onSchemeChange(this.activeScheme, this.getLabels());
+    }
+
+    setTwoPlayerLocal(enabled) {
+      const next = !!enabled;
+      if (this.twoPlayerLocal === next) return;
+      this.twoPlayerLocal = next;
+      this._syncKeyboardSchemeLabels();
+      if (this.onSchemeChange) this.onSchemeChange(this.activeScheme, this.getLabels());
+    }
+
     setScheme(next) {
       if (!CONTROL_SCHEMES[next] || this.activeScheme === next) return;
       this.activeScheme = next;
@@ -134,6 +222,7 @@ window.FightGame = window.FightGame || {};
     }
 
     getLabels() {
+      this._syncKeyboardSchemeLabels();
       return CONTROL_SCHEMES[this.activeScheme] || CONTROL_SCHEMES.keyboard;
     }
 
@@ -158,12 +247,18 @@ window.FightGame = window.FightGame || {};
     }
 
     _readRaw(playerIndex) {
-      const map = playerIndex === 0 ? P1_MAP : P2_MAP;
+      const p1Map = (KEYBOARD_PRESETS[this._effectivePresetId()] || KEYBOARD_PRESETS.classic).map;
+      const map = playerIndex === 0 ? p1Map : P2_MAP;
       const state = this._emptyState();
 
       for (const a of ACTIONS) {
         state[a] = map[a].some((code) => this.keys.has(code));
         if (playerIndex === 0 && this.virtualState[a]) state[a] = true;
+      }
+
+      // Keyboard Throw Chord support: A+Z or Z+X (Classic PC) / U+J or J+K (Arcade WASD)
+      if (playerIndex === 0 && ((state.punch && state.lowPunch) || (state.lowPunch && state.lowKick))) {
+        state.throwBtn = true;
       }
 
       // Gamepad support (Xbox & PlayStation standard mapping)
@@ -218,6 +313,7 @@ window.FightGame = window.FightGame || {};
     }
   }
 
+  FG.KEYBOARD_PRESETS = KEYBOARD_PRESETS;
   FG.CONTROL_SCHEMES = CONTROL_SCHEMES;
   FG.InputManager = InputManager;
 })(window.FightGame);

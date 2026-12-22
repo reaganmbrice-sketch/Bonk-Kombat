@@ -112,8 +112,11 @@ window.FightGame = window.FightGame || {};
           for (const [pose, src] of Object.entries(f.sprites.poses)) {
             this.load(`fighter:${f.id}:${pose}`, src);
           }
-          // Preload Ultimate Form + Sheet C animated idle, true crouch & flying jump-kick poses
-          for (const extra of ["ultimate", "idle_2", "idle_3", "crouch_block", "crouch_punch", "crouch_kick", "jump_kick"]) {
+          // Preload Ultimate Form + Sheet C & Sheet D animated poses for every fighter
+          for (const extra of [
+            "ultimate", "idle_2", "idle_3", "crouch_block", "crouch_punch", "crouch_kick", "jump_kick",
+            "grab", "throw_hoist", "throw_slam", "grabbed", "dizzy", "parry"
+          ]) {
             this.load(`fighter:${f.id}:${extra}`, `assets/fighters/${f.id}/${extra}.png`);
           }
         }
@@ -146,6 +149,10 @@ window.FightGame = window.FightGame || {};
       this.load("prop:framing_nail", "assets/props/framing_nail.png");
       this.load("prop:ice_block", "assets/props/ice_block.png");
       this.load("prop:clearance_stamp", "assets/props/clearance_stamp.png");
+      this.load("prop:stove_rope_whip", "assets/props/stove_rope_whip.png");
+      this.load("prop:spare_parts_barrage", "assets/props/spare_parts_barrage.png");
+      this.load("prop:overdue_stamp", "assets/props/overdue_stamp.png");
+      this.load("prop:barcode_scanner", "assets/props/barcode_scanner.png");
       // Preload photorealistic blood & impact VFX decals
       this.load("vfx:blood_burst", "assets/vfx/blood_burst.png");
       this.load("vfx:blood_spray", "assets/vfx/blood_spray.png");

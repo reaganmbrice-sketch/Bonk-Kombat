@@ -65,6 +65,16 @@ window.FightGame = window.FightGame || {};
     document.querySelectorAll(".scheme-tab").forEach((t) => {
       t.classList.toggle("active", t.dataset.scheme === sc.id);
     });
+    const kbBar = $("kb-preset-bar");
+    if (kbBar) {
+      kbBar.classList.toggle("hidden", sc.id !== "keyboard");
+      const activePreset = input._effectivePresetId ? input._effectivePresetId() : "classic";
+      kbBar.querySelectorAll(".kb-preset-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.preset === activePreset);
+      });
+    }
+    const abChk = $("toggle-autoblock");
+    if (abChk) abChk.checked = !!FG.autoBlockBack;
     const activeName = input.getLabels().name;
     $("detected-scheme-badge").textContent = `ACTIVE: ${activeName}`;
 
@@ -1082,6 +1092,7 @@ window.FightGame = window.FightGame || {};
       showScreen("FIGHT");
       $("post-match-bar").classList.add("hidden");
       $("practice-bar").classList.toggle("hidden", mode !== "PRACTICE");
+      input.setTwoPlayerLocal(engMode === "2p");
       input.clearBuffers();
       engine.practiceDummy = $("dummy-mode").value;
       engine.startMatch(f1, f2, stage, { mode: engMode, difficulty, stageMood });
@@ -1577,6 +1588,29 @@ window.FightGame = window.FightGame || {};
       sound.play("whoosh");
     };
   });
+  document.querySelectorAll(".kb-preset-btn").forEach((btn) => {
+    btn.onclick = () => {
+      input.setTwoPlayerLocal(false);
+      input.setKeyboardPreset(btn.dataset.preset, true);
+      renderControlsModal("keyboard");
+      sound.play("whoosh");
+    };
+  });
+  const autoBlockEl = $("toggle-autoblock");
+  const AUTOBLOCK_KEY = "bonk_kombat_autoblock";
+  try {
+    FG.autoBlockBack = localStorage.getItem(AUTOBLOCK_KEY) === "1";
+  } catch (_) {
+    FG.autoBlockBack = false;
+  }
+  if (autoBlockEl) {
+    autoBlockEl.checked = !!FG.autoBlockBack;
+    autoBlockEl.onchange = () => {
+      FG.autoBlockBack = !!autoBlockEl.checked;
+      try { localStorage.setItem(AUTOBLOCK_KEY, FG.autoBlockBack ? "1" : "0"); } catch (_) {}
+      sound.play("whoosh");
+    };
+  }
 
   $("btn-save-score").onclick = () => {
     if (lastSavedMatchScore) return;
@@ -1917,6 +1951,9 @@ window.FightGame = window.FightGame || {};
   };
   window.addEventListener("click", tryAutoFullscreen, { once: true });
 
+  if ($("title-version-badge") && FG.VERSION) {
+    $("title-version-badge").textContent = FG.VERSION;
+  }
   applyControlSchemeUI(input.activeScheme);
   setModeByIndex(0);
   showScreen("TITLE");

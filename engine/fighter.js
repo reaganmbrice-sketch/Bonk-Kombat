@@ -35,6 +35,10 @@ window.FightGame = window.FightGame || {};
       this.hitFlash = 0;
       this.invulnFrames = 0;
       this.parryWindow = 0;
+      this.parryPoseFrames = 0;
+      this.superArmorHits = 0;
+      this.cushionCounterFrames = 0;
+      this.auditedFrames = 0;
       this.ultimateAuraFrames = 0;
       this.ultimateAuraColor = "#facc15";
       this.comboCount = 0;
@@ -110,6 +114,9 @@ window.FightGame = window.FightGame || {};
       if (this.squashFrames > 0) this.squashFrames--;
       if (this.invulnFrames > 0) this.invulnFrames--;
       if (this.parryWindow > 0) this.parryWindow--;
+      if (this.parryPoseFrames > 0) this.parryPoseFrames--;
+      if (this.cushionCounterFrames > 0) this.cushionCounterFrames--;
+      if (this.auditedFrames > 0) this.auditedFrames--;
       if (this.ultimateAuraFrames > 0) this.ultimateAuraFrames--;
       if (this.lastTapTimer > 0) this.lastTapTimer--;
       if (this.dashFrames > 0) {
@@ -141,10 +148,14 @@ window.FightGame = window.FightGame || {};
       if (this.state === "dead" || this.state === "victory" || this.state === "dizzy") {
         this.vx *= 0.8;
         this._applyPhysics(game.stage.stageWidth);
-        if (this.state === "dizzy") this.pose = "hit";
+        if (this.state === "dizzy") this.pose = "dizzy";
         else if (this.state === "dead") this.pose = "ko";
         else this.pose = "idle";
         return;
+      }
+
+      if (this.state === "throw_active" || this.state === "grabbed") {
+        return; // Choreographed 24-frame throw handled directly by GameEngine._stepThrow()
       }
 
       if (this.state === "fatality") {
@@ -328,6 +339,7 @@ window.FightGame = window.FightGame || {};
 
         // Special behaviors on active frame
         if (this.state === "special") {
+          if (this.stateFrame > m.startup + 2) this.superArmorHits = 0;
           if (m.projectile && !this.projectileFired && this.stateFrame === m.startup) {
             this.projectileFired = true;
             const k = m.projectile.kind;
@@ -335,6 +347,12 @@ window.FightGame = window.FightGame || {};
               game.spawnNailBurst(this, m.projectile, m.isSuper ? 10 : 3, !!m.isSuper);
             } else if (k === "forceLightning" || k === "stockTakeLaser" || k === "cloudSyncDrain") {
               game.spawnForceLightning(this, opponent, m.projectile, k);
+            } else if (
+              k === "stoveRopeWhip" || k === "cadWireframeLock" || k === "cushionCounter" ||
+              k === "ringLightFlash" || k === "bgeEruption" || k === "rulerSnap" ||
+              k === "barcodeBeam" || k === "overdueStamp" || k === "zoomieCrossUp"
+            ) {
+              game.triggerJobSpecial(this, opponent, m.projectile, k);
             } else if (
               k === "cakeVolley" ||
               k === "homewaresVolley" ||
@@ -449,7 +467,7 @@ window.FightGame = window.FightGame || {};
         this.fatalityHoldFrames = 0;
       }
 
-      // Single-button Meter-Driven Special / Super (50% = Special, 100% = Ultimate Super!)
+      // Single-button Meter-Driven Special / Super (50% = Special with 1-Hit Armor, 100% = Ultimate with Startup Invincibility!)
       if (game.phase !== "FINISH_HIM" && input.pressed.special) {
         const sp = this.def.specials.projectile;
         if (this.meter >= 100) {
@@ -460,21 +478,32 @@ window.FightGame = window.FightGame || {};
             game.spawnCallout(`+${superMove.healSelf} HP TREAT!`, this.x, this.y - 255, "#4ade80");
             game.emitSound("bark");
           }
+          // Full startup invincibility so nobody can jab you out of a 100% Ultimate (still blockable for SUPER GUARD!)
+          this.invulnFrames = Math.max(this.invulnFrames, (superMove.startup || 10) + 4);
           game.triggerSuperFlash(this, superMove);
           this.startMove(superMove, "special", game);
           return;
         } else if (this.meter >= 50) {
           this.meter -= 50;
+          // 1-Hit Super Armor during 50% Medium Special startup!
+          this.superArmorHits = 1;
           this.startMove(sp, "special", game);
           return;
         }
       }
 
-      // Dedicated Block button (Space / Shift / LB / RB) — Tap on impact = JUST PARRY COUNTER!
+      const holdingForward = (this.facing === 1 && input.held.right) || (this.facing === -1 && input.held.left);
+      const holdingBack = (this.facing === 1 && input.held.left) || (this.facing === -1 && input.held.right);
+
+      // Dedicated Block button (Space / Shift / LB / RB) OR optional Hold-Back Auto-Block (mobile casual toggle)
       if (input.pressed.block) {
         this.parryWindow = 10;
       }
-      if (input.held.block) {
+      const oppThreat =
+        (opponent && (opponent.state === "attack" || opponent.state === "special") && Math.abs(opponent.x - this.x) < 280) ||
+        (game.projectiles && game.projectiles.some((p) => p.owner !== this && Math.abs(p.x - this.x) < 260));
+      const autoBackBlock = !!(FG.autoBlockBack && this.slot === 0 && holdingBack && oppThreat);
+      if (input.held.block || autoBackBlock) {
         this.state = "block";
         this._crouchBlock = !!input.held.down;
         this.pose = "block";
@@ -483,9 +512,6 @@ window.FightGame = window.FightGame || {};
         return;
       }
       this._crouchBlock = false;
-
-      const holdingForward = (this.facing === 1 && input.held.right) || (this.facing === -1 && input.held.left);
-      const holdingBack = (this.facing === 1 && input.held.left) || (this.facing === -1 && input.held.right);
 
       // Discoverable Dash Command Moves!
       // Double-Tap Forward + High Punch = Fighter's Unique Signature Dash Strike!
@@ -660,6 +686,18 @@ window.FightGame = window.FightGame || {};
         return { blocked: false, hit: false };
       }
 
+      // Deborah's Cushion Counter (50% Special auto-parry stance!)
+      if (this.cushionCounterFrames > 0 && move.type !== "unblockable") {
+        this.cushionCounterFrames = 0;
+        this.invulnFrames = 14;
+        this.parryPoseFrames = 16;
+        this.state = "idle";
+        this.pose = "parry";
+        this.currentMove = null;
+        if (game && game.triggerCushionCounter) game.triggerCushionCounter(this);
+        return { blocked: true, parried: true, hit: true };
+      }
+
       // Check block (standing block blocks high/mid/overhead; crouch block blocks low/mid)
       const isBlocking = this.state === "block" && move.type !== "unblockable";
       const blockWorks =
@@ -671,8 +709,9 @@ window.FightGame = window.FightGame || {};
         // JUST PARRY / COUNTER! Tapped Block within ~0.16s of impact -> 0 chip, +18% meter, instant recovery!
         if (this.parryWindow > 0) {
           this.parryWindow = 0;
+          this.parryPoseFrames = 15;
           this.state = "idle";
-          this.pose = "block";
+          this.pose = "parry";
           this.stunFrames = 0;
           this.invulnFrames = 10;
           this.vx = 0;
@@ -688,6 +727,23 @@ window.FightGame = window.FightGame || {};
         this.vx = attackerFacing * ((move.knockback || 6) * 0.55);
         this.meter = Math.min(100, this.meter + 14); // Rewarding defense builds meter fast!
         return { blocked: true, parried: false, hit: true };
+      }
+
+      // 1-Hit Super Armor during 50% Medium Special startup (50% dmg, white flash + metallic thud, no flinch!)
+      if (this.superArmorHits > 0 && move.type !== "unblockable") {
+        this.superArmorHits--;
+        const defScale = this.stats.defenseScale || 1.0;
+        const dmg = Math.max(1, Math.round((move.damage || 8) * (damageScale || 1) * defScale * 0.5));
+        const minHp = game.mode === "PRACTICE" && game.phase === "FIGHT" ? 1 : 0;
+        this.health = Math.max(minHp, this.health - dmg);
+        if (dmg > 0) this.tookDamageThisRound = true;
+        this.hitFlash = 9;
+        if (game) {
+          game.emitSound("panClang");
+          game.emitEffect("block", this.x, this.y - 165, "#f8fafc", 16);
+          game.spawnCallout("SUPER ARMOR!", this.x, this.y - 275, "#e2e8f0");
+        }
+        return { blocked: false, hit: true, armored: true, damage: dmg };
       }
 
       // Clean hit (scaled by attacker's ATK and defender's DEF!)

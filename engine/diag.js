@@ -1,6 +1,7 @@
 // Lightweight Ring-Buffer Diagnostic Logger (Inputs + Game State + Announcer + Errors)
 // Press F9 anytime or click "SAVE DIAGNOSTIC LOG" in the Pause menu to download a .txt report.
 window.FightGame = window.FightGame || {};
+window.FightGame.VERSION = "v1.0.0";
 
 (function (FG) {
   const MAX_ENTRIES = 1500;
@@ -76,8 +77,9 @@ window.FightGame = window.FightGame || {};
             `P${f.slot + 1}=${f.def.name}(hp:${Math.round(f.health)}/${f.maxHealth}, meter:${Math.round(f.meter)}, state:${f.state}, pose:${f.pose}, flow:${f.flowStep}, x:${Math.round(f.x)}, y:${Math.round(f.y)})`
         )
         .join(" | ");
+      const diffLabel = eng.difficulty || (eng.ai && eng.ai.difficulty) || "unknown";
       return [
-        `Mode=${eng.mode} Diff=${eng.difficulty} Stage=${eng.stage ? eng.stage.id : "none"} Round=${eng.round}`,
+        `Version=${FG.VERSION || "v1.0.0"} Mode=${eng.mode} Diff=${diffLabel} Stage=${eng.stage ? eng.stage.id : "none"} Round=${eng.round}`,
         `Phase=${eng.phase} PhaseTimer=${eng.phaseTimer} FinishLock=${eng.finishLockFrames} Wins=[${eng.wins.join(",")}] FinishWinner=${eng.finishWinnerSlot} FinishLoser=${eng.finishLoserSlot}`,
         `Fighters: ${fStr}`,
         `Projectiles=${eng.projectiles ? eng.projectiles.length : 0} Hitstop=${eng.hitstop} Paused=${eng.paused}`
@@ -87,7 +89,7 @@ window.FightGame = window.FightGame || {};
     dump() {
       const header = [
         "==================================================",
-        "BONK KOMBAT — DIAGNOSTIC LOG",
+        `BONK KOMBAT (${FG.VERSION || "v1.0.0"}) — DIAGNOSTIC LOG`,
         `Exported: ${new Date().toISOString()}`,
         `Entries:  ${this.entries.length} (max ${MAX_ENTRIES})`,
         "--- CURRENT GAME SNAPSHOT ---",

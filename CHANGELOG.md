@@ -1,0 +1,32 @@
+# BONK KOMBAT — Changelog
+
+## v1.0.0 (2026-12-22) — Phase 2: Combat Depth, Sheet D & Control Ergonomics
+### Sheet D Animations & Assets
+- Added **72 height-normalized Sheet D poses** (`grab`, `throw_hoist`, `throw_slam`, `grabbed`, `dizzy`, `parry`) for all 12 fighters.
+- Added **Bella's `ultimate.png`** glowing golden super form (all 12 fighters now have custom Ultimates).
+- Added 4 photorealistic Phase 2 props: `stove_rope_whip.png`, `spare_parts_barrage.png`, `overdue_stamp.png`, and `barcode_scanner.png`.
+
+### Combat Feel & Choreographed Throws
+- **100% Ultimates:** Added full startup invincibility (`invulnFrames = startup + 4`) while keeping Ultimates blockable so `SUPER GUARD!` rewards remain intact.
+- **50% Medium Specials:** Added 1-hit Super Armor during startup (absorbs 1 hit at 50% damage with white armor flash & metallic thud without interrupting the move).
+- **Choreographed 24-Frame Throws + Throw Tech:** Unblockable against standing/blocking opponents, whiffs over crouching (non-blocking) opponents for duck-punish Uppercuts, includes an **8-frame Throw Tech (`THROW BREAK!`) window**, and animates through `grab` → `throw_hoist` → `throw_slam` + `grabbed`.
+- **Dedicated Dizzy & Parry Poses:** Wired `dizzy.png` during `FINISH HIM/HER!` and `parry.png` on Just-Parries and Deborah's Cushion Counter.
+
+### 12 Job-Role-Specific 50% Specials
+- **Neil:** *Stove Rope Whip* (braided rope lasso that yanks the opponent in stunned for a free uppercut).
+- **Bernie:** *Spare Parts Barrage* (vermiculite firebrick + stove glass high/low arc shattering on impact).
+- **Reagan:** *CAD Wireframe Lock* (mid-range cyan SketchUp bounding-box trap with electric zap).
+- **Chris:** *Hera & Bear Sic 'Em!* (upgraded with dust trails, bark shockwave ring, and 1-hit armor).
+- **Bob:** *Paslode Laser Burst* (3-nail burst with red laser sightline, muzzle flash, and ricochet sparks).
+- **Deborah:** *Cushion Counter* (homewares auto-parry stance that blasts attackers back in feathers & cushions).
+- **Alex:** *Ring-Light Flash* (close/mid-range blinding YouTube ring-light strobe stagger).
+- **Fraser:** *Big Green Egg Eruption* (ground-level glowing green/orange BBQ coal column beneath the opponent).
+- **Olaf:** *2-Metre Ruler Snap* (mechanical zigzag unfolding wooden ruler whip with yoghurt splat tip).
+- **Andrew:** *Barcode Stun Beam* (sweeping red stock-scanner laser stamping `AUDITED` with stun).
+- **Emma:** *Overdue Stamp Slam* (mid-range crimson stamp slam draining 15% opponent meter).
+- **Bella:** *Zoomie Cross-Up* (lightning-fast low dash streaking *through* the opponent to switch sides).
+
+### Controls, Ergonomics & Hygiene
+- Re-engineered mobile touch layout: moved `GUARD / PARRY` to the lower-inner thumb slot beside `LP / LK`, moved `THROW` & `SPECIAL` to the upper arc, and added an optional **Hold Back to Auto-Block** toggle (`localStorage`).
+- Added **Keyboard Control Presets** (`Classic PC` default for 1P/Story/Practice vs `Arcade WASD` default for 2P Local), switchable in the Controls modal with live-updated on-screen hints.
+- Added `window.FightGame.VERSION = "v1.0.0"`, Title Screen version badge, F9 diagnostic version stamping, fixed `this.difficulty` logging and `M.jumpHighKick` typo, and removed duplicate/dead code.

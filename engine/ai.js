@@ -323,15 +323,25 @@ window.FightGame = window.FightGame || {};
         return { held, pressed };
       }
 
-      // 8) PROACTIVE 100% ULTIMATE & 50% SPECIAL USAGE
+      // 8) PROACTIVE 100% ULTIMATE & 50% JOB-ROLE SPECIAL USAGE (range-aware!)
       if (opponent.state !== "knockdown" && opponent.invulnFrames === 0) {
         if (self.meter >= 100 && dist > 130 && dist < 560 && Math.random() < this.profile.ultimateChance) {
           pressed.special = true;
           return { held, pressed };
         }
-        if (self.meter >= 50 && self.meter < 100 && dist >= 195 && Math.random() < this.profile.specialChance) {
-          pressed.special = true;
-          return { held, pressed };
+        if (self.meter >= 50 && self.meter < 100) {
+          const spKind = self.def.specials?.projectile?.projectile?.kind || "";
+          const isCloseSp = spKind === "cushionCounter" || spKind === "ringLightFlash" || spKind === "overdueStamp";
+          const isMidSp = spKind === "stoveRopeWhip" || spKind === "rulerSnap" || spKind === "zoomieCrossUp" || spKind === "cadWireframeLock" || spKind === "bgeEruption";
+          const inRange = isCloseSp
+            ? (spKind === "cushionCounter" ? (oppAttacking && dist < 210) : dist >= 105 && dist <= 290)
+            : isMidSp
+              ? dist >= 155 && dist <= 420
+              : dist >= 195;
+          if (inRange && Math.random() < this.profile.specialChance * (spKind === "cushionCounter" ? 2.8 : 1.15)) {
+            pressed.special = true;
+            return { held, pressed };
+          }
         }
       }
 
