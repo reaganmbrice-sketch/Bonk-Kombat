@@ -182,6 +182,8 @@ window.FightGame = window.FightGame || {};
       $("btn-save-score").disabled = false;
       $("btn-save-score").textContent = "SAVE SCORE";
       if (mode === "STORY" && activeStory) {
+        // Hide FIGHTER SELECT on Story post-match so players always proceed to Next Stage / Ending / Run Summary & High Score Initials!
+        $("btn-select-return").classList.add("hidden");
         if (storyPlayerWon) {
           const isFinal = storyStep + 1 >= activeStory.stages.length;
           $("post-match-title").textContent = isFinal ? "FINAL BOSS DEFEATED!" : `STAGE ${storyStep + 1} CLEARED!`;
@@ -191,6 +193,7 @@ window.FightGame = window.FightGame || {};
           $("btn-rematch").textContent = "RUN SUMMARY →";
         }
       } else {
+        $("btn-select-return").classList.remove("hidden");
         $("post-match-title").textContent = `${winner.def.name} WINS THE MATCH`;
         $("btn-rematch").textContent = "REMATCH";
       }
