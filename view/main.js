@@ -157,6 +157,7 @@ window.FightGame = window.FightGame || {};
       sound.announceWinner(winner.def.name, flawless, true);
     },
     onMatchEnd: (winner) => {
+      postMatchLockUntil = performance.now() + 1200;
       storyPlayerWon = winner.slot === 0;
       if (!sound.isAnnouncing()) sound.announceWinner(winner.def.name, false, true);
       $("post-match-bar").classList.remove("hidden");
@@ -1108,7 +1109,9 @@ window.FightGame = window.FightGame || {};
     });
   }
 
+  let postMatchLockUntil = 0;
   function handlePostMatchPrimary() {
+    if (performance.now() < postMatchLockUntil) return;
     if (mode === "ONLINE" && netplay.connected && lastOnlineMatchPayload) {
       if (netplay.role === "host") {
         const nextPayload = {
