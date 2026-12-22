@@ -6,7 +6,7 @@ window.FightGame = window.FightGame || {};
 
   const MODES = ["STORY", "1P", "2P", "PRACTICE"];
   const DIFFS = ["easy", "medium", "hard"];
-  const SCORE_KEY = "bonk_kombat_highscores_v1";
+  const SCORE_KEY = "bonk_kombat_highscores_v2";
   let modeIdx = 0;
   let diffIdx = 1;
   let titleRowFocus = 0; // 0 = mode pills, 1 = difficulty pills (when 1P selected)
@@ -310,11 +310,13 @@ window.FightGame = window.FightGame || {};
     const scores = loadScores();
     const el = $("title-highscore-ticker");
     if (!el) return;
+    const fighterCount = FG.DATA.FIGHTERS.length;
+    const arenaCount = FG.DATA.STAGES.length;
     if (scores.length > 0) {
       const top = scores[0];
-      el.textContent = `👑 #1 HIGH SCORE: ${top.score.toLocaleString()} — ${top.name} (${top.fighter}) · 11 FIGHTERS · 6 ARENAS`;
+      el.textContent = `👑 #1 HIGH SCORE: ${top.score.toLocaleString()} — ${top.name} (${top.fighter}) · ${fighterCount} FIGHTERS · ${arenaCount} ARENAS`;
     } else {
-      el.textContent = "HIGHLAND SHOWROOM EDITION · 11 FIGHTERS · 6 ARENAS · CLAIM #1 HIGH SCORE!";
+      el.textContent = `HIGHLAND SHOWROOM EDITION · ${fighterCount} FIGHTERS · ${arenaCount} ARENAS · CLAIM #1 HIGH SCORE!`;
     }
   }
 
