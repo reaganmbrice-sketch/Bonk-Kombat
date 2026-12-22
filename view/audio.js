@@ -860,6 +860,11 @@ window.FightGame = window.FightGame || {};
           this._metallicRing(ctx, now, 138, 1.35, 0.28, true);
           this._announceClip("challenger_entered", "A contestant has entered the arena!");
           break;
+        case "newFighterUnlocked":
+          this._tone(ctx, now, 92, 68, 1.35, "sine", 0.42);
+          this._metallicRing(ctx, now, 138, 1.45, 0.32, true);
+          this._announceClip("new_fighter_unlocked", "New fighter unlocked!");
+          break;
         case "fatality":
           this._tone(ctx, now, 72, 34, 1.25, "sawtooth", 0.32);
           this._metallicRing(ctx, now, 98, 1.2, 0.28, true);

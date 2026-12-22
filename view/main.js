@@ -896,7 +896,8 @@ window.FightGame = window.FightGame || {};
 
     const grid = $("portrait-grid");
     grid.innerHTML = "";
-    fighters.forEach((f, idx) => {
+
+    const buildFighterTile = (f, idx) => {
       const lockedSecret = f.secret && !isFighterUnlocked(f.id);
       const tile = document.createElement("button");
       tile.className = `portrait-tile${lockedSecret ? " is-locked-secret" : ""}`;
@@ -962,8 +963,74 @@ window.FightGame = window.FightGame || {};
         }
         renderFighterSelect();
       };
-      grid.appendChild(tile);
+      return tile;
+    };
+
+    const buildRandomTile = () => {
+      const tile = document.createElement("button");
+      tile.type = "button";
+      tile.className = "portrait-tile is-random-tile";
+      tile.title = "Pick a Random Fighter";
+      tile.innerHTML =
+        `<img src="assets/ui/mystery_emblem.png" alt="Random Fighter" class="mystery-tile-img" />` +
+        `<span class="random-tile-badge">RANDOM</span>`;
+      tile.onclick = () => {
+        const unlockedIndices = fighters
+          .map((f, i) => (!f.secret || isFighterUnlocked(f.id) ? i : -1))
+          .filter((i) => i >= 0);
+        if (!unlockedIndices.length) return;
+        const pickRandom = (excludeIdx) => {
+          const pool = unlockedIndices.length > 1 ? unlockedIndices.filter((i) => i !== excludeIdx) : unlockedIndices;
+          return pool[Math.floor(Math.random() * pool.length)];
+        };
+        if (mode === "ONLINE") {
+          if (netplay.role === "host" && !p1Locked) {
+            selectedP1 = pickRandom(selectedP1);
+            netplay.sendLobby({ slot: 0, idx: selectedP1, locked: false });
+          } else if (netplay.role === "guest" && !p2Locked) {
+            selectedP2 = pickRandom(selectedP2);
+            netplay.sendLobby({ slot: 1, idx: selectedP2, locked: false });
+          }
+        } else if (mode === "STORY") {
+          selectedP1 = pickRandom(selectedP1);
+          p1Locked = false;
+        } else if (!p1Locked) {
+          selectedP1 = pickRandom(selectedP1);
+        } else if (!p2Locked) {
+          selectedP2 = pickRandom(selectedP2);
+        } else {
+          p2Locked = false;
+          selectedP2 = pickRandom(selectedP2);
+        }
+        sound.play("whoosh");
+        renderFighterSelect();
+      };
+      return tile;
+    };
+
+    // Symmetric 4 - 5 - 4 arcade grid (12 fighters + center RANDOM '?' tile = 13 tiles!)
+    const row1 = document.createElement("div");
+    row1.className = "portrait-row";
+    const row2 = document.createElement("div");
+    row2.className = "portrait-row";
+    const row3 = document.createElement("div");
+    row3.className = "portrait-row";
+
+    fighters.forEach((f, idx) => {
+      const tile = buildFighterTile(f, idx);
+      if (idx < 4) row1.appendChild(tile);
+      else if (idx < 6) row2.appendChild(tile);
+      else if (idx === 6) {
+        row2.appendChild(buildRandomTile());
+        row2.appendChild(tile);
+      } else if (idx < 8) row2.appendChild(tile);
+      else row3.appendChild(tile);
     });
+    if (fighters.length <= 6) row2.appendChild(buildRandomTile());
+
+    grid.appendChild(row1);
+    grid.appendChild(row2);
+    grid.appendChild(row3);
 
     const hint = $("select-status-hint");
     const contBtn = $("btn-to-arena");
@@ -1103,6 +1170,14 @@ window.FightGame = window.FightGame || {};
     const rank = scores.findIndex((s) => s.name === tag && s.score === storyTotalScore) + 1;
     $("arcade-rank-feedback").textContent = rank > 0 ? `🏆 RANK #${rank} ON THE HIGH SCORES!` : "SCORE RECORDED!";
     sound.play("cashRegister");
+    if (pendingUnlockReveal) {
+      pendingUnlockReveal = false;
+      setTimeout(() => {
+        showBanner("NEW FIGHTER UNLOCKED!", "BELLA HAS JOINED THE ROSTER!", 220);
+        sound.play("newFighterUnlocked");
+        setTimeout(() => sound.play("bark"), 550);
+      }, 650);
+    }
   }
 
   function renderArcadeSummary() {
@@ -1176,6 +1251,7 @@ window.FightGame = window.FightGame || {};
   }
 
   let postMatchLockUntil = 0;
+  let pendingUnlockReveal = false;
   function handlePostMatchPrimary() {
     if (performance.now() < postMatchLockUntil) return;
     if (mode === "ONLINE" && netplay.connected && lastOnlineMatchPayload) {
@@ -1199,13 +1275,9 @@ window.FightGame = window.FightGame || {};
           showScreen("STORY_CARD");
         } else {
           // Beat Story Mode -> Permanently unlock Secret Fighter BELLA on this device!
-          const newlyUnlocked = unlockFighter("bella");
+          // Celebrate with "NEW FIGHTER UNLOCKED!" right after they enter their High Score initials!
+          pendingUnlockReveal = unlockFighter("bella");
           showScreen("ENDING");
-          if (newlyUnlocked) {
-            showBanner("SECRET FIGHTER UNLOCKED!", "BELLA HAS JOINED THE ROSTER!", 220);
-            sound.play("gong");
-            sound.play("bark");
-          }
         }
       } else {
         // True Arcade Permadeath: No Retry Stage — straight to Tower Summary & Initials!
@@ -1385,7 +1457,7 @@ window.FightGame = window.FightGame || {};
       return (curIdx + delta + len) % len;
     }
     // Visual spatial up/down navigation based on actual rendered tile positions (works for 4-4-3, 3-3-3-2, etc.!)
-    const tiles = Array.from(document.querySelectorAll("#portrait-grid .portrait-tile"));
+    const tiles = Array.from(document.querySelectorAll("#portrait-grid .portrait-tile:not(.is-random-tile)"));
     if (tiles.length === len && tiles[curIdx]) {
       const rects = tiles.map((el, idx) => {
         const r = el.getBoundingClientRect();
