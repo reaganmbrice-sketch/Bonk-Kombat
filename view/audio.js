@@ -826,6 +826,61 @@ window.FightGame = window.FightGame || {};
         "assets/audio/sfx/body_fall_1.mp3", "assets/audio/sfx/body_fall_2.mp3"
       ];
       for (const u of foleyUrls) this._loadBuffer(u);
+      // Optional TTS cameo/callout clips — add clip names here once generated in assets/audio/announcer/
+      // (avoids 404 console spam until bonktastic.wav, counter.wav, wall_bounce.wav, anti_air.wav exist)
+      this._optionalAnnouncerClips = new Set([]);
+      for (const name of this._optionalAnnouncerClips) {
+        this._loadBuffer(`assets/audio/announcer/${name}.wav`);
+      }
+    }
+
+    playOptionalClip(name) {
+      if (this.muted || !this.ctx || !this.master) return false;
+      const url = `assets/audio/announcer/${name}.wav`;
+      const buf = this._buffers.get(url);
+      if (!buf) return false;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const g = this.ctx.createGain();
+      g.gain.value = 1.0;
+      src.connect(g);
+      g.connect(this.master);
+      src.start();
+      return true;
+    }
+
+    playBonktastic() {
+      if (this.muted || !this.ctx || !this.master) return;
+      if (this.playOptionalClip("bonktastic")) return;
+      // Snappy cheeky Web Audio arcade cameo stinger (upward pitch chirp + bright chime)
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(1180, now + 0.11);
+      osc.frequency.exponentialRampToValueAtTime(980, now + 0.17);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.28, now + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.23);
+
+      // Bright harmonic sparkle chime
+      const chime = this.ctx.createOscillator();
+      const cg = this.ctx.createGain();
+      chime.type = "sine";
+      chime.frequency.setValueAtTime(1568, now + 0.08);
+      chime.frequency.exponentialRampToValueAtTime(2093, now + 0.24);
+      cg.gain.setValueAtTime(0.001, now + 0.08);
+      cg.gain.linearRampToValueAtTime(0.18, now + 0.11);
+      cg.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+      chime.connect(cg);
+      cg.connect(this.master);
+      chime.start(now + 0.08);
+      chime.stop(now + 0.35);
     }
 
     _playFoley(groupKey, urls, gainVal = 0.9, pitchMin = 0.94, pitchMax = 1.06) {

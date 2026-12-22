@@ -101,6 +101,8 @@ window.FightGame = window.FightGame || {};
     }
     const abChk = $("toggle-autoblock");
     if (abChk) abChk.checked = !!FG.autoBlockBack;
+    const crtChk = $("toggle-crt");
+    if (crtChk) crtChk.checked = !!FG.crtScanlines;
     const activeName = input.getLabels().name;
     $("detected-scheme-badge").textContent = `ACTIVE: ${activeName}`;
 
@@ -155,6 +157,8 @@ window.FightGame = window.FightGame || {};
         sound.playVoice(fighter.slot, fighter.def.voice.type, kind, fighter.def.voice.pitch || 1.0);
       }
     },
+    onOptionalClip: (clipName) => sound.playOptionalClip(clipName),
+    onToasty: () => triggerBonktasticCameo(),
     onEffect: (type, x, y, color, count) => renderer.spawnEffect(type, x, y, color, count),
     onBanner: (title, subtitle, duration) => showBanner(title, subtitle, duration),
     onHudUpdate: (eng) => {
@@ -610,6 +614,9 @@ window.FightGame = window.FightGame || {};
       assets.pauseAllVideos();
       $("post-match-bar").classList.add("hidden");
       $("announcer-banner").classList.add("hidden");
+      if (bonktasticTimer) { clearTimeout(bonktasticTimer); bonktasticTimer = null; }
+      const cameoEl = $("bonktastic-cameo");
+      if (cameoEl) { cameoEl.classList.remove("active"); cameoEl.classList.add("hidden"); }
       if (next === "TITLE" || next === "FIGHTER_SELECT" || next === "ARENA_SELECT" || next === "STORY_CARD") {
         if (sound.ctx) sound.startStageMusic("title");
       } else if (next === "ENDING" || next === "ARCADE_SUMMARY") {
@@ -642,10 +649,42 @@ window.FightGame = window.FightGame || {};
     }
   }
 
+  let bonktasticTimer = null;
+  function triggerBonktasticCameo() {
+    const cameoEl = $("bonktastic-cameo");
+    const imgEl = $("bonktastic-portrait");
+    if (!cameoEl || !imgEl) return;
+    const activeIds = new Set((engine.fighters || []).map((f) => f?.def?.id).filter(Boolean));
+    const pool = FG.DATA.FIGHTERS.filter(
+      (f) => !activeIds.has(f.id) && (!f.secret || isFighterUnlocked(f.id))
+    );
+    if (!pool.length) return;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const cached = assets.getPortrait ? assets.getPortrait(pick.id) : null;
+    imgEl.src = cached ? cached.src : pick.portrait;
+    if (bonktasticTimer) clearTimeout(bonktasticTimer);
+    cameoEl.classList.remove("hidden", "active");
+    void cameoEl.offsetWidth;
+    cameoEl.classList.add("active");
+    sound.playBonktastic();
+    bonktasticTimer = setTimeout(() => {
+      cameoEl.classList.remove("active");
+      cameoEl.classList.add("hidden");
+      bonktasticTimer = null;
+    }, 950);
+  }
+
   function showBanner(title, subtitle, duration = 60) {
     $("banner-title").textContent = title;
     $("banner-sub").textContent = subtitle || "";
-    $("announcer-banner").classList.remove("hidden");
+    const bannerEl = $("announcer-banner");
+    bannerEl.classList.remove("hidden");
+    const plate = bannerEl.querySelector(".banner-plate-box");
+    if (plate) {
+      plate.classList.remove("slam");
+      void plate.offsetWidth;
+      plate.classList.add("slam");
+    }
     bannerTimer = duration;
   }
 
@@ -668,14 +707,18 @@ window.FightGame = window.FightGame || {};
     if (_hudCache.p1Hp !== p1HpNum) {
       _hudCache.p1Hp = p1HpNum;
       const p1Pct = `${p1HpNum}%`;
-      $("p1-hp").style.width = p1Pct;
+      const p1Bar = $("p1-hp");
+      p1Bar.style.width = p1Pct;
       if ($("p1-hp-trail")) $("p1-hp-trail").style.width = p1Pct;
+      if (p1Bar.parentElement) p1Bar.parentElement.classList.toggle("is-danger", p1HpNum > 0 && p1HpNum < 25);
     }
     if (_hudCache.p2Hp !== p2HpNum) {
       _hudCache.p2Hp = p2HpNum;
       const p2Pct = `${p2HpNum}%`;
-      $("p2-hp").style.width = p2Pct;
+      const p2Bar = $("p2-hp");
+      p2Bar.style.width = p2Pct;
       if ($("p2-hp-trail")) $("p2-hp-trail").style.width = p2Pct;
+      if (p2Bar.parentElement) p2Bar.parentElement.classList.toggle("is-danger", p2HpNum > 0 && p2HpNum < 25);
     }
 
     // Reactive HUD Portraits (dirty-checked!)
@@ -737,9 +780,13 @@ window.FightGame = window.FightGame || {};
     }
 
     const timerStr = eng.mode === "PRACTICE" ? "∞" : String(eng.roundTime).padStart(2, "0");
-    if (_hudCache.timer !== timerStr) {
+    const timerUrgent = eng.mode !== "PRACTICE" && eng.phase === "FIGHT" && eng.roundTime <= 10;
+    if (_hudCache.timer !== timerStr || _hudCache.timerUrgent !== timerUrgent) {
       _hudCache.timer = timerStr;
-      $("round-timer").textContent = timerStr;
+      _hudCache.timerUrgent = timerUrgent;
+      const tEl = $("round-timer");
+      tEl.textContent = timerStr;
+      tEl.classList.toggle("is-urgent", timerUrgent);
     }
     if (eng.mode === "PRACTICE") {
       const pStr = `Last Hit: ${eng.lastHitDamage} · Combo: ${p1.comboDamage}`;
@@ -760,24 +807,44 @@ window.FightGame = window.FightGame || {};
       $("p2-pips").innerHTML = renderPips(eng.wins[1], eng.roundsToWin);
     }
 
-    if (_hudCache.c1 !== p1.comboCount) {
+    const c1Key = `${p1.comboCount}:${Math.round(p1.comboDamage)}`;
+    if (_hudCache.c1Key !== c1Key) {
+      const prevC1 = _hudCache.c1 || 0;
+      _hudCache.c1Key = c1Key;
       _hudCache.c1 = p1.comboCount;
       const p1Combo = $("p1-combo");
       if (p1.comboCount >= 2) {
-        p1Combo.textContent = `${p1.comboCount} HIT COMBO`;
+        p1Combo.textContent = `${p1.comboCount} HIT COMBO · ${Math.round(p1.comboDamage)} DMG`;
         p1Combo.classList.remove("hidden");
+        p1Combo.classList.toggle("hot", p1.comboCount >= 3);
+        if (p1.comboCount > prevC1) {
+          p1Combo.classList.remove("pop");
+          void p1Combo.offsetWidth;
+          p1Combo.classList.add("pop");
+        }
       } else {
         p1Combo.classList.add("hidden");
+        p1Combo.classList.remove("hot", "pop");
       }
     }
-    if (_hudCache.c2 !== p2.comboCount) {
+    const c2Key = `${p2.comboCount}:${Math.round(p2.comboDamage)}`;
+    if (_hudCache.c2Key !== c2Key) {
+      const prevC2 = _hudCache.c2 || 0;
+      _hudCache.c2Key = c2Key;
       _hudCache.c2 = p2.comboCount;
       const p2Combo = $("p2-combo");
       if (p2.comboCount >= 2) {
-        p2Combo.textContent = `${p2.comboCount} HIT COMBO`;
+        p2Combo.textContent = `${p2.comboCount} HIT COMBO · ${Math.round(p2.comboDamage)} DMG`;
         p2Combo.classList.remove("hidden");
+        p2Combo.classList.toggle("hot", p2.comboCount >= 3);
+        if (p2.comboCount > prevC2) {
+          p2Combo.classList.remove("pop");
+          void p2Combo.offsetWidth;
+          p2Combo.classList.add("pop");
+        }
       } else {
         p2Combo.classList.add("hidden");
+        p2Combo.classList.remove("hot", "pop");
       }
     }
   }
@@ -2086,6 +2153,24 @@ window.FightGame = window.FightGame || {};
     autoBlockEl.onchange = () => {
       FG.autoBlockBack = !!autoBlockEl.checked;
       try { localStorage.setItem(AUTOBLOCK_KEY, FG.autoBlockBack ? "1" : "0"); } catch (_) {}
+      sound.play("whoosh");
+    };
+  }
+  const crtEl = $("toggle-crt");
+  const crtOverlayEl = $("crt-overlay");
+  const CRT_KEY = "bonk_kombat_crt";
+  try {
+    FG.crtScanlines = localStorage.getItem(CRT_KEY) === "1";
+  } catch (_) {
+    FG.crtScanlines = false;
+  }
+  if (crtOverlayEl) crtOverlayEl.classList.toggle("hidden", !FG.crtScanlines);
+  if (crtEl) {
+    crtEl.checked = !!FG.crtScanlines;
+    crtEl.onchange = () => {
+      FG.crtScanlines = !!crtEl.checked;
+      if (crtOverlayEl) crtOverlayEl.classList.toggle("hidden", !FG.crtScanlines);
+      try { localStorage.setItem(CRT_KEY, FG.crtScanlines ? "1" : "0"); } catch (_) {}
       sound.play("whoosh");
     };
   }

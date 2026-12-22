@@ -113,6 +113,15 @@
       </div>
     </div>
 
+    <!-- "BONKTASTIC!" Arcade Cameo Easter Egg (MK Toasty Tribute) -->
+    <div id="bonktastic-cameo" class="bonktastic-cameo hidden" aria-hidden="true">
+      <img id="bonktastic-portrait" alt="" />
+      <div class="bonktastic-ribbon">BONKTASTIC!</div>
+    </div>
+
+    <!-- Optional Retro CRT Scanline Overlay -->
+    <div id="crt-overlay" class="crt-overlay hidden" aria-hidden="true"></div>
+
     <!-- Post-Match Bar (with Victory Quote & Match Stats) -->
     <div id="post-match-bar" class="hidden">
       <div class="post-match-info">
@@ -244,7 +253,7 @@
         <div id="btn-title-continue" class="title-hint-line">W / S OR D-PAD TO NAVIGATE · SPACE / A TO SELECT</div>
         <div id="gamepad-status" class="gamepad-status">KEYBOARD &amp; USB / BLUETOOTH CONTROLLERS SUPPORTED</div>
       </div>
-      <div id="title-version-badge" class="title-version-badge">v1.1.6</div>
+      <div id="title-version-badge" class="title-version-badge">v1.1.7</div>
     </div>
 
     <!-- 2. FIGHTER SELECT SCREEN -->
@@ -535,6 +544,10 @@
             <label class="autoblock-toggle" title="Walk away from your opponent to automatically stand-block (great for casual phone play)">
               <input type="checkbox" id="toggle-autoblock" />
               <span>Hold Back to Auto-Block</span>
+            </label>
+            <label class="autoblock-toggle" title="Toggle subtle retro arcade CRT scanlines">
+              <input type="checkbox" id="toggle-crt" />
+              <span>CRT Scanlines</span>
             </label>
           </div>
           <div id="controls-visual-grid" class="visual-controls-grid"></div>

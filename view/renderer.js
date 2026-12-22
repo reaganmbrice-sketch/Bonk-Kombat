@@ -73,6 +73,25 @@ window.FightGame = window.FightGame || {};
     }
 
     spawnEffect(type, x, y, color = "#b80f0a", count = 14) {
+      // 3-Frame 6-Point Vector Impact Starburst (pure 2D path, zero ctx.filter!)
+      if (type === "starburst") {
+        this.particles.push({
+          kind: "starburst",
+          x,
+          y,
+          vx: 0,
+          vy: 0,
+          gravity: 0,
+          color: color || "#fde047",
+          rot: Math.random() * Math.PI,
+          rOuter: 54 + Math.random() * 14,
+          rInner: 19 + Math.random() * 6,
+          life: 3,
+          maxLife: 3
+        });
+        return;
+      }
+
       if (type === "blood" || type === "fatalityBurst") {
         this.crowdExcitement = Math.min(1, this.crowdExcitement + (type === "fatalityBurst" ? 1.0 : 0.45));
         // Spawn photorealistic crimson blood splash / mist decal on impact!
@@ -196,9 +215,9 @@ window.FightGame = window.FightGame || {};
         ctx.scale(z, z);
         ctx.translate(-fx, -fy);
       }
-      if (engine.shake > 0.2) {
-        const sx = (Math.random() - 0.5) * engine.shake * 2;
-        const sy = (Math.random() - 0.5) * engine.shake * 1.5;
+      if (engine.shake > 0.2 || Math.abs(engine.shakeDirX || 0) > 0.2) {
+        const sx = (engine.shake > 0.2 ? (Math.random() - 0.5) * engine.shake * 2 : 0) + (engine.shakeDirX || 0);
+        const sy = engine.shake > 0.2 ? (Math.random() - 0.5) * engine.shake * 1.5 : 0;
         ctx.translate(sx, sy);
       }
 
@@ -367,6 +386,23 @@ window.FightGame = window.FightGame || {};
       vig.addColorStop(1, `rgba(0,0,0,${0.34 + slowBoost})`);
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, W, H);
+
+      // 1b. Low-HP Danger Vignette (pulsing crimson edge synced to beat when either fighter < 25% HP)
+      if (
+        engine.phase === "FIGHT" &&
+        engine.fighters &&
+        engine.fighters.length === 2 &&
+        engine.fighters.some((f) => f.health > 0 && f.health / Math.max(1, f.maxHealth) < 0.25)
+      ) {
+        const beat = this.sound ? this.sound.getBeatPulse() : Math.abs(Math.sin(this.tick * 0.12));
+        const pulseAlpha = 0.12 + beat * 0.18;
+        const dangerVig = ctx.createRadialGradient(W * 0.5, H * 0.5, W * 0.32, W * 0.5, H * 0.5, W * 0.72);
+        dangerVig.addColorStop(0, "rgba(185, 28, 28, 0)");
+        dangerVig.addColorStop(0.75, `rgba(185, 28, 28, ${(pulseAlpha * 0.35).toFixed(3)})`);
+        dangerVig.addColorStop(1, `rgba(220, 38, 38, ${pulseAlpha.toFixed(3)})`);
+        ctx.fillStyle = dangerVig;
+        ctx.fillRect(0, 0, W, H);
+      }
 
       // 2. Smooth 2.39:1 Cinematic Letterbox Bars for Intros, Ultimates, and Fatalities
       const wantLetterbox =
@@ -3407,7 +3443,7 @@ window.FightGame = window.FightGame || {};
       // Bold Ultimate Transformation typography
       const textX = fromLeft ? 305 : W - 305;
       ctx.textAlign = fromLeft ? "left" : "right";
-      ctx.font = "700 20px 'Chakra Petch', 'Segoe UI', sans-serif";
+      ctx.font = "700 20px 'Exo 2', 'Segoe UI', sans-serif";
       ctx.fillStyle = color;
       ctx.fillText(`ULTIMATE TRANSFORMATION · ${f.def.name}`, textX, bandY + 52);
 
@@ -3428,7 +3464,7 @@ window.FightGame = window.FightGame || {};
       for (const c of callouts) {
         const alpha = Math.min(1, c.life / 16);
         ctx.globalAlpha = alpha;
-        ctx.font = "700 28px 'Teko', Impact, sans-serif";
+        ctx.font = "700 28px 'Bebas Neue', Impact, sans-serif";
         ctx.lineWidth = 5;
         ctx.strokeStyle = "rgba(0,0,0,0.85)";
         ctx.strokeText(c.text, c.x, c.y);
@@ -3480,6 +3516,33 @@ window.FightGame = window.FightGame || {};
           continue;
         }
         const ratio = Math.min(1, pt.life / Math.max(10, pt.maxLife * 0.5));
+
+        if (pt.kind === "starburst") {
+          const s = 0.75 + 0.35 * (pt.life / pt.maxLife);
+          const pts = 6;
+          ctx.save();
+          ctx.translate(pt.x, pt.y);
+          ctx.rotate(pt.rot || 0);
+          ctx.scale(s, s);
+          ctx.globalAlpha = Math.min(1, (pt.life / pt.maxLife) * 1.15);
+          ctx.beginPath();
+          for (let k = 0; k < pts * 2; k++) {
+            const r = k % 2 === 0 ? pt.rOuter : pt.rInner;
+            const ang = (k * Math.PI) / pts;
+            const px = Math.cos(ang) * r;
+            const py = Math.sin(ang) * r;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fillStyle = "#ffffff";
+          ctx.fill();
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = pt.color || "#fde047";
+          ctx.stroke();
+          ctx.restore();
+          continue;
+        }
 
         if (pt.kind === "decal") {
           const vImg = this.assets.getVfx ? this.assets.getVfx(pt.vfxKey) : null;

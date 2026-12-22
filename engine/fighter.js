@@ -2,6 +2,21 @@
 window.FightGame = window.FightGame || {};
 
 (function (FG) {
+  const TAUNT_QUOTES = {
+    chris: "FORKLIFT CERTIFIED!",
+    reagan: "CHECK THE CAD!",
+    bob: "HARD AS NAILS!",
+    bernie: "FANCY SOME CAKE?",
+    deborah: "I DON'T DO STOVES!",
+    neil: "MON THE STAGGIES!",
+    alex: "LIKE & SUBSCRIBE!",
+    fraser: "HAIL HAIL!",
+    olaf: "WHERE'S MY DRILL?",
+    andrew: "STOCK TAKE TIME!",
+    emma: "BOOKS BALANCED!",
+    bella: "WOOF! TREATS?"
+  };
+
   class Fighter {
     constructor(slot, def, startX, floorY, facing) {
       this.slot = slot; // 0 = P1, 1 = P2
@@ -58,6 +73,7 @@ window.FightGame = window.FightGame || {};
       this.squashFrames = 0;
       this.impactShakeFrames = 0;
       this.hasBounced = false;
+      this.hasWallBounced = false;
     }
 
     pushAfterimage(pose, life = 10, color = null) {
@@ -93,7 +109,7 @@ window.FightGame = window.FightGame || {};
         dashFrames: this.dashFrames, dashDir: this.dashDir,
         lastTapDir: this.lastTapDir, lastTapTimer: this.lastTapTimer,
         squashFrames: this.squashFrames, impactShakeFrames: this.impactShakeFrames,
-        hasBounced: this.hasBounced, _crouchBlock: !!this._crouchBlock,
+        hasBounced: this.hasBounced, hasWallBounced: this.hasWallBounced, _crouchBlock: !!this._crouchBlock,
         fatalityHoldFrames: this.fatalityHoldFrames || 0
       };
     }
@@ -116,7 +132,7 @@ window.FightGame = window.FightGame || {};
       this.dashFrames = s.dashFrames; this.dashDir = s.dashDir;
       this.lastTapDir = s.lastTapDir; this.lastTapTimer = s.lastTapTimer;
       this.squashFrames = s.squashFrames; this.impactShakeFrames = s.impactShakeFrames;
-      this.hasBounced = s.hasBounced; this._crouchBlock = !!s._crouchBlock;
+      this.hasBounced = s.hasBounced; this.hasWallBounced = !!s.hasWallBounced; this._crouchBlock = !!s._crouchBlock;
       this.fatalityHoldFrames = s.fatalityHoldFrames || 0;
     }
 
@@ -269,11 +285,27 @@ window.FightGame = window.FightGame || {};
         return;
       }
 
+      if (this.state === "taunt") {
+        this.vx *= 0.8;
+        this._applyPhysics(game.stage.stageWidth, game);
+        this.pose = "victory";
+        if (this.stateFrame >= 26) {
+          this.state = "idle";
+          this.pose = "idle";
+          this.stateFrame = 0;
+          this.meter = Math.min(100, this.meter + 8);
+          game.emitSound("cashRegister");
+          game.emitEffect("block", this.x, this.y - 180, "#fde047", 12);
+          game.spawnCallout("+8% METER!", this.x, this.y - 265, "#4ade80");
+        }
+        return;
+      }
+
       if (this.state === "knockdown") {
         const wasAir = !this.isGrounded();
         const prevVy = this.vy;
         this.vx *= 0.86;
-        this._applyPhysics(game.stage.stageWidth);
+        this._applyPhysics(game.stage.stageWidth, game);
         if (this.isGrounded()) {
           if (wasAir) {
             game.emitEffect("dust", this.x, this.y - 6, "#cbd5e1", 10);
@@ -290,11 +322,25 @@ window.FightGame = window.FightGame || {};
           this.pose = "ko";
           this.stunFrames--;
           if (this.stunFrames <= 0) {
+            const rollDir = input && input.held.left ? -1 : input && input.held.right ? 1 : 0;
             this.state = "idle";
-            this.pose = "idle";
-            this.invulnFrames = 14;
             this.hasBounced = false;
+            this.hasWallBounced = false;
             this.stateFrame = 0;
+            if (rollDir !== 0) {
+              // Wakeup Roll: quick invulnerable low-profile escape burst!
+              this.pose = "crouch";
+              this.invulnFrames = 16;
+              this.vx = rollDir * this.stats.walkSpeed * 2.8;
+              this.dashFrames = 9;
+              this.dashDir = rollDir;
+              this.squashFrames = 5;
+              game.emitEffect("dust", this.x, this.y - 6, "#cbd5e1", 12);
+              game.emitSound("whoosh");
+            } else {
+              this.pose = "idle";
+              this.invulnFrames = 14;
+            }
           }
         } else {
           this.pose = "hit";
@@ -683,6 +729,17 @@ window.FightGame = window.FightGame || {};
         return;
       }
 
+      // Showroom Taunt (T / R3): 26-frame interruptible victory flex (+8% meter if completed!)
+      if (game.phase === "FIGHT" && this.state === "idle" && this.isGrounded() && input.pressed.taunt) {
+        this.state = "taunt";
+        this.pose = "victory";
+        this.stateFrame = 0;
+        this.vx = 0;
+        game.spawnCallout(TAUNT_QUOTES[this.def.id] || "BONK!", this.x, this.y - 300, "#fde047");
+        game.emitSound("whoosh");
+        return;
+      }
+
       // Jump
       if (input.pressed.up) {
         this.state = "jump";
@@ -891,6 +948,7 @@ window.FightGame = window.FightGame || {};
         this.state = "knockdown";
         this.pose = "hit";
         this.hasBounced = false;
+        this.hasWallBounced = false;
         this.stunFrames = 26;
       } else {
         this.state = "hitstun";
@@ -901,7 +959,7 @@ window.FightGame = window.FightGame || {};
       return { blocked: false, hit: true, damage: dmg };
     }
 
-    _applyPhysics(stageWidth) {
+    _applyPhysics(stageWidth, game = null) {
       this.x += this.vx;
       this.y += this.vy;
 
@@ -913,8 +971,34 @@ window.FightGame = window.FightGame || {};
       }
 
       const margin = 112;
-      if (this.x < margin) this.x = margin;
-      if (this.x > stageWidth - margin) this.x = stageWidth - margin;
+      const hitLeftWall = this.x < margin;
+      const hitRightWall = this.x > stageWidth - margin;
+      if (hitLeftWall) this.x = margin;
+      if (hitRightWall) this.x = stageWidth - margin;
+
+      // Corner WALL BOUNCE! High-velocity knockdown slam into the stage edge rebounds inward for juggle follow-ups
+      if (
+        (hitLeftWall || hitRightWall) &&
+        this.state === "knockdown" &&
+        !this.hasWallBounced &&
+        Math.abs(this.vx) >= 13
+      ) {
+        this.hasWallBounced = true;
+        const wallDir = hitLeftWall ? -1 : 1;
+        this.vx = -Math.sign(this.vx) * Math.min(8.5, Math.abs(this.vx) * 0.45);
+        this.vy = -10.5;
+        this.y = Math.min(this.y, this.floorY - 4);
+        if (game) {
+          game.shake = Math.max(game.shake, 12);
+          game.shakeDirX = wallDir * 7;
+          game.emitSound("hitHeavy");
+          game.emitOptionalClip("wall_bounce");
+          game.emitEffect("dust", this.x, this.y - 90, "#e2e8f0", 16);
+          game.emitEffect("starburst", this.x, this.y - 120, "#fde047", 1);
+          game.spawnCallout("WALL BOUNCE!", this.x - wallDir * 72, this.y - 220, "#facc15");
+          game.maybeTriggerToasty(0.35);
+        }
+      }
     }
   }
 

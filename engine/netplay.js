@@ -15,7 +15,7 @@ window.FightGame = window.FightGame || {};
   const BIT_ACTIONS = [
     "left", "right", "up", "down", "block",
     "punch", "kick", "lowPunch", "lowKick",
-    "special", "throwBtn", "interact", "dashBtn"
+    "special", "throwBtn", "interact", "dashBtn", "taunt"
   ];
 
   function packHeld(held) {

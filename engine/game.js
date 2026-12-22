@@ -34,6 +34,8 @@ window.FightGame = window.FightGame || {};
 
       this.hitstop = 0;
       this.shake = 0;
+      this.shakeDirX = 0;
+      this.lastToastyFrame = -9999;
       this.darken = 0;
       this.superFlash = 0;
       this.superFlashColor = "#facc15";
@@ -225,6 +227,8 @@ window.FightGame = window.FightGame || {};
         dogToggle: this.dogToggle,
         hitstop: this.hitstop,
         shake: this.shake,
+        shakeDirX: this.shakeDirX,
+        lastToastyFrame: this.lastToastyFrame,
         darken: this.darken,
         superFlash: this.superFlash,
         superFlashColor: this.superFlashColor,
@@ -304,6 +308,8 @@ window.FightGame = window.FightGame || {};
       this.dogToggle = s.dogToggle;
       this.hitstop = s.hitstop;
       this.shake = s.shake;
+      this.shakeDirX = s.shakeDirX || 0;
+      this.lastToastyFrame = s.lastToastyFrame ?? -9999;
       this.darken = s.darken;
       this.superFlash = s.superFlash;
       this.superFlashColor = s.superFlashColor;
@@ -434,6 +440,8 @@ window.FightGame = window.FightGame || {};
       this.scheduledEvents = [];
       this.hitstop = 0;
       this.shake = 0;
+      this.shakeDirX = 0;
+      this.lastToastyFrame = -9999;
       this.darken = 0;
       this.superFlash = 0;
       this.superFlashColor = "#facc15";
@@ -536,6 +544,10 @@ window.FightGame = window.FightGame || {};
       }
 
       if (this.shake > 0) this.shake = Math.max(0, this.shake - 0.85);
+      if (this.shakeDirX) {
+        this.shakeDirX *= 0.62;
+        if (Math.abs(this.shakeDirX) < 0.2) this.shakeDirX = 0;
+      }
       if (this.superFlash > 0) this.superFlash--;
       if (this.ultimateCutIn) {
         this.ultimateCutIn.frames--;
@@ -1466,8 +1478,16 @@ window.FightGame = window.FightGame || {};
         return;
       }
 
+      const isCounterHit =
+        defender.state === "attack" &&
+        !!defender.currentMove &&
+        defender.stateFrame < defender.currentMove.startup;
+      const isAntiAir =
+        move === FG.DATA.MOVES.uppercut && attacker.isGrounded() && !defender.isGrounded();
+
       const comboScale = Math.max(0.5, 1 - attacker.comboCount * 0.1);
-      const res = defender.receiveHit(move, attacker.facing, attacker.stats.damageScale * comboScale, this);
+      const counterScale = isCounterHit ? 1.2 : 1.0;
+      const res = defender.receiveHit(move, attacker.facing, attacker.stats.damageScale * comboScale * counterScale, this);
       if (!res.hit) return;
 
       const hitX = (Math.max(hb.x, hurt.x) + Math.min(hb.x + hb.w, hurt.x + hurt.w)) * 0.5;
@@ -1479,6 +1499,7 @@ window.FightGame = window.FightGame || {};
         attacker.flowStep = 0;
         this.hitstop = 5;
         this.shake = 7;
+        this.shakeDirX = -attacker.facing * 6;
         attacker.impactShakeFrames = 5;
         this.matchStats[defender.slot].blocks++;
         this.matchStats[defender.slot].score += 450;
@@ -1488,6 +1509,7 @@ window.FightGame = window.FightGame || {};
         attacker.stunFrames = 26;
         attacker.vx = -attacker.facing * 9;
         this.emitEffect("block", hitX, hitY, "#fde047", 24);
+        this.emitEffect("starburst", hitX, hitY, "#fde047", 1);
         this.emitSound("panClang");
         this.triggerDramaticSlowMo(14, 0.35, 1.09, hitX, hitY);
         if (this.callbacks.onAnnounce) this.callbacks.onAnnounce(["counter_parry"]);
@@ -1502,7 +1524,7 @@ window.FightGame = window.FightGame || {};
         this.emitEffect("block", hitX, hitY, "#a5d8ff");
         this.emitSound("block");
       } else {
-        if (FG.Diag) FG.Diag.log("COMBAT", `HIT ${attacker.def.name}->${defender.def.name} (${move.name}) dmg=${res.damage || 0} hp=${Math.round(defender.health)} state=${defender.state} flow=${attacker.flowStep}`);
+        if (FG.Diag) FG.Diag.log("COMBAT", `HIT ${attacker.def.name}->${defender.def.name} (${move.name}) dmg=${res.damage || 0} hp=${Math.round(defender.health)} state=${defender.state} flow=${attacker.flowStep}${isCounterHit ? " COUNTER!" : ""}${isAntiAir ? " ANTI-AIR!" : ""}`);
         attacker.meter = Math.min(100, attacker.meter + (move.meterGain || 8));
         attacker.comboCount++;
         attacker.comboDamage += res.damage || 0;
@@ -1512,8 +1534,22 @@ window.FightGame = window.FightGame || {};
         this.matchStats[attacker.slot].score += 200 + (attacker.comboCount > 1 ? attacker.comboCount * 300 : 0);
         this.lastHitDamage = res.damage || 0;
         const isHeavyImpact = !!(move.heavy || move.knockdown || move.launchY || move.isSuper);
-        this.hitstop = isHeavyImpact ? 5 : 3;
+        this.hitstop = (isHeavyImpact ? 5 : 3) + (isCounterHit ? 3 : 0);
         this.shake = isHeavyImpact ? 11 : 5;
+        if (isHeavyImpact || isCounterHit) {
+          this.shakeDirX = attacker.facing * 7;
+          this.emitEffect("starburst", hitX, hitY, isCounterHit ? "#fde047" : "#ffffff", 1);
+        }
+        if (isCounterHit) {
+          defender.stunFrames = (defender.stunFrames || 0) + 4;
+          this.spawnCallout("COUNTER!", hitX, hitY - 72, "#f87171");
+          this.emitOptionalClip("counter");
+        }
+        if (isAntiAir) {
+          attacker.meter = Math.min(100, attacker.meter + 10);
+          this.spawnCallout("ANTI-AIR!", hitX, hitY - 102, "#38bdf8");
+          this.emitOptionalClip("anti_air");
+        }
         defender.impactShakeFrames = this.hitstop;
         this.emitEffect("blood", hitX, hitY, defender.def.palette.blood, move.heavy ? 24 : 12);
         this.addFloorMark(defender.x + (this._rand() - 0.5) * 48, defender.def.palette.blood, move.heavy ? 26 : 15);
@@ -1522,6 +1558,9 @@ window.FightGame = window.FightGame || {};
           this.emitVoice(defender, "heavy");
         } else if (this._rand() < 0.75) {
           this.emitVoice(defender, "hit");
+        }
+        if (move === FG.DATA.MOVES.uppercut || attacker.comboCount >= 3) {
+          this.maybeTriggerToasty(0.3);
         }
         if (move.type === "unblockable") {
           // Dramatic Mortal Kombat Shoulder-Slam Throw!
@@ -2317,6 +2356,14 @@ window.FightGame = window.FightGame || {};
 
     emitSound(name) { if (!this.suppressSideEffects && this.callbacks.onSound) this.callbacks.onSound(name); }
     emitVoice(fighter, kind) { if (!this.suppressSideEffects && this.callbacks.onVoice) this.callbacks.onVoice(fighter, kind); }
+    emitOptionalClip(clipName) { if (!this.suppressSideEffects && this.callbacks.onOptionalClip) this.callbacks.onOptionalClip(clipName); }
+    maybeTriggerToasty(chance = 0.3) {
+      if (this.phase !== "FIGHT" || this.simFrame - this.lastToastyFrame < 720) return;
+      if (this._rand() < chance) {
+        this.lastToastyFrame = this.simFrame;
+        if (!this.suppressSideEffects && this.callbacks.onToasty) this.callbacks.onToasty();
+      }
+    }
     emitEffect(type, x, y, color, count) { if (!this.suppressSideEffects && this.callbacks.onEffect) this.callbacks.onEffect(type, x, y, color, count); }
     emitBanner(title, subtitle, duration) { if (!this.suppressSideEffects && this.callbacks.onBanner) this.callbacks.onBanner(title, subtitle, duration); }
     emitHud() { if (!this.suppressSideEffects && this.callbacks.onHudUpdate) this.callbacks.onHudUpdate(this); }

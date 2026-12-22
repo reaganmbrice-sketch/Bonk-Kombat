@@ -19,7 +19,8 @@ window.FightGame = window.FightGame || {};
     special: ["KeyC"],
     throwBtn: ["KeyD"],
     interact: ["Space", "ShiftLeft"],
-    dashBtn: []
+    dashBtn: [],
+    taunt: ["KeyT"]
   };
 
   // Preset B: Arcade WASD (Default for 2P Local — zero collision with P2 Arrow Keys)
@@ -36,7 +37,8 @@ window.FightGame = window.FightGame || {};
     special: ["KeyL"],
     throwBtn: ["KeyO"],
     interact: ["Space", "ShiftLeft"],
-    dashBtn: []
+    dashBtn: [],
+    taunt: ["KeyT"]
   };
 
   const P2_MAP = {
@@ -52,13 +54,14 @@ window.FightGame = window.FightGame || {};
     special: ["Numpad3"],
     throwBtn: ["NumpadEnter"],
     interact: ["ShiftRight", "Numpad0"],
-    dashBtn: []
+    dashBtn: [],
+    taunt: ["NumpadDecimal"]
   };
 
   const ACTIONS = [
     "left", "right", "up", "down", "block",
     "punch", "kick", "lowPunch", "lowKick",
-    "special", "throwBtn", "interact", "dashBtn"
+    "special", "throwBtn", "interact", "dashBtn", "taunt"
   ];
 
   const KEYBOARD_PRESETS = {
@@ -294,6 +297,7 @@ window.FightGame = window.FightGame || {};
         if (pad.buttons[1]?.pressed) state.lowKick = true;  // B / Circle = Low Kick (lower-right)
         if (pad.buttons[6]?.pressed) state.throwBtn = true; // LT / L2 = Dedicated Throw!
         if (pad.buttons[7]?.pressed) state.special = true;  // RT / R2 = Special / Ultimate / Fatality!
+        if (pad.buttons[11]?.pressed) state.taunt = true;   // R3 (Right Stick Click) = Showroom Taunt!
       }
 
       return state;
