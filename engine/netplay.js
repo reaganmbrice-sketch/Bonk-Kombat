@@ -9,14 +9,9 @@ window.FightGame = window.FightGame || {};
   const ICE_SERVERS = [
     { urls: "stun:stun.l.google.com:19302" },
     { urls: "stun:stun1.l.google.com:19302" },
-    { urls: "stun:stun.cloudflare.com:3478" },
+    { urls: "stun:global.stun.twilio.com:3478" },
     {
       urls: "turn:openrelay.metered.ca:80",
-      username: "openrelayproject",
-      credential: "openrelayproject"
-    },
-    {
-      urls: "turn:openrelay.metered.ca:443",
       username: "openrelayproject",
       credential: "openrelayproject"
     },
@@ -106,6 +101,7 @@ window.FightGame = window.FightGame || {};
       this.rttMs = 0;
       this._pingInterval = null;
       this._openTimeout = null;
+      this._authRetryInterval = null;
 
       // Mobile Safari/Chrome suspend WebSockets while you switch to WhatsApp to share the link:
       // automatically reconnect PeerJS signaling the moment you return to the game tab!
@@ -192,6 +188,7 @@ window.FightGame = window.FightGame || {};
         this.peer = peer;
 
         peer.on("open", () => {
+          this._emitStatus(`Connected to server — dialing Room ${clean}...`);
           const conn = peer.connect(targetId, { reliable: true, serialization: "json" });
           this._attachConn(conn, resolve, reject);
         });
@@ -208,47 +205,73 @@ window.FightGame = window.FightGame || {};
     _attachConn(conn, onOpenResolve, onOpenReject) {
       this.conn = conn;
       let opened = false;
-      if (this._openTimeout) {
-        clearTimeout(this._openTimeout);
-        this._openTimeout = null;
-      }
+      const clearTimers = () => {
+        if (this._openTimeout) { clearTimeout(this._openTimeout); this._openTimeout = null; }
+        if (this._authRetryInterval) { clearInterval(this._authRetryInterval); this._authRetryInterval = null; }
+      };
+      clearTimers();
+
       this._openTimeout = setTimeout(() => {
-        if (!opened && this.conn === conn) {
-          this._emitStatus("Timed out reaching host — make sure Host stays on the Bonk Kombat tab, then tap JOIN again.", true);
+        if (!this.connected && this.conn === conn) {
+          clearTimers();
+          const iceState = conn.peerConnection ? conn.peerConnection.iceConnectionState : "unknown";
+          this._emitStatus(`Timed out reaching host (ICE: ${iceState}) — keep Host tab open & retry.`, true);
           if (onOpenReject) onOpenReject(new Error("Timeout"));
         }
       }, 15000);
 
-      conn.on("open", () => {
-        opened = true;
-        if (this._openTimeout) {
-          clearTimeout(this._openTimeout);
-          this._openTimeout = null;
-        }
-        if (this.role === "guest") {
-          // Send password handshake to Host before entering Fighter Select
+      const startGuestAuth = () => {
+        if (this.role !== "guest" || this.connected) return;
+        this._emitStatus("Channel open — handshaking with host...");
+        const sendAuth = () => {
+          if (this.connected || this.conn !== conn) {
+            if (this._authRetryInterval) { clearInterval(this._authRetryInterval); this._authRetryInterval = null; }
+            return;
+          }
           this.send({ t: "auth", pass: this.password || "" });
-          this._emitStatus("Verifying room access...");
+        };
+        sendAuth();
+        if (!this._authRetryInterval) {
+          this._authRetryInterval = setInterval(sendAuth, 500);
+        }
+      };
+
+      const onOpen = () => {
+        opened = true;
+        if (this.role === "guest") {
+          startGuestAuth();
+        } else {
+          this._emitStatus("Rival connecting — handshaking...");
+          this.send({ t: "host_ready" });
+        }
+      };
+
+      conn.on("open", onOpen);
+      if (conn.open) onOpen();
+
+      conn.on("iceStateChanged", (state) => {
+        if (!this.connected && this.conn === conn) {
+          this._emitStatus(`Linking P2P (${state})...`);
         }
       });
 
       conn.on("data", (msg) => this._handleMessage(msg, onOpenResolve, onOpenReject));
 
-      const onDrop = () => {
-        if (this._openTimeout) {
-          clearTimeout(this._openTimeout);
-          this._openTimeout = null;
-        }
+      const onDrop = (err) => {
+        clearTimers();
         const wasConnected = this.connected;
         this.connected = false;
         this.inMatch = false;
         this._stopPingLoop();
+        if (!wasConnected && err && this.conn === conn) {
+          this._emitStatus(`P2P error: ${err.message || err.type || err}`, true);
+        }
         if (wasConnected && this.callbacks.onDisconnected) {
           this.callbacks.onDisconnected();
         }
       };
-      conn.on("close", onDrop);
-      conn.on("error", onDrop);
+      conn.on("close", () => onDrop(null));
+      conn.on("error", (err) => onDrop(err));
     }
 
     _startPingLoop() {
@@ -308,7 +331,15 @@ window.FightGame = window.FightGame || {};
 
     _handleMessage(msg, onOpenResolve, onOpenReject) {
       if (!msg || typeof msg !== "object") return;
+      if (msg.t === "host_ready" && this.role === "guest" && !this.connected) {
+        this.send({ t: "auth", pass: this.password || "" });
+        return;
+      }
       if (msg.t === "auth" && this.role === "host") {
+        if (this.connected) {
+          this.send({ t: "auth_ok" });
+          return;
+        }
         const expected = this.password || "";
         const provided = String(msg.pass || "").trim();
         if (expected && provided !== expected) {
@@ -319,6 +350,7 @@ window.FightGame = window.FightGame || {};
           }, 120);
           return;
         }
+        if (this._openTimeout) { clearTimeout(this._openTimeout); this._openTimeout = null; }
         this.connected = true;
         this.send({ t: "auth_ok" });
         this._emitStatus(`Rival joined room ${this.roomCode}!`);
@@ -327,6 +359,9 @@ window.FightGame = window.FightGame || {};
         return;
       }
       if (msg.t === "auth_ok" && this.role === "guest") {
+        if (this.connected) return;
+        if (this._openTimeout) { clearTimeout(this._openTimeout); this._openTimeout = null; }
+        if (this._authRetryInterval) { clearInterval(this._authRetryInterval); this._authRetryInterval = null; }
         this.connected = true;
         this._emitStatus(`Connected to room ${this.roomCode}!`);
         this._startPingLoop();
@@ -335,6 +370,8 @@ window.FightGame = window.FightGame || {};
         return;
       }
       if (msg.t === "auth_fail" && this.role === "guest") {
+        if (this._openTimeout) { clearTimeout(this._openTimeout); this._openTimeout = null; }
+        if (this._authRetryInterval) { clearInterval(this._authRetryInterval); this._authRetryInterval = null; }
         this._emitStatus(msg.reason || "Incorrect room password.", true);
         if (this.callbacks.onAuthFail) this.callbacks.onAuthFail(msg.reason);
         if (onOpenReject) onOpenReject(new Error("auth_fail"));
@@ -493,6 +530,10 @@ window.FightGame = window.FightGame || {};
       if (this._openTimeout) {
         clearTimeout(this._openTimeout);
         this._openTimeout = null;
+      }
+      if (this._authRetryInterval) {
+        clearInterval(this._authRetryInterval);
+        this._authRetryInterval = null;
       }
       this.connected = false;
       this.inMatch = false;
