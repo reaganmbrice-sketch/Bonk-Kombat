@@ -3500,3 +3500,24 @@ body.is-mobile .vs-emblem-img {
   color: #fecaca;
 }
 .title-util-btn.hidden { display: none; }
+
+body.is-mobile .arcade-menu {
+  width: min(88vw, 480px);
+}
+body.is-mobile #inline-battle-pill {
+  font-size: clamp(14px, calc(var(--vh) * 0.042), 18px);
+  padding: 4px 8px;
+  gap: 6px;
+}
+body.is-mobile .pill-arrow {
+  padding: 4px 10px;
+  font-size: 1.08em;
+}
+body.is-mobile .title-util-row {
+  gap: 12px;
+  margin-top: 8px;
+}
+body.is-mobile .title-util-btn {
+  font-size: clamp(12px, calc(var(--vh) * 0.036), 15px);
+  padding: 8px 16px;
+}
