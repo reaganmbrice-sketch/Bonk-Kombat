@@ -249,6 +249,9 @@
         <button class="arcade-menu-item" data-action="PRACTICE">
           <span class="menu-arrow">▶</span> PRACTICE MODE
         </button>
+        <button class="arcade-menu-item" data-action="BONUS">
+          <span class="menu-arrow">▶</span> 🚐 BONUS: WRECK THE VAN
+        </button>
         <button class="arcade-menu-item" data-action="SCORES">
           <span class="menu-arrow">▶</span> 🏆 HIGH SCORES
         </button>
@@ -267,7 +270,7 @@
         <div id="btn-title-continue" class="title-hint-line">W / S OR D-PAD TO NAVIGATE · SPACE / A TO SELECT</div>
         <div id="gamepad-status" class="gamepad-status">KEYBOARD &amp; USB / BLUETOOTH CONTROLLERS SUPPORTED</div>
       </div>
-      <div id="title-version-badge" class="title-version-badge">v1.1.11</div>
+      <div id="title-version-badge" class="title-version-badge">v1.1.12</div>
     </div>
 
     <!-- Zero-CPU Quit / Sleep Screen -->
@@ -527,6 +530,28 @@
       </div>
     </div>
 
+    <!-- Bonus Stage End-of-Round Arcade Tally Overlay -->
+    <div id="bonus-tally-modal" class="hidden">
+      <div class="bonus-tally-card">
+        <div id="bonus-tally-heading" class="bonus-tally-heading">🚐 BONUS STAGE COMPLETE!</div>
+        <div id="bonus-tally-sub" class="bonus-tally-sub">HILTI VAN WRECKED ON THE FORECOURT</div>
+        <div class="bonus-tally-rows">
+          <div class="bonus-row"><span>VAN DAMAGE</span><strong id="bt-van-dmg">0% (+0)</strong></div>
+          <div class="bonus-row"><span>ZONES WRECKED</span><strong id="bt-zones">0/2 (+0)</strong></div>
+          <div class="bonus-row"><span>HOOVERS &amp; CASES</span><strong id="bt-hoovers">0/4 (+0)</strong></div>
+          <div class="bonus-row"><span>PERFECT BONUS</span><strong id="bt-perfect">+0</strong></div>
+          <div class="bonus-row"><span>TIME BONUS</span><strong id="bt-time">+0</strong></div>
+          <div class="bonus-row total"><span>TOTAL BONUS ADDED</span><strong id="bt-total">+0 PTS</strong></div>
+        </div>
+        <div class="bonus-tally-actions">
+          <button type="button" id="btn-bonus-continue" class="btn-primary hidden">CONTINUE TO STAGE 4 →</button>
+          <button type="button" id="btn-bonus-replay" class="btn-primary hidden">PLAY AGAIN</button>
+          <button type="button" id="btn-bonus-fighter" class="btn-ghost hidden">CHANGE FIGHTER</button>
+          <button type="button" id="btn-bonus-title" class="btn-ghost hidden">TITLE</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Pause Modal (Press Start / Esc / P during Fight) -->
     <div id="pause-modal" class="hidden">
       <div class="pause-card">
@@ -601,6 +626,7 @@
   <script src="engine/fighter.js"></script>
   <script src="engine/ai.js"></script>
   <script src="engine/game.js"></script>
+  <script src="engine/bonus.js"></script>
   <script src="engine/netplay.js"></script>
 
   <!-- Browser View Layer -->

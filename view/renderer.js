@@ -299,8 +299,18 @@ window.FightGame = window.FightGame || {};
         ctx.restore();
       }
 
-      // 3. Fighters (with stage-matched rim/bounce lighting & dynamic energy spill!)
-      if (engine.fighters.length === 2) {
+      // 3. Bonus Stage Entities (Hilti Van + Spilled Hoovers/Cases + Detached Parts) OR 2-Fighter Combat
+      if (engine.isBonus && engine.bonusVan) {
+        const stageLight = this._getStageLighting(stage, engine.stageMood);
+        this._drawBonusStageEntities(ctx, engine, stage);
+        if (engine.fighters.length >= 1) {
+          const f1 = engine.fighters[0];
+          this._drawShadow(ctx, f1, stage.floorY, stageLight);
+          this._drawFighter(ctx, f1, stageLight, engine);
+          if (this.showHitboxes) this._drawDebugBoxes(ctx, f1);
+        }
+        this._drawBonusForegroundParts(ctx, engine);
+      } else if (engine.fighters.length === 2) {
         const stageLight = this._getStageLighting(stage, engine.stageMood);
         // Draw grounded 2-layer shadows first
         for (const f of engine.fighters) {
@@ -654,6 +664,132 @@ window.FightGame = window.FightGame || {};
     }
 
     // (Unused _drawIntroBanter removed in v1.0.0 — banter renders on the VS Clash screen)
+
+    _drawBonusStageEntities(ctx, engine, stage) {
+      const van = engine.bonusVan;
+      if (!van) return;
+      const floorY = stage.floorY;
+
+      // 1. Grounded elliptical contact shadow beneath the Hilti Van
+      ctx.save();
+      ctx.fillStyle = "rgba(0, 0, 0, 0.46)";
+      ctx.beginPath();
+      ctx.ellipse(van.x + van.shakeX * 0.4, floorY + 2, van.w * 0.45, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 2. Hilti Van sprite (960x540 wheel-aligned canvas -> 540x304 logical) with jolt & suspension squash
+      const vanImg = this.assets.getBonus(`van_${van.stage || 0}`);
+      ctx.save();
+      const vx = van.x + van.shakeX;
+      const vy = floorY + 12; // Align wheel contact baseline (y=518/540) right onto floorY
+      const sx = 1 + van.squashY * 0.7;
+      const sy = 1 - van.squashY;
+      ctx.translate(vx, vy);
+      ctx.scale(sx, sy);
+      if (vanImg) {
+        ctx.drawImage(vanImg, -van.w * 0.5, -van.h, van.w, van.h);
+      } else {
+        ctx.fillStyle = "#dc2626";
+        ctx.fillRect(-van.w * 0.44, -van.h * 0.82, van.w * 0.88, van.h * 0.76);
+      }
+
+      // Brief impact flash overlay on heavy hits (pure additive fill, zero ctx.filter)
+      if (van.hitFlash > 0) {
+        ctx.globalCompositeOperation = "lighter";
+        ctx.fillStyle = `rgba(255, 240, 200, ${(van.hitFlash / 5) * 0.22})`;
+        ctx.fillRect(-van.w * 0.44, -van.h * 0.88, van.w * 0.88, van.h * 0.8);
+        ctx.globalCompositeOperation = "source-over";
+      }
+
+      // Flashing Amber Hazard Lights after first hit!
+      if (van.hazardsOn && Math.floor(this.tick / 16) % 2 === 0 && van.stage < 3) {
+        ctx.globalCompositeOperation = "lighter";
+        const drawHazard = (hx, hy) => {
+          const g = ctx.createRadialGradient(hx, hy, 2, hx, hy, 26);
+          g.addColorStop(0, "rgba(255, 220, 80, 0.95)");
+          g.addColorStop(0.5, "rgba(245, 158, 11, 0.45)");
+          g.addColorStop(1, "rgba(245, 158, 11, 0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(hx, hy, 26, 0, Math.PI * 2);
+          ctx.fill();
+        };
+        drawHazard(-van.w * 0.40, -van.h * 0.34); // Front indicator
+        drawHazard(van.w * 0.43, -van.h * 0.38);  // Rear indicator
+      }
+      ctx.restore();
+
+      // 3. Subtle floating "SMASH THE OTHER SIDE!" pulsing arrow prompt
+      if (van.promptOtherSide !== 0 && van.promptTimer > 0) {
+        const pulse = Math.sin(this.tick * 0.25) * 10;
+        const targetX = van.x + van.promptOtherSide * 220 + pulse * van.promptOtherSide;
+        const targetY = floorY - 305;
+        ctx.save();
+        ctx.font = "900 32px 'Bebas Neue', Impact, sans-serif";
+        ctx.textAlign = "center";
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = "#000";
+        const arrow = van.promptOtherSide > 0 ? "SMASH REAR →" : "← SMASH FRONT";
+        ctx.strokeText(arrow, targetX, targetY);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillText(arrow, targetX, targetY);
+        ctx.restore();
+      }
+    }
+
+    _drawBonusForegroundParts(ctx, engine) {
+      const floorY = engine.stage.floorY;
+
+      // 1. Spilled Hilti Hoovers & Tool Cases
+      for (const h of engine.bonusHoovers || []) {
+        if (h.dead) continue;
+        // Ground shadow
+        const hRatio = Math.max(0.25, 1 - (floorY - h.y) / 360);
+        ctx.save();
+        ctx.fillStyle = `rgba(0,0,0,${0.38 * hRatio})`;
+        ctx.beginPath();
+        ctx.ellipse(h.x, floorY + 2, h.r * 0.85 * hRatio, 9 * hRatio, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        const key = h.kind === "case" ? "case" : (h.hp <= h.maxHp * 0.5 ? "hoover_1" : "hoover_0");
+        const img = this.assets.getBonus(key);
+        const drawSize = h.r * 2.15;
+        ctx.save();
+        ctx.translate(h.x, h.y - drawSize * 0.46);
+        ctx.rotate(h.rot || 0);
+        if (img) {
+          ctx.drawImage(img, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+        } else {
+          ctx.fillStyle = "#dc2626";
+          ctx.fillRect(-h.r, -h.r, h.r * 2, h.r * 2);
+        }
+        if (h.hitFlash > 0) {
+          ctx.globalCompositeOperation = "lighter";
+          ctx.fillStyle = "rgba(255,255,255,0.45)";
+          ctx.beginPath();
+          ctx.arc(0, 0, drawSize * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 2. Detached Flying Van Parts (mirror, wheel, bumper, rear door)
+      for (const pt of engine.bonusParts || []) {
+        const img = this.assets.getBonus(pt.spriteKey);
+        if (!img) continue;
+        const alpha = Math.min(1, pt.life / 30);
+        const w = pt.spriteKey === "part_bumper" ? 150 : pt.spriteKey === "part_door" ? 110 : 96;
+        const h = w * (img.height / Math.max(1, img.width));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(pt.rot || 0);
+        ctx.drawImage(img, -w * 0.5, -h * 0.5, w, h);
+        ctx.restore();
+      }
+    }
 
     _drawStage(ctx, W, H, stage, engine) {
       const bg = this.assets.getStageBg(stage.id);

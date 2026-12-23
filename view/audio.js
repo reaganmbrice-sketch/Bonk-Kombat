@@ -1192,6 +1192,22 @@ window.FightGame = window.FightGame || {};
           this._tone(ctx, now, 165, 46, 0.12, "sine", 0.48);
           this._whoosh(ctx, now, 0.06, 700, 1600, 400, 0.26);
           break;
+        case "metalHit":
+          // Heavy sheet-metal dent crunch + glass crackle
+          this._tone(ctx, now, 145, 42, 0.14, "triangle", 0.44);
+          this._metallicRing(ctx, now, 420 + Math.random() * 140, 0.22, 0.24, false);
+          this._noiseBurst(ctx, now, 0.08, 3600, 0.26);
+          break;
+        case "alarmChirp":
+          // Classic car-alarm double-chirp!
+          this._tone(ctx, now, 2240, 2680, 0.075, "square", 0.13);
+          this._tone(ctx, now + 0.11, 2240, 2680, 0.075, "square", 0.13);
+          break;
+        case "hooverBeep":
+          // Hilti VC 2D-22 clogged-filter high-pitch warning beep + plastic thud
+          this._tone(ctx, now, 1980, 1980, 0.085, "square", 0.12);
+          this._tone(ctx, now, 190, 68, 0.09, "sine", 0.34);
+          break;
         case "crowdCheer":
           this._whoosh(ctx, now, 0.85, 650, 2100, 900, 0.28);
           break;
