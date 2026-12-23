@@ -6,21 +6,42 @@ window.FightGame = window.FightGame || {};
 
   const MODES = ["STORY", "1P", "2P", "ONLINE", "PRACTICE"];
   const DIFFS = ["easy", "medium", "hard"];
-  const SCORE_KEY = "bonk_kombat_highscores_v2";
-  const LAST_INITIALS_KEY = "bonk_kombat_last_initials";
-  function loadLastInitials() {
+  const SCORE_KEY = "bonk_kombat_scores_v3";
+  const PLAYER_NAME_KEY = "bonk_kombat_player_name";
+  const P2_NAME_KEY = "bonk_kombat_p2_name";
+  const LEGACY_INITIALS_KEY = "bonk_kombat_last_initials";
+  const SCORE_TABS = ["story", "arcade", "versus2p", "online"];
+
+  function cleanPlayerName(val, fallback = "") {
+    const s = String(val || "").trim().toUpperCase().replace(/\s+/g, " ").slice(0, 12);
+    return s || fallback;
+  }
+  function loadPlayerName() {
     try {
-      return (localStorage.getItem(LAST_INITIALS_KEY) || "").trim().toUpperCase().slice(0, 10);
+      const saved = cleanPlayerName(localStorage.getItem(PLAYER_NAME_KEY), "");
+      if (saved) return saved;
+      const legacy = cleanPlayerName(localStorage.getItem(LEGACY_INITIALS_KEY), "");
+      if (legacy) {
+        localStorage.setItem(PLAYER_NAME_KEY, legacy);
+        return legacy;
+      }
+      return "";
     } catch (_) {
       return "";
     }
   }
-  function saveLastInitials(name) {
-    const clean = String(name || "").trim().toUpperCase().slice(0, 10);
+  function savePlayerName(name) {
+    const clean = cleanPlayerName(name, "");
     if (!clean) return;
-    try {
-      localStorage.setItem(LAST_INITIALS_KEY, clean);
-    } catch (_) {}
+    try { localStorage.setItem(PLAYER_NAME_KEY, clean); } catch (_) {}
+  }
+  function loadP2Name() {
+    try { return cleanPlayerName(localStorage.getItem(P2_NAME_KEY), ""); } catch (_) { return ""; }
+  }
+  function saveP2Name(name) {
+    const clean = cleanPlayerName(name, "");
+    if (!clean) return;
+    try { localStorage.setItem(P2_NAME_KEY, clean); } catch (_) {}
   }
   let modeIdx = 0;
   let diffIdx = 1;
@@ -29,6 +50,12 @@ window.FightGame = window.FightGame || {};
   let difficulty = DIFFS[diffIdx];
   let storyTotalScore = 0;
   let lastSavedMatchScore = false;
+  let lastSavedVersusMatch = false;
+  let lastReportedOnlineMatchId = "";
+  let activeScoreTab = "story";
+  let onlineScoresRefreshTimer = null;
+  let onlineKeepaliveTimer = null;
+  let lastOnlineRoomStatus = null;
 
   let screen = "TITLE"; // "TITLE", "FIGHTER_SELECT", "ARENA_SELECT", "STORY_CARD", "FIGHT", "ENDING"
   let selectedP1 = 0;
@@ -54,10 +81,7 @@ window.FightGame = window.FightGame || {};
   let storyPlayerWon = false;
   let activeStory = null;
 
-  // Arcade 3-Initial Entry state
-  const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  let arcadeInitials = [0, 0, 0];
-  let activeInitialSlot = 0;
+  // Arcade Story Run Name Entry state
   let arcadeInitialsSaved = false;
 
   // Pause Menu state
@@ -193,17 +217,59 @@ window.FightGame = window.FightGame || {};
         `P1 — Hits: ${s1.hits} · Blocks: ${s1.blocks} · Best Combo: ${s1.maxCombo}`;
 
       lastSavedMatchScore = false;
+      lastSavedVersusMatch = false;
       const canSaveScore = mode === "1P" && winner.slot === 0;
       $("score-save-row").classList.toggle("hidden", !canSaveScore || displayScore <= 0);
       $("post-match-score").textContent = `SCORE: ${displayScore.toLocaleString()}`;
-      const savedName = loadLastInitials();
-      if (savedName && $("score-name-input")) {
-        $("score-name-input").value = savedName;
+      const savedName = loadPlayerName();
+      if ($("score-name-input")) {
+        $("score-name-input").value = savedName || "";
       }
       $("btn-save-score").disabled = false;
       $("btn-save-score").textContent = "SAVE SCORE";
-      if (mode === "STORY" && activeStory) {
-        // Hide FIGHTER SELECT on Story post-match so players always proceed to Next Stage / Ending / Run Summary & High Score Initials!
+
+      // Local 2P Versus match logging row
+      const vsRow = $("versus-save-row");
+      if (vsRow) {
+        vsRow.classList.toggle("hidden", mode !== "2P");
+        if (mode === "2P") {
+          if ($("vs-p1-name-input")) $("vs-p1-name-input").value = savedName || "PLAYER 1";
+          if ($("vs-p2-name-input")) $("vs-p2-name-input").value = loadP2Name() || "PLAYER 2";
+          if ($("btn-save-versus")) {
+            $("btn-save-versus").disabled = false;
+            $("btn-save-versus").textContent = "LOG 2P MATCH";
+          }
+        }
+      }
+
+      if (mode === "ONLINE" && netplay.connected) {
+        const winPlayer = winner.slot === 0 ? (netplay.p1PlayerName || "PLAYER 1") : (netplay.p2PlayerName || "PLAYER 2");
+        const losePlayer = winner.slot === 0 ? (netplay.p2PlayerName || "PLAYER 2") : (netplay.p1PlayerName || "PLAYER 1");
+        const loser = engine.fighters[1 - winner.slot];
+        $("btn-select-return").classList.remove("hidden");
+        $("post-match-title").textContent = `${winPlayer} (${winner.def.name}) WINS!`;
+        $("btn-rematch").textContent = "REMATCH";
+        // Host-only automatic Online 2P match report (once per match)
+        const matchUid = `${netplay.roomCode}:${lastOnlineMatchPayload?.seed || 0}`;
+        if (netplay.role === "host" && lastReportedOnlineMatchId !== matchUid) {
+          lastReportedOnlineMatchId = matchUid;
+          const finishLabel = engine.fatalityCinematic ? "FATALITY" : "KO";
+          postLeaderboard({
+            type: "online_match",
+            v: 2,
+            winner: winPlayer,
+            winnerFighter: winner.def.name,
+            loser: losePlayer,
+            loserFighter: loser ? loser.def.name : "FIGHTER",
+            rounds: `${engine.wins[0]}-${engine.wins[1]}`,
+            finish: finishLabel,
+            stage: engine.stage ? engine.stage.name : "ARENA",
+            roomCode: netplay.roomCode
+          });
+          reportOnlineRoom("SELECTING", { p2Name: netplay.p2PlayerName });
+        }
+      } else if (mode === "STORY" && activeStory) {
+        // Hide FIGHTER SELECT on Story post-match so players always proceed to Next Stage / Ending / Run Summary & High Score!
         $("btn-select-return").classList.add("hidden");
         if (storyPlayerWon) {
           const isFinal = storyStep + 1 >= activeStory.stages.length;
@@ -246,9 +312,19 @@ window.FightGame = window.FightGame || {};
     if (f1.voice?.type) sound.preloadVoicePack(f1.voice.type);
     if (f2.voice?.type) sound.preloadVoicePack(f2.voice.type);
 
-    $("vs-p1-name").textContent = f1.name;
-    $("vs-p2-name").textContent = f2.name;
+    const p1Label = netplay.p1PlayerName ? `${netplay.p1PlayerName} (${f1.name})` : f1.name;
+    const p2Label = netplay.p2PlayerName ? `${netplay.p2PlayerName} (${f2.name})` : f2.name;
+    $("vs-p1-name").textContent = p1Label;
+    $("vs-p2-name").textContent = p2Label;
     $("vs-stage-name").textContent = `${stage.name} · ONLINE P2P`;
+    if (netplay.role === "host") {
+      reportOnlineRoom("FIGHTING", {
+        p1Fighter: f1.name,
+        p2Name: netplay.p2PlayerName,
+        p2Fighter: f2.name,
+        stage: stage.name
+      });
+    }
     const p1Port = assets.getPortrait(f1.id);
     const p2Port = assets.getPortrait(f2.id);
     if (p1Port) {
@@ -305,6 +381,7 @@ window.FightGame = window.FightGame || {};
       showBanner("CHALLENGER ENTERED!", "A CONTESTANT HAS ENTERED THE ARENA", 160);
       if (role === "host") {
         netplay.sendLobby({ slot: 0, idx: selectedP1, locked: false });
+        reportOnlineRoom("SELECTING", { p2Name: netplay.p2PlayerName });
       } else {
         netplay.sendLobby({ slot: 1, idx: selectedP2, locked: false });
       }
@@ -313,6 +390,7 @@ window.FightGame = window.FightGame || {};
       if ($("online-join-pass")) $("online-join-pass").focus();
     },
     onDisconnected: () => {
+      if (netplay.role === "host") clearOnlineRoom(false);
       if (mode === "ONLINE") {
         showBanner("RIVAL DISCONNECTED", "RETURNING TO TITLE", 150);
         setTimeout(() => {
@@ -375,94 +453,287 @@ window.FightGame = window.FightGame || {};
   }
   FG.isFighterUnlocked = isFighterUnlocked;
 
-  function loadScores() {
+  function emptyScoreBoard() {
+    return { v: 2, story: [], arcade: [], versus2p: [], onlineMatches: [], onlineLive: [] };
+  }
+
+  function loadScoreBoard() {
     try {
-      return JSON.parse(localStorage.getItem(SCORE_KEY) || "[]");
-    } catch (_) {
-      return [];
+      const raw = JSON.parse(localStorage.getItem(SCORE_KEY) || "null");
+      if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+        return {
+          v: 2,
+          story: Array.isArray(raw.story) ? raw.story : [],
+          arcade: Array.isArray(raw.arcade) ? raw.arcade : [],
+          versus2p: Array.isArray(raw.versus2p) ? raw.versus2p : [],
+          onlineMatches: Array.isArray(raw.onlineMatches) ? raw.onlineMatches : [],
+          onlineLive: Array.isArray(raw.onlineLive) ? raw.onlineLive : []
+        };
+      }
+    } catch (_) {}
+    return emptyScoreBoard();
+  }
+
+  function _cacheScoreBoard(data) {
+    if (!data) return;
+    let board = emptyScoreBoard();
+    if (Array.isArray(data)) {
+      // Graceful fallback if legacy flat array is ever returned
+      for (const s of data) {
+        if (!s || !(Number(s.score) > 0)) continue;
+        const item = {
+          name: cleanPlayerName(s.name, "BONK"),
+          fighter: String(s.fighter || "FIGHTER").toUpperCase().slice(0, 14),
+          mode: String(s.mode || "1P").toUpperCase().slice(0, 18),
+          score: Math.round(Number(s.score) || 0)
+        };
+        if (item.mode.startsWith("1P")) board.arcade.push(item);
+        else board.story.push(item);
+      }
+      board.story.sort((a, b) => b.score - a.score);
+      board.arcade.sort((a, b) => b.score - a.score);
+      board.story = board.story.slice(0, 15);
+      board.arcade = board.arcade.slice(0, 15);
+    } else if (typeof data === "object") {
+      board = {
+        v: 2,
+        story: Array.isArray(data.story) ? data.story.slice(0, 15) : [],
+        arcade: Array.isArray(data.arcade) ? data.arcade.slice(0, 15) : [],
+        versus2p: Array.isArray(data.versus2p) ? data.versus2p.slice(0, 15) : [],
+        onlineMatches: Array.isArray(data.onlineMatches) ? data.onlineMatches.slice(0, 15) : [],
+        onlineLive: Array.isArray(data.onlineLive) ? data.onlineLive : []
+      };
+    }
+    try { localStorage.setItem(SCORE_KEY, JSON.stringify(board)); } catch (_) {}
+  }
+
+  function postLeaderboard(payload, useBeacon = false) {
+    if (!LEADERBOARD_URL || !payload) return;
+    const body = JSON.stringify(payload);
+    if (useBeacon && navigator.sendBeacon) {
+      try {
+        navigator.sendBeacon(LEADERBOARD_URL, new Blob([body], { type: "text/plain;charset=utf-8" }));
+        return;
+      } catch (_) {}
+    }
+    fetch(LEADERBOARD_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && (data.v === 2 || Array.isArray(data))) {
+          _cacheScoreBoard(data);
+          updateTitleTicker();
+          if ($("scores-modal") && !$("scores-modal").classList.contains("hidden")) {
+            renderHighScores(false);
+          }
+        }
+      })
+      .catch(() => {});
+  }
+
+  function stopOnlineKeepalive() {
+    if (onlineKeepaliveTimer) {
+      clearInterval(onlineKeepaliveTimer);
+      onlineKeepaliveTimer = null;
     }
   }
 
-  function _cacheScores(list) {
-    if (!Array.isArray(list)) return;
-    const clean = list
-      .filter((s) => s && typeof s.score === "number" && s.score > 0)
-      .map((s) => ({
-        name: String(s.name || "BONK").trim().toUpperCase().slice(0, 10) || "BONK",
-        fighter: String(s.fighter || "FIGHTER").toUpperCase().slice(0, 14),
-        mode: String(s.mode || "1P").toUpperCase().slice(0, 16),
-        score: Math.round(Number(s.score) || 0)
-      }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 10);
-    try {
-      localStorage.setItem(SCORE_KEY, JSON.stringify(clean));
-    } catch (_) {}
+  function reportOnlineRoom(status, extra = {}) {
+    if (netplay.role !== "host" || !netplay.roomCode) return;
+    const payload = {
+      type: "online_status",
+      v: 2,
+      roomCode: netplay.roomCode,
+      status,
+      p1Name: netplay.p1PlayerName || loadPlayerName() || "HOST",
+      p1Fighter: extra.p1Fighter || "",
+      p2Name: extra.p2Name || "",
+      p2Fighter: extra.p2Fighter || "",
+      stage: extra.stage || "",
+      locked: !!netplay.password
+    };
+    lastOnlineRoomStatus = payload;
+    postLeaderboard(payload, false);
+    if (!onlineKeepaliveTimer) {
+      onlineKeepaliveTimer = setInterval(() => {
+        if (netplay.role === "host" && netplay.roomCode && lastOnlineRoomStatus) {
+          postLeaderboard(lastOnlineRoomStatus, false);
+        } else {
+          stopOnlineKeepalive();
+        }
+      }, 4 * 60 * 1000);
+    }
+  }
+
+  function clearOnlineRoom(useBeacon = false) {
+    stopOnlineKeepalive();
+    const code = (lastOnlineRoomStatus && lastOnlineRoomStatus.roomCode) || (netplay.role === "host" ? netplay.roomCode : "");
+    lastOnlineRoomStatus = null;
+    if (code) {
+      postLeaderboard({ type: "online_clear", roomCode: code }, useBeacon);
+    }
   }
 
   async function syncScoresFromCloud() {
-    if (!LEADERBOARD_URL) return loadScores();
+    if (!LEADERBOARD_URL) return loadScoreBoard();
     try {
-      const res = await fetch(`${LEADERBOARD_URL}?t=${Date.now()}`, { method: "GET" });
-      if (!res.ok) return loadScores();
+      const res = await fetch(`${LEADERBOARD_URL}?v=2&t=${Date.now()}`, { method: "GET" });
+      if (!res.ok) return loadScoreBoard();
       const data = await res.json();
-      if (Array.isArray(data)) {
-        _cacheScores(data);
+      if (data && (data.v === 2 || Array.isArray(data))) {
+        _cacheScoreBoard(data);
         updateTitleTicker();
         if (!$("scores-modal").classList.contains("hidden")) {
           renderHighScores(false);
         }
       }
     } catch (_) {}
-    return loadScores();
+    return loadScoreBoard();
   }
 
   function saveHighScore(playerName, fighterName, modeLabel, score) {
     const entry = {
-      name: (playerName || "BONK").trim().toUpperCase().slice(0, 10) || "BONK",
+      type: "score",
+      v: 2,
+      name: cleanPlayerName(playerName, "BONK"),
       fighter: fighterName,
       mode: modeLabel,
       score: Math.round(Number(score) || 0)
     };
-    saveLastInitials(entry.name);
-    const scores = loadScores();
-    scores.push(entry);
-    _cacheScores(scores);
+    savePlayerName(entry.name);
+    const board = loadScoreBoard();
+    const targetList = String(modeLabel || "").toUpperCase().startsWith("1P") ? board.arcade : board.story;
+    targetList.push({ name: entry.name, fighter: entry.fighter, mode: entry.mode, score: entry.score });
+    targetList.sort((a, b) => b.score - a.score);
+    if (targetList.length > 15) targetList.length = 15;
+    _cacheScoreBoard(board);
     updateTitleTicker();
+    postLeaderboard(entry, false);
+  }
 
-    if (LEADERBOARD_URL) {
-      fetch(LEADERBOARD_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(entry)
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (Array.isArray(data)) {
-            _cacheScores(data);
-            updateTitleTicker();
-          }
-        })
-        .catch(() => {});
+  function stopOnlineScoresRefresh() {
+    if (onlineScoresRefreshTimer) {
+      clearInterval(onlineScoresRefreshTimer);
+      onlineScoresRefreshTimer = null;
     }
   }
 
-  function renderHighScores(refreshCloud = true) {
-    const scores = loadScores().slice(0, 10);
-    const tbody = $("scores-tbody");
-    if (!scores.length) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#9ca3af;padding:18px;">No scores yet — win a 1P Arcade or Story Mode run to claim #1!</td></tr>`;
-    } else {
-      tbody.innerHTML = scores
-        .map(
-          (s, i) =>
-            `<tr><td>${i + 1}</td><td>${s.name}</td><td>${s.fighter}</td><td>${s.mode}</td><td>${s.score.toLocaleString()}</td></tr>`
-        )
-        .join("");
+  function startOnlineScoresRefreshIfNeeded() {
+    stopOnlineScoresRefresh();
+    if (activeScoreTab === "online" && $("scores-modal") && !$("scores-modal").classList.contains("hidden")) {
+      onlineScoresRefreshTimer = setInterval(() => {
+        if (activeScoreTab !== "online" || $("scores-modal").classList.contains("hidden")) {
+          stopOnlineScoresRefresh();
+          return;
+        }
+        syncScoresFromCloud();
+      }, 15000);
     }
+  }
+
+  function setScoreTab(tabId, playSfx = true) {
+    if (!SCORE_TABS.includes(tabId)) return;
+    activeScoreTab = tabId;
+    document.querySelectorAll(".scores-tab").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.scoreTab === tabId);
+    });
+    if (playSfx) sound.play("whoosh");
+    renderHighScores(false);
+    startOnlineScoresRefreshIfNeeded();
+  }
+
+  function stepScoreTab(dir) {
+    const idx = SCORE_TABS.indexOf(activeScoreTab);
+    const next = SCORE_TABS[(idx + dir + SCORE_TABS.length) % SCORE_TABS.length];
+    setScoreTab(next, true);
+  }
+
+  function renderHighScores(refreshCloud = true) {
+    const board = loadScoreBoard();
+    const thead = $("scores-thead");
+    const tbody = $("scores-tbody");
+    const liveWrap = $("scores-online-live-wrap");
+    const liveList = $("scores-online-live-list");
+    const tableHeading = $("scores-table-heading");
+    const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    document.querySelectorAll(".scores-tab").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.scoreTab === activeScoreTab);
+    });
+
+    if (liveWrap) liveWrap.classList.toggle("hidden", activeScoreTab !== "online");
+    if (tableHeading) tableHeading.classList.toggle("hidden", activeScoreTab !== "online");
+
+    if (activeScoreTab === "story") {
+      if (thead) thead.innerHTML = "<tr><th>#</th><th>PLAYER</th><th>FIGHTER</th><th>STAGE</th><th>SCORE</th></tr>";
+      const list = board.story.slice(0, 15);
+      tbody.innerHTML = list.length
+        ? list.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.fighter)}</td><td>${esc(s.mode)}</td><td>${Number(s.score || 0).toLocaleString()}</td></tr>`).join("")
+        : `<tr><td colspan="5" style="text-align:center;color:#9ca3af;padding:18px;">No Story Mode runs recorded yet — beat the Tower to claim #1!</td></tr>`;
+    } else if (activeScoreTab === "arcade") {
+      if (thead) thead.innerHTML = "<tr><th>#</th><th>PLAYER</th><th>FIGHTER</th><th>DIFFICULTY</th><th>SCORE</th></tr>";
+      const list = board.arcade.slice(0, 15);
+      tbody.innerHTML = list.length
+        ? list.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.fighter)}</td><td>${esc(s.mode)}</td><td>${Number(s.score || 0).toLocaleString()}</td></tr>`).join("")
+        : `<tr><td colspan="5" style="text-align:center;color:#9ca3af;padding:18px;">No 1P Arcade scores yet — win an Arcade match to claim #1!</td></tr>`;
+    } else if (activeScoreTab === "versus2p") {
+      if (thead) thead.innerHTML = "<tr><th>WINNER</th><th>MATCHUP</th><th>ROUNDS</th><th>FINISH</th></tr>";
+      const list = board.versus2p.slice(0, 15);
+      tbody.innerHTML = list.length
+        ? list.map((m) => `<tr><td><b>${esc(m.winner)}</b></td><td>${esc(m.winnerFighter)} vs ${esc(m.loserFighter)} (${esc(m.loser)})</td><td>${esc(m.rounds)}</td><td>${esc(m.finish)}</td></tr>`).join("")
+        : `<tr><td colspan="4" style="text-align:center;color:#9ca3af;padding:18px;">No Local 2P matches logged yet — play 2P Versus and tap LOG 2P MATCH!</td></tr>`;
+    } else if (activeScoreTab === "online") {
+      // Top: Live & Open Online Rooms
+      if (liveList) {
+        const rooms = board.onlineLive || [];
+        if (!rooms.length) {
+          liveList.innerHTML = `<div class="live-room-empty">No live online rooms right now — open Online 2P to host one!</div>`;
+        } else {
+          liveList.innerHTML = rooms
+            .map((r) => {
+              const isFighting = r.status === "FIGHTING";
+              const isWaiting = r.status === "WAITING";
+              const text = isFighting
+                ? `<span class="live-dot fighting">🔴 FIGHTING</span> <b>${esc(r.p1Name)}</b> (${esc(r.p1Fighter)}) vs <b>${esc(r.p2Name)}</b> (${esc(r.p2Fighter)}) · ${esc(r.stage)}`
+                : `<span class="live-dot waiting">🟡 ${esc(r.status)}</span> <b>${esc(r.p1Name)}</b>${r.p2Name ? ` vs <b>${esc(r.p2Name)}</b>` : ""} · ROOM <code>${esc(r.roomCode)}</code>${r.locked ? " 🔒" : ""}`;
+              const joinBtn = isWaiting
+                ? `<button type="button" class="live-join-btn" data-join-code="${esc(r.roomCode)}" data-join-locked="${r.locked ? "1" : "0"}">JOIN</button>`
+                : "";
+              return `<div class="live-room-row"><div class="live-room-info">${text}</div>${joinBtn}</div>`;
+            })
+            .join("");
+          liveList.querySelectorAll(".live-join-btn").forEach((btn) => {
+            btn.onclick = () => {
+              const code = btn.dataset.joinCode;
+              const locked = btn.dataset.joinLocked === "1";
+              closeScoresModal();
+              openOnlineModal();
+              if ($("online-code-input")) $("online-code-input").value = code;
+              if (locked) {
+                setOnlineStatus(`Room ${code} is password-protected — enter PIN and tap JOIN.`);
+                if ($("online-join-pass")) $("online-join-pass").focus();
+              } else {
+                const pName = $("online-player-name") ? $("online-player-name").value : loadPlayerName();
+                netplay.joinRoom(code, "", pName).catch(() => {});
+              }
+            };
+          });
+        }
+      }
+      if (thead) thead.innerHTML = "<tr><th>WINNER</th><th>MATCHUP</th><th>ROUNDS</th><th>FINISH</th><th>ARENA</th></tr>";
+      const list = board.onlineMatches.slice(0, 15);
+      tbody.innerHTML = list.length
+        ? list.map((m) => `<tr><td><b>${esc(m.winner)}</b></td><td>${esc(m.winnerFighter)} vs ${esc(m.loserFighter)} (${esc(m.loser)})</td><td>${esc(m.rounds)}</td><td>${esc(m.finish)}</td><td>${esc(m.stage)}</td></tr>`).join("")
+        : `<tr><td colspan="5" style="text-align:center;color:#9ca3af;padding:18px;">No Online 2P matches completed yet — challenge a colleague!</td></tr>`;
+    }
+
     if (refreshCloud && LEADERBOARD_URL) {
       syncScoresFromCloud();
     }
+    startOnlineScoresRefreshIfNeeded();
   }
 
   // Vertical Arcade Title Menu state
@@ -480,16 +751,18 @@ window.FightGame = window.FightGame || {};
   }));
 
   function updateTitleTicker() {
-    const scores = loadScores();
+    const board = loadScoreBoard();
     const el = $("title-highscore-ticker");
     if (!el) return;
     const fighterCount = FG.DATA.FIGHTERS.length;
     const arenaCount = FG.DATA.STAGES.length;
-    if (scores.length > 0) {
-      const top = scores[0];
-      el.textContent = `👑 #1 HIGH SCORE: ${top.score.toLocaleString()} — ${top.name} (${top.fighter}) · ${fighterCount} FIGHTERS · ${arenaCount} ARENAS`;
+    const top = (board.story && board.story[0]) || (board.arcade && board.arcade[0]) || null;
+    const liveCount = (board.onlineLive || []).length;
+    const liveBadge = liveCount > 0 ? ` · 🔴 ${liveCount} LIVE ONLINE ${liveCount === 1 ? "ROOM" : "ROOMS"}!` : "";
+    if (top) {
+      el.textContent = `👑 #1 HIGH SCORE: ${Number(top.score || 0).toLocaleString()} — ${top.name} (${top.fighter}) · ${fighterCount} FIGHTERS · ${arenaCount} ARENAS${liveBadge}`;
     } else {
-      el.textContent = `HIGHLAND SHOWROOM EDITION · ${fighterCount} FIGHTERS · ${arenaCount} ARENAS · CLAIM #1 HIGH SCORE!`;
+      el.textContent = `HIGHLAND SHOWROOM EDITION · ${fighterCount} FIGHTERS · ${arenaCount} ARENAS · CLAIM #1 HIGH SCORE!${liveBadge}`;
     }
   }
 
@@ -559,9 +832,16 @@ window.FightGame = window.FightGame || {};
     }
   }
 
+  function openOnlineModal() {
+    if ($("online-player-name")) {
+      $("online-player-name").value = loadPlayerName() || "";
+    }
+    $("online-modal").classList.remove("hidden");
+  }
+
   function executeTitleMenuAction(action) {
     if (action === "ONLINE") {
-      $("online-modal").classList.remove("hidden");
+      openOnlineModal();
       sound.play("whoosh");
       return;
     }
@@ -617,6 +897,7 @@ window.FightGame = window.FightGame || {};
     engine.paused = false;
 
     if (next === "TITLE") {
+      if (netplay && netplay.role === "host") clearOnlineRoom(false);
       if (netplay && netplay.connected) netplay.disconnect();
       if ($("netplay-hud-badge")) $("netplay-hud-badge").classList.add("hidden");
     }
@@ -1315,25 +1596,11 @@ window.FightGame = window.FightGame || {};
     sound.play("gong");
   }
 
-  function renderInitialsReels() {
-    for (let i = 0; i < 3; i++) {
-      $(`init-char-${i}`).textContent = ALPHABET[arcadeInitials[i]];
-    }
-    document.querySelectorAll(".initial-slot").forEach((el) => {
-      el.classList.toggle("active", Number(el.dataset.slot) === activeInitialSlot);
-    });
-  }
-
-  function stepInitialSlot(slot, dir) {
-    if (arcadeInitialsSaved) return;
-    arcadeInitials[slot] = (arcadeInitials[slot] + dir + 26) % 26;
-    renderInitialsReels();
-    sound.play("whoosh");
-  }
-
   function saveArcadeInitials() {
     if (arcadeInitialsSaved) return;
-    const tag = arcadeInitials.map((i) => ALPHABET[i]).join("");
+    const inputEl = $("arcade-name-input");
+    const tag = cleanPlayerName(inputEl ? inputEl.value : "", loadPlayerName() || "BONK");
+    if (inputEl) inputEl.value = tag;
     const hero = FG.DATA.FIGHTERS[selectedP1];
     const defeatedCount = storyPlayerWon && activeStory ? activeStory.stages.length : storyStep;
     const modeLabel = storyPlayerWon ? "STORY CLEAR" : `STAGE ${defeatedCount + 1}`;
@@ -1341,9 +1608,9 @@ window.FightGame = window.FightGame || {};
     arcadeInitialsSaved = true;
     $("btn-arcade-save-initials").disabled = true;
     $("btn-arcade-save-initials").textContent = `SAVED AS ${tag} ✓`;
-    const scores = loadScores();
-    const rank = scores.findIndex((s) => s.name === tag && s.score === storyTotalScore) + 1;
-    $("arcade-rank-feedback").textContent = rank > 0 ? `🏆 RANK #${rank} ON THE HIGH SCORES!` : "SCORE RECORDED!";
+    const board = loadScoreBoard();
+    const rank = board.story.findIndex((s) => s.name === tag && s.score === storyTotalScore) + 1;
+    $("arcade-rank-feedback").textContent = rank > 0 ? `🏆 RANK #${rank} ON STORY HIGH SCORES!` : "SCORE RECORDED!";
     sound.play("cashRegister");
     if (pendingUnlockReveal) {
       pendingUnlockReveal = false;
@@ -1400,18 +1667,15 @@ window.FightGame = window.FightGame || {};
       track.appendChild(rung);
     });
 
-    // Pre-fill 3-initial arcade entry from last saved initials (or AAA on first run)
-    const lastLetters = loadLastInitials().replace(/[^A-Z]/g, "");
-    arcadeInitials = [0, 1, 2].map((i) => {
-      const idx = lastLetters[i] ? ALPHABET.indexOf(lastLetters[i]) : -1;
-      return idx >= 0 ? idx : 0;
-    });
-    activeInitialSlot = 0;
+    // Autofill full player name from localStorage (editable freely!)
+    const nameInput = $("arcade-name-input");
+    if (nameInput) {
+      nameInput.value = loadPlayerName() || "";
+    }
     arcadeInitialsSaved = false;
     $("btn-arcade-save-initials").disabled = false;
-    $("btn-arcade-save-initials").textContent = "SAVE INITIALS";
+    $("btn-arcade-save-initials").textContent = "SAVE SCORE";
     $("arcade-rank-feedback").textContent = "";
-    renderInitialsReels();
 
     // Smooth bottom-to-top arcade tower scroll from Stage 1 up to where your run finished!
     const vp = $("arcade-tower-viewport");
@@ -1702,7 +1966,7 @@ window.FightGame = window.FightGame || {};
     if (screen === "TITLE") {
       if ($("online-modal") && !$("online-modal").classList.contains("hidden")) return;
       if (!$("scores-modal").classList.contains("hidden")) {
-        $("scores-modal").classList.add("hidden");
+        closeScoresModal();
         return;
       }
       if (!$("controls-modal").classList.contains("hidden")) {
@@ -1771,13 +2035,7 @@ window.FightGame = window.FightGame || {};
     }
     if (screen === "ARCADE_SUMMARY") {
       if (!arcadeInitialsSaved) {
-        if (activeInitialSlot < 2) {
-          activeInitialSlot++;
-          renderInitialsReels();
-          sound.play("whoosh");
-        } else {
-          saveArcadeInitials();
-        }
+        saveArcadeInitials();
       } else {
         showScreen("TITLE");
       }
@@ -1795,8 +2053,7 @@ window.FightGame = window.FightGame || {};
         return;
       }
       if (!$("scores-modal").classList.contains("hidden")) {
-        $("scores-modal").classList.add("hidden");
-        sound.play("whoosh");
+        closeScoresModal();
         return;
       }
       if (!$("controls-modal").classList.contains("hidden")) {
@@ -1816,13 +2073,7 @@ window.FightGame = window.FightGame || {};
     }
     if (screen === "ARCADE_SUMMARY") {
       if (!arcadeInitialsSaved) {
-        if (activeInitialSlot < 2) {
-          activeInitialSlot++;
-          renderInitialsReels();
-          sound.play("whoosh");
-        } else {
-          saveArcadeInitials();
-        }
+        saveArcadeInitials();
       } else {
         showScreen("TITLE");
       }
@@ -1900,8 +2151,14 @@ window.FightGame = window.FightGame || {};
         return;
       }
       if (!$("scores-modal").classList.contains("hidden")) {
-        if (e.code === "Escape" || e.code === "Space" || e.code === "Enter") {
-          $("scores-modal").classList.add("hidden");
+        if (e.code === "ArrowLeft" || e.code === "KeyA") {
+          e.preventDefault();
+          stepScoreTab(-1);
+        } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+          e.preventDefault();
+          stepScoreTab(1);
+        } else if (e.code === "Escape" || e.code === "Space" || e.code === "Enter") {
+          closeScoresModal();
         }
         return;
       }
@@ -1966,27 +2223,7 @@ window.FightGame = window.FightGame || {};
     }
 
     if (screen === "ARCADE_SUMMARY") {
-      if (!arcadeInitialsSaved && /^[a-zA-Z]$/.test(e.key) && !e.ctrlKey && !e.altKey) {
-        const idx = ALPHABET.indexOf(e.key.toUpperCase());
-        if (idx >= 0) {
-          arcadeInitials[activeInitialSlot] = idx;
-          if (activeInitialSlot < 2) activeInitialSlot++;
-          renderInitialsReels();
-          sound.play("whoosh");
-        }
-        return;
-      }
-      if (e.code === "ArrowUp") { e.preventDefault(); stepInitialSlot(activeInitialSlot, 1); }
-      else if (e.code === "ArrowDown") { e.preventDefault(); stepInitialSlot(activeInitialSlot, -1); }
-      else if (e.code === "ArrowLeft" || e.code === "Backspace") {
-        e.preventDefault();
-        activeInitialSlot = Math.max(0, activeInitialSlot - 1);
-        renderInitialsReels();
-      } else if (e.code === "ArrowRight") {
-        e.preventDefault();
-        activeInitialSlot = Math.min(2, activeInitialSlot + 1);
-        renderInitialsReels();
-      } else if (e.code === "Enter" || e.code === "NumpadEnter") {
+      if (e.code === "Enter" || e.code === "NumpadEnter") {
         e.preventDefault();
         if (!arcadeInitialsSaved) saveArcadeInitials();
         else showScreen("TITLE");
@@ -2035,6 +2272,8 @@ window.FightGame = window.FightGame || {};
         down: axY > 0.5 || !!pad.buttons[13]?.pressed,
         confirm: !!pad.buttons[0]?.pressed, // A / Cross
         back: !!pad.buttons[1]?.pressed,    // B / Circle
+        lb: !!pad.buttons[4]?.pressed,      // LB / L1
+        rb: !!pad.buttons[5]?.pressed,      // RB / R1
         start: !!pad.buttons[9]?.pressed    // Start / Options
       };
       const prev = padPrev[i];
@@ -2057,50 +2296,43 @@ window.FightGame = window.FightGame || {};
       }
 
       const allowMenu = screen !== "FIGHT" || engine.phase === "MATCH_END";
+      const scoresOpen = $("scores-modal") && !$("scores-modal").classList.contains("hidden");
       if (allowMenu) {
-        if (curr.left && !prev.left) {
-          if (screen === "TITLE") {
+        if ((curr.left && !prev.left) || (curr.lb && !prev.lb)) {
+          if (scoresOpen) {
+            stepScoreTab(-1);
+          } else if (screen === "TITLE" && curr.left && !prev.left) {
             if (titleMenuItems[titleMenuIdx]?.dataset.action === "1P") {
               setDiffByIndex(diffIdx - 1);
               sound.play("whoosh");
             }
-          } else if (screen === "FIGHTER_SELECT") moveFighterCursor(pNum, -1);
-          else if (screen === "ARENA_SELECT") moveArenaCursor(-1, 0);
-          else if (screen === "ARCADE_SUMMARY" && !arcadeInitialsSaved) {
-            activeInitialSlot = Math.max(0, activeInitialSlot - 1);
-            renderInitialsReels();
-            sound.play("whoosh");
-          }
+          } else if (screen === "FIGHTER_SELECT" && curr.left && !prev.left) moveFighterCursor(pNum, -1);
+          else if (screen === "ARENA_SELECT" && curr.left && !prev.left) moveArenaCursor(-1, 0);
         }
-        if (curr.right && !prev.right) {
-          if (screen === "TITLE") {
+        if ((curr.right && !prev.right) || (curr.rb && !prev.rb)) {
+          if (scoresOpen) {
+            stepScoreTab(1);
+          } else if (screen === "TITLE" && curr.right && !prev.right) {
             if (titleMenuItems[titleMenuIdx]?.dataset.action === "1P") {
               setDiffByIndex(diffIdx + 1);
               sound.play("whoosh");
             }
-          } else if (screen === "FIGHTER_SELECT") moveFighterCursor(pNum, 1);
-          else if (screen === "ARENA_SELECT") moveArenaCursor(1, 0);
-          else if (screen === "ARCADE_SUMMARY" && !arcadeInitialsSaved) {
-            activeInitialSlot = Math.min(2, activeInitialSlot + 1);
-            renderInitialsReels();
-            sound.play("whoosh");
-          }
+          } else if (screen === "FIGHTER_SELECT" && curr.right && !prev.right) moveFighterCursor(pNum, 1);
+          else if (screen === "ARENA_SELECT" && curr.right && !prev.right) moveArenaCursor(1, 0);
         }
-        if (curr.up && !prev.up) {
+        if (curr.up && !prev.up && !scoresOpen) {
           if (screen === "TITLE") {
             setTitleMenuSelection(titleMenuIdx - 1);
             sound.play("whoosh");
           } else if (screen === "FIGHTER_SELECT") moveFighterCursor(pNum, -4);
           else if (screen === "ARENA_SELECT") moveArenaCursor(0, -1);
-          else if (screen === "ARCADE_SUMMARY") stepInitialSlot(activeInitialSlot, 1);
         }
-        if (curr.down && !prev.down) {
+        if (curr.down && !prev.down && !scoresOpen) {
           if (screen === "TITLE") {
             setTitleMenuSelection(titleMenuIdx + 1);
             sound.play("whoosh");
           } else if (screen === "FIGHTER_SELECT") moveFighterCursor(pNum, 4);
           else if (screen === "ARENA_SELECT") moveArenaCursor(0, 1);
-          else if (screen === "ARCADE_SUMMARY") stepInitialSlot(activeInitialSlot, -1);
         }
         if ((curr.confirm && !prev.confirm) || (curr.start && !prev.start)) {
           confirmAction(pNum);
@@ -2140,12 +2372,16 @@ window.FightGame = window.FightGame || {};
 
   const closeScoresModal = () => {
     $("scores-modal").classList.add("hidden");
+    stopOnlineScoresRefresh();
     sound.play("whoosh");
   };
   $("btn-close-scores").onclick = closeScoresModal;
   if ($("btn-close-scores-x")) $("btn-close-scores-x").onclick = closeScoresModal;
   $("scores-modal").addEventListener("click", (e) => {
     if (e.target === $("scores-modal")) closeScoresModal();
+  });
+  document.querySelectorAll(".scores-tab").forEach((tab) => {
+    tab.onclick = () => setScoreTab(tab.dataset.scoreTab, true);
   });
   document.querySelectorAll(".scheme-tab").forEach((tab) => {
     tab.onclick = () => {
@@ -2206,6 +2442,44 @@ window.FightGame = window.FightGame || {};
     $("btn-save-score").disabled = true;
     sound.play("cashRegister");
   };
+  if ($("score-name-input")) {
+    $("score-name-input").addEventListener("keydown", (e) => {
+      if (e.code === "Enter") { e.preventDefault(); $("btn-save-score").click(); }
+    });
+  }
+  if ($("btn-save-versus")) {
+    $("btn-save-versus").onclick = () => {
+      if (lastSavedVersusMatch || engine.fighters.length < 2) return;
+      const p1Name = cleanPlayerName($("vs-p1-name-input")?.value, "PLAYER 1");
+      const p2Name = cleanPlayerName($("vs-p2-name-input")?.value, "PLAYER 2");
+      savePlayerName(p1Name);
+      saveP2Name(p2Name);
+      const winSlot = engine.winnerSlot >= 0 ? engine.winnerSlot : 0;
+      const loseSlot = 1 - winSlot;
+      const wFighter = engine.fighters[winSlot]?.def?.name || "FIGHTER";
+      const lFighter = engine.fighters[loseSlot]?.def?.name || "FIGHTER";
+      const payload = {
+        type: "versus2p",
+        v: 2,
+        winner: winSlot === 0 ? p1Name : p2Name,
+        winnerFighter: wFighter,
+        loser: loseSlot === 0 ? p1Name : p2Name,
+        loserFighter: lFighter,
+        rounds: `${engine.wins[0]}-${engine.wins[1]}`,
+        finish: engine.fatalityCinematic ? "FATALITY" : "KO",
+        score: engine.matchStats[winSlot]?.score || 0
+      };
+      const board = loadScoreBoard();
+      board.versus2p.unshift({ ts: Date.now(), ...payload });
+      if (board.versus2p.length > 15) board.versus2p.length = 15;
+      _cacheScoreBoard(board);
+      postLeaderboard(payload, false);
+      lastSavedVersusMatch = true;
+      $("btn-save-versus").disabled = true;
+      $("btn-save-versus").textContent = "LOGGED ✓";
+      sound.play("cashRegister");
+    };
+  }
 
   $("btn-title-continue").onclick = () => confirmAction(1);
   $("btn-back-title").onclick = () => showScreen("TITLE");
@@ -2287,18 +2561,14 @@ window.FightGame = window.FightGame || {};
   $("btn-arcade-title").onclick = () => showScreen("TITLE");
   $("btn-arcade-again").onclick = () => showScreen("FIGHTER_SELECT");
   $("btn-arcade-save-initials").onclick = saveArcadeInitials;
-  document.querySelectorAll(".reel-arrow").forEach((btn) => {
-    btn.onclick = () => {
-      activeInitialSlot = Number(btn.dataset.slot);
-      stepInitialSlot(activeInitialSlot, Number(btn.dataset.dir));
-    };
-  });
-  document.querySelectorAll(".initial-slot").forEach((slotEl) => {
-    slotEl.onclick = () => {
-      activeInitialSlot = Number(slotEl.dataset.slot);
-      renderInitialsReels();
-    };
-  });
+  if ($("arcade-name-input")) {
+    $("arcade-name-input").addEventListener("keydown", (e) => {
+      if (e.code === "Enter") {
+        e.preventDefault();
+        saveArcadeInitials();
+      }
+    });
+  }
   $("btn-rematch").onclick = handlePostMatchPrimary;
   $("btn-select-return").onclick = () => showScreen("FIGHTER_SELECT");
   $("btn-back-menu").onclick = () => showScreen("FIGHTER_SELECT");
@@ -2339,9 +2609,22 @@ window.FightGame = window.FightGame || {};
   $("btn-test-fatality").onclick = () => { engine.triggerPracticeFinishHim(); };
 
   // Online 2P Modal Controls + ?room=XXXX WhatsApp Auto-Join
+  const onlineNameEl = $("online-player-name");
+  if (onlineNameEl) {
+    onlineNameEl.value = loadPlayerName() || "";
+    const persistOnlineName = () => {
+      const clean = cleanPlayerName(onlineNameEl.value, "");
+      if (clean) savePlayerName(clean);
+    };
+    onlineNameEl.addEventListener("input", persistOnlineName);
+    onlineNameEl.addEventListener("change", persistOnlineName);
+  }
   const closeOnlineModal = () => {
     $("online-modal").classList.add("hidden");
-    if (!netplay.connected) netplay.disconnect();
+    if (!netplay.connected) {
+      if (netplay.role === "host") clearOnlineRoom(false);
+      netplay.disconnect();
+    }
     sound.play("whoosh");
   };
   if ($("btn-close-online")) $("btn-close-online").onclick = closeOnlineModal;
@@ -2356,9 +2639,12 @@ window.FightGame = window.FightGame || {};
       sound.play("whoosh");
       try {
         const pass = $("online-host-pass") ? $("online-host-pass").value : "";
-        const code = await netplay.createRoom(pass);
+        const pName = cleanPlayerName(onlineNameEl ? onlineNameEl.value : "", loadPlayerName() || "HOST");
+        savePlayerName(pName);
+        const code = await netplay.createRoom(pass, pName);
         $("online-room-code").textContent = code;
         $("online-host-box").classList.remove("hidden");
+        reportOnlineRoom("WAITING");
       } catch (_) {}
     };
   }
@@ -2395,7 +2681,9 @@ window.FightGame = window.FightGame || {};
       sound.play("whoosh");
       try {
         const pass = $("online-join-pass") ? $("online-join-pass").value : "";
-        await netplay.joinRoom($("online-code-input").value, pass);
+        const pName = cleanPlayerName($("online-player-name")?.value, loadPlayerName() || "PLAYER 2");
+        savePlayerName(pName);
+        await netplay.joinRoom($("online-code-input").value, pass, pName);
       } catch (_) {}
     };
   }
@@ -2427,6 +2715,7 @@ window.FightGame = window.FightGame || {};
     clearRouletteTimers();
     bannerTimer = 0;
     if (bonktasticTimer) { clearTimeout(bonktasticTimer); bonktasticTimer = null; }
+    if (netplay && netplay.role === "host") clearOnlineRoom(true);
     if (netplay && netplay.connected) netplay.disconnect();
     engine.phase = "MENU";
     engine.paused = false;
@@ -2794,7 +3083,10 @@ window.FightGame = window.FightGame || {};
     }
   };
   window.addEventListener("blur", clearAllInputs);
-  window.addEventListener("pagehide", enterBackgroundSleep);
+  window.addEventListener("pagehide", () => {
+    if (netplay && netplay.role === "host") clearOnlineRoom(true);
+    enterBackgroundSleep();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       enterBackgroundSleep();
@@ -2875,9 +3167,9 @@ window.FightGame = window.FightGame || {};
   syncScoresFromCloud();
   const urlRoom = new URLSearchParams(window.location.search).get("room");
   if (urlRoom && $("online-modal")) {
+    openOnlineModal();
     $("online-code-input").value = urlRoom.toUpperCase();
-    $("online-modal").classList.remove("hidden");
-    netplay.joinRoom(urlRoom).catch(() => {});
+    netplay.joinRoom(urlRoom, "", loadPlayerName() || "PLAYER 2").catch(() => {});
   }
   startLoop();
 })(window.FightGame);

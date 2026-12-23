@@ -131,8 +131,14 @@
         <div id="post-match-stats" class="post-match-stats"></div>
         <div id="score-save-row" class="score-save-row hidden">
           <span id="post-match-score" class="score-highlight">SCORE: 0</span>
-          <input id="score-name-input" type="text" maxlength="10" placeholder="YOUR NAME" />
+          <input id="score-name-input" type="text" maxlength="12" placeholder="YOUR NAME" autocomplete="name" />
           <button id="btn-save-score">SAVE SCORE</button>
+        </div>
+        <div id="versus-save-row" class="score-save-row versus-save-row hidden">
+          <input id="vs-p1-name-input" type="text" maxlength="12" placeholder="P1 NAME" autocomplete="name" />
+          <span class="vs-mini-sep">VS</span>
+          <input id="vs-p2-name-input" type="text" maxlength="12" placeholder="P2 NAME" />
+          <button id="btn-save-versus">LOG 2P MATCH</button>
         </div>
       </div>
       <div class="post-match-actions">
@@ -261,7 +267,7 @@
         <div id="btn-title-continue" class="title-hint-line">W / S OR D-PAD TO NAVIGATE · SPACE / A TO SELECT</div>
         <div id="gamepad-status" class="gamepad-status">KEYBOARD &amp; USB / BLUETOOTH CONTROLLERS SUPPORTED</div>
       </div>
-      <div id="title-version-badge" class="title-version-badge">v1.1.10</div>
+      <div id="title-version-badge" class="title-version-badge">v1.1.11</div>
     </div>
 
     <!-- Zero-CPU Quit / Sleep Screen -->
@@ -401,8 +407,8 @@
 
       <div class="select-bottombar">
         <button id="btn-ending-title" class="btn-ghost">← TITLE SCREEN</button>
-        <div class="status-hint">Press SPACE or START to record your High Score Initials!</div>
-        <button id="btn-ending-again" class="btn-primary">ENTER INITIALS →</button>
+        <div class="status-hint">Press SPACE or START to record your High Score!</div>
+        <button id="btn-ending-again" class="btn-primary">SAVE SCORE →</button>
       </div>
     </div>
 
@@ -430,25 +436,11 @@
           <div id="arcade-final-score" class="arcade-final-score">0</div>
 
           <div id="initials-entry-box" class="initials-entry-box">
-            <div class="initials-prompt">ENTER YOUR INITIALS</div>
-            <div class="initials-reels">
-              <div class="initial-slot active" data-slot="0">
-                <button class="reel-arrow" data-slot="0" data-dir="1">▲</button>
-                <span id="init-char-0" class="reel-char">A</span>
-                <button class="reel-arrow" data-slot="0" data-dir="-1">▼</button>
-              </div>
-              <div class="initial-slot" data-slot="1">
-                <button class="reel-arrow" data-slot="1" data-dir="1">▲</button>
-                <span id="init-char-1" class="reel-char">A</span>
-                <button class="reel-arrow" data-slot="1" data-dir="-1">▼</button>
-              </div>
-              <div class="initial-slot" data-slot="2">
-                <button class="reel-arrow" data-slot="2" data-dir="1">▲</button>
-                <span id="init-char-2" class="reel-char">A</span>
-                <button class="reel-arrow" data-slot="2" data-dir="-1">▼</button>
-              </div>
+            <div class="initials-prompt">ENTER YOUR NAME</div>
+            <div class="arcade-name-row">
+              <input id="arcade-name-input" type="text" maxlength="12" placeholder="YOUR NAME" autocomplete="name" />
+              <button id="btn-arcade-save-initials" class="btn-primary arcade-save-btn">SAVE SCORE</button>
             </div>
-            <button id="btn-arcade-save-initials" class="btn-primary arcade-save-btn">SAVE INITIALS</button>
             <div id="arcade-rank-feedback" class="arcade-rank-feedback"></div>
           </div>
         </div>
@@ -456,7 +448,7 @@
 
       <div class="select-bottombar">
         <button id="btn-arcade-title" class="btn-ghost">← TITLE SCREEN</button>
-        <div class="status-hint">Type A–Z or use D-Pad / W S to set initials · Press ENTER / A to save</div>
+        <div class="status-hint">Enter your name and press ENTER / SAVE SCORE to record your run</div>
         <button id="btn-arcade-again" class="btn-primary">NEW STORY RUN →</button>
       </div>
     </div>
@@ -469,6 +461,10 @@
           <button type="button" id="btn-close-online-x" class="modal-close-x" aria-label="Close Online Lobby">✕</button>
         </div>
         <div class="modal-scroll-body">
+          <div class="online-name-bar">
+            <label for="online-player-name">YOUR NAME</label>
+            <input id="online-player-name" type="text" maxlength="12" placeholder="YOUR NAME" autocomplete="name" />
+          </div>
           <div class="online-split">
             <div class="online-pane">
               <h4>HOST A MATCH (P1)</h4>
@@ -499,17 +495,28 @@
       </div>
     </div>
 
-    <!-- High Scores Modal -->
+    <!-- High Scores Modal (4-Tab Leaderboard + Live Online Room Feed) -->
     <div id="scores-modal" class="hidden">
       <div class="modal-card scores-card">
         <div class="modal-header">
-          <h3>🏆 BONK KOMBAT — TOP 10 HIGH SCORES</h3>
+          <h3>🏆 BONK KOMBAT — HIGH SCORES</h3>
           <button type="button" id="btn-close-scores-x" class="modal-close-x" aria-label="Close High Scores">✕</button>
         </div>
+        <div class="scores-tabs" id="scores-tabs" role="tablist">
+          <button type="button" class="scores-tab active" data-score-tab="story">STORY</button>
+          <button type="button" class="scores-tab" data-score-tab="arcade">1P ARCADE</button>
+          <button type="button" class="scores-tab" data-score-tab="versus2p">2P VERSUS</button>
+          <button type="button" class="scores-tab" data-score-tab="online">ONLINE 2P</button>
+        </div>
         <div class="modal-scroll-body">
+          <div id="scores-online-live-wrap" class="scores-online-live-wrap hidden">
+            <div class="scores-section-heading">🔴 LIVE &amp; OPEN ONLINE ROOMS</div>
+            <div id="scores-online-live-list" class="scores-online-live-list"></div>
+          </div>
+          <div id="scores-table-heading" class="scores-section-heading hidden">RECENT ONLINE MATCHES</div>
           <table class="scores-table">
-            <thead>
-              <tr><th>#</th><th>PLAYER</th><th>FIGHTER</th><th>MODE</th><th>SCORE</th></tr>
+            <thead id="scores-thead">
+              <tr><th>#</th><th>PLAYER</th><th>FIGHTER</th><th>STAGE</th><th>SCORE</th></tr>
             </thead>
             <tbody id="scores-tbody"></tbody>
           </table>

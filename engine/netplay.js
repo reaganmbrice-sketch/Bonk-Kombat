@@ -73,6 +73,9 @@ window.FightGame = window.FightGame || {};
       this.role = null; // "host" (P1, slot 0) or "guest" (P2, slot 1)
       this.roomCode = "";
       this.password = "";
+      this.localPlayerName = "";
+      this.p1PlayerName = "PLAYER 1";
+      this.p2PlayerName = "PLAYER 2";
       this.connected = false;
       this.inMatch = false;
 
@@ -119,13 +122,21 @@ window.FightGame = window.FightGame || {};
       if (this.callbacks.onStatus) this.callbacks.onStatus(text, isError);
     }
 
-    async createRoom(password = "") {
+    _cleanName(val, fallback) {
+      const s = String(val || "").trim().toUpperCase().replace(/\s+/g, " ").slice(0, 12);
+      return s || fallback;
+    }
+
+    async createRoom(password = "", playerName = "") {
       this.disconnect();
       this._emitStatus("Loading P2P engine...");
       const PeerCtor = await loadPeerJs();
 
       this.role = "host";
       this.password = String(password || "").trim();
+      this.localPlayerName = this._cleanName(playerName, "HOST");
+      this.p1PlayerName = this.localPlayerName;
+      this.p2PlayerName = "PLAYER 2";
       this.roomCode = generateRoomCode();
       const peerId = ROOM_PREFIX + this.roomCode.toLowerCase();
 
@@ -168,7 +179,7 @@ window.FightGame = window.FightGame || {};
       });
     }
 
-    async joinRoom(rawCode, password = "") {
+    async joinRoom(rawCode, password = "", playerName = "") {
       const clean = String(rawCode || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
       if (clean.length < 4) {
         this._emitStatus("Enter a valid 4-character Room Code.", true);
@@ -180,6 +191,9 @@ window.FightGame = window.FightGame || {};
 
       this.role = "guest";
       this.password = String(password || "").trim();
+      this.localPlayerName = this._cleanName(playerName, "PLAYER 2");
+      this.p1PlayerName = "HOST";
+      this.p2PlayerName = this.localPlayerName;
       this.roomCode = clean;
       const targetId = ROOM_PREFIX + clean.toLowerCase();
 
@@ -257,7 +271,7 @@ window.FightGame = window.FightGame || {};
             if (this._authRetryInterval) { clearInterval(this._authRetryInterval); this._authRetryInterval = null; }
             return;
           }
-          this.send({ t: "auth", pass: this.password || "" });
+          this.send({ t: "auth", pass: this.password || "", name: this.localPlayerName || "PLAYER 2" });
         };
         sendAuth();
         if (!this._authRetryInterval) {
@@ -400,12 +414,13 @@ window.FightGame = window.FightGame || {};
     _handleMessage(msg, onOpenResolve, onOpenReject) {
       if (!msg || typeof msg !== "object") return;
       if (msg.t === "host_ready" && this.role === "guest" && !this.connected) {
-        this.send({ t: "auth", pass: this.password || "" });
+        this.send({ t: "auth", pass: this.password || "", name: this.localPlayerName || "PLAYER 2" });
         return;
       }
       if (msg.t === "auth" && this.role === "host") {
+        if (msg.name) this.p2PlayerName = this._cleanName(msg.name, "PLAYER 2");
         if (this.connected) {
-          this.send({ t: "auth_ok" });
+          this.send({ t: "auth_ok", hostName: this.p1PlayerName || "HOST" });
           return;
         }
         const expected = this.password || "";
@@ -420,13 +435,14 @@ window.FightGame = window.FightGame || {};
         }
         if (this._openTimeout) { clearTimeout(this._openTimeout); this._openTimeout = null; }
         this.connected = true;
-        this.send({ t: "auth_ok" });
-        this._emitStatus(`Rival joined room ${this.roomCode}!`);
+        this.send({ t: "auth_ok", hostName: this.p1PlayerName || "HOST" });
+        this._emitStatus(`Rival (${this.p2PlayerName}) joined room ${this.roomCode}!`);
         this._startPingLoop();
         if (this.callbacks.onConnected) this.callbacks.onConnected(this.role, this.roomCode);
         return;
       }
       if (msg.t === "auth_ok" && this.role === "guest") {
+        if (msg.hostName) this.p1PlayerName = this._cleanName(msg.hostName, "HOST");
         if (this.connected) return;
         if (this._openTimeout) { clearTimeout(this._openTimeout); this._openTimeout = null; }
         if (this._authRetryInterval) { clearInterval(this._authRetryInterval); this._authRetryInterval = null; }
