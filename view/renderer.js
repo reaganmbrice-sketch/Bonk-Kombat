@@ -670,19 +670,19 @@ window.FightGame = window.FightGame || {};
       if (!van) return;
       const floorY = stage.floorY;
 
-      // 1. Grounded elliptical contact shadow beneath the Hilti Van
+      // 1. Grounded elliptical contact shadow beneath the Hilti Van (parked just behind the fighter's walking plane!)
       ctx.save();
-      ctx.fillStyle = "rgba(0, 0, 0, 0.46)";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.50)";
       ctx.beginPath();
-      ctx.ellipse(van.x + van.shakeX * 0.4, floorY + 2, van.w * 0.45, 20, 0, 0, Math.PI * 2);
+      ctx.ellipse(van.x + van.shakeX * 0.4, van.y + 4, van.w * 0.45, 26, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
-      // 2. Hilti Van sprite (960x540 wheel-aligned canvas -> 540x304 logical) with jolt & suspension squash
+      // 2. Hilti Van sprite (960x540 wheel-aligned canvas -> realistic 840x472 scale) with jolt & suspension squash
       const vanImg = this.assets.getBonus(`van_${van.stage || 0}`);
       ctx.save();
       const vx = van.x + van.shakeX;
-      const vy = floorY + 12; // Align wheel contact baseline (y=518/540) right onto floorY
+      const vy = van.y + 19; // Align wheel contact baseline (y=518/540) right onto van.y tarmac plane
       const sx = 1 + van.squashY * 0.7;
       const sy = 1 - van.squashY;
       ctx.translate(vx, vy);
@@ -720,11 +720,11 @@ window.FightGame = window.FightGame || {};
       }
       ctx.restore();
 
-      // 3. Subtle floating "SMASH THE OTHER SIDE!" pulsing arrow prompt
+      // 3. Subtle floating "SMASH THE REAR / FRONT!" pulsing arrow prompt
       if (van.promptOtherSide !== 0 && van.promptTimer > 0) {
-        const pulse = Math.sin(this.tick * 0.25) * 10;
-        const targetX = van.x + van.promptOtherSide * 220 + pulse * van.promptOtherSide;
-        const targetY = floorY - 305;
+        const pulse = Math.sin(this.tick * 0.25) * 12;
+        const targetX = van.x + van.promptOtherSide * 290 + pulse * van.promptOtherSide;
+        const targetY = van.y - 430;
         ctx.save();
         ctx.font = "900 32px 'Bebas Neue', Impact, sans-serif";
         ctx.textAlign = "center";

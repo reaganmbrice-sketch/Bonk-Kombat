@@ -353,7 +353,7 @@ window.FightGame = window.FightGame || {};
     bonusActive = true;
     bonusFromStory = !!fromStory;
     const f1 = FG.DATA.FIGHTERS[selectedP1];
-    const forecourt = FG.DATA.STAGES.find((s) => s.id === "forecourt") || FG.DATA.STAGES[0];
+    const forecourt = FG.DATA.STAGES.find((s) => s.id === "bonk_front") || FG.DATA.STAGES[1] || FG.DATA.STAGES[0];
     assets.preloadFighter(f1.id);
     assets.preloadStage(forecourt.id);
     assets.preloadProps();
@@ -1356,7 +1356,7 @@ window.FightGame = window.FightGame || {};
       $("p2-preview-title").textContent = "BONK & CO. FORECOURT · 25s";
       $("p2-preview-kit").innerHTML =
         `<div class="kit-locked-msg" style="border-color:rgba(239,68,68,0.55);color:#fef08a;">` +
-        `<b>🚐 WRECK THE HILTI VAN!</b><br>Smash both ends of the van, hop over the roof, and punt spilled Hilti hoovers for massive bonus points!</div>`;
+        `<b>🚐 WRECK THE HILTI VAN!</b><br>Walk freely in front of the van, wreck both ends, and punt spilled Hilti hoovers for massive bonus points!</div>`;
       if (p2SpriteWrap) p2SpriteWrap.classList.add("hidden");
       if (storyTowerEl) storyTowerEl.classList.add("hidden");
     } else if (mode === "STORY") {

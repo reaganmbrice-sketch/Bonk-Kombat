@@ -17,7 +17,7 @@ window.FightGame = window.FightGame || {};
       this.secondTicker = 0;
       this.paused = false;
 
-      this.stage = FG.DATA.STAGES.find((s) => s.id === "forecourt") || FG.DATA.STAGES[0];
+      this.stage = FG.DATA.STAGES.find((s) => s.id === "bonk_front") || FG.DATA.STAGES[1] || FG.DATA.STAGES[0];
       this.fighters = [];
       this.projectiles = [];
       this.callouts = [];
@@ -64,7 +64,7 @@ window.FightGame = window.FightGame || {};
     }
 
     startBonus(fighterDef, stageDef) {
-      this.stage = stageDef || FG.DATA.STAGES.find((s) => s.id === "forecourt") || FG.DATA.STAGES[0];
+      this.stage = stageDef || FG.DATA.STAGES.find((s) => s.id === "bonk_front") || FG.DATA.STAGES[1] || FG.DATA.STAGES[0];
       const floorY = this.stage.floorY;
       const p1 = new FG.Fighter(0, fighterDef, 210, floorY, 1);
       p1.meter = 35; // Start with a little juice so players can fire Specials quickly!
@@ -78,11 +78,12 @@ window.FightGame = window.FightGame || {};
       this.bonusHoovers = [];
       this.bonusParts = [];
 
+      // True-to-life VW Crafter scale (~840x472 next to a ~345px fighter), parked right in front of Bonk & Co.!
       this.bonusVan = {
         x: Math.round(this.stage.stageWidth * 0.5),
-        y: floorY,
-        w: 540,
-        h: 304,
+        y: floorY - 14,
+        w: 840,
+        h: 472,
         leftHp: 140,
         rightHp: 140,
         maxZoneHp: 140,
@@ -194,10 +195,10 @@ window.FightGame = window.FightGame || {};
         if (this.bonusVan.stage >= 2 && this.simFrame % (this.bonusVan.stage === 3 ? 6 : 12) === 0) {
           this.emitEffect(
             "dust",
-            this.bonusVan.x - 195 + (Math.random() - 0.5) * 35,
-            this.bonusVan.y - 165,
+            this.bonusVan.x - 305 + (Math.random() - 0.5) * 45,
+            this.bonusVan.y - 230,
             this.bonusVan.stage === 3 ? "#374151" : "#9ca3af",
-            3
+            4
           );
         }
       }
@@ -219,7 +220,7 @@ window.FightGame = window.FightGame || {};
       if (this.phase === "INTRO") {
         this.phaseTimer--;
         if (this.phaseTimer === 32) {
-          this.emitBanner("SMASH IT!", "JUMP OVER THE ROOF TO WRECK BOTH ENDS!", 48);
+          this.emitBanner("SMASH IT!", "WALK IN FRONT OF THE VAN & WRECK BOTH ENDS!", 48);
           this.emitSound("fight");
         }
         if (this.phaseTimer <= 0) {
@@ -253,20 +254,25 @@ window.FightGame = window.FightGame || {};
       }
 
       const in1 = inputManager.sample(0);
-      // Create a dummy target centered on the van so Fighter auto-faces the van when idle/walking!
-      const vanTarget = {
-        x: this.bonusVan.x,
-        y: this.bonusVan.y,
-        state: "idle",
-        isGrounded: () => true,
-        isCrouching: () => false
-      };
+      // True Street Fighter II Car-Smash movement: walk freely IN FRONT OF the van from front bumper to rear doors!
+      // Face whichever direction the player walks when in front of the van; auto-face the van when outside its ends.
+      const inFrontOfVan = Math.abs(p1.x - this.bonusVan.x) <= 370;
+      if (inFrontOfVan && p1.canAct() && p1.isGrounded()) {
+        if (in1.held.left) p1.facing = -1;
+        else if (in1.held.right) p1.facing = 1;
+      }
+      const vanTarget = inFrontOfVan
+        ? null
+        : {
+            x: this.bonusVan.x,
+            y: this.bonusVan.y,
+            state: "idle",
+            isGrounded: () => true,
+            isCrouching: () => false
+          };
       p1.update(in1, vanTarget, this);
 
-      // Van grounded pushbox + forgiving roof clearance when jumping!
-      this._resolveVanPushbox(p1);
-
-      // Melee hits against Van and loose Hoovers/Cases
+      // Melee hits against Van (anywhere along its full length!) and loose Hoovers/Cases
       this._resolveBonusMelee(p1);
 
       // Projectiles against Van and loose Hoovers/Cases
@@ -321,14 +327,14 @@ window.FightGame = window.FightGame || {};
         }
       }
 
-      // 2. Check Hilti Van (Left Front/Cab Zone vs Right Rear/Cargo Zone)
+      // 2. Check Hilti Van (Full 760px body length: Front/Cab left of center, Rear/Cargo right of center!)
       const van = this.bonusVan;
       if (van && this.getVanTotalHp() > 0) {
         const vanBox = {
-          x: van.x - 245,
-          y: van.y - 260,
-          w: 490,
-          h: 260
+          x: van.x - 380,
+          y: van.y - 405,
+          w: 760,
+          h: 405
         };
         if (rectsOverlap(hb, vanBox)) {
           const hitX = (Math.max(hb.x, vanBox.x) + Math.min(hb.x + hb.w, vanBox.x + vanBox.w)) * 0.5;
@@ -347,7 +353,7 @@ window.FightGame = window.FightGame || {};
       const van = this.bonusVan;
       const isHeavy = !!(move.heavy || move.knockdown || move.launchY || move.isSuper || move.dashStyle);
       const baseDmg = (move.damage || 8) * (p1.stats.damageScale || 1.0) * (isHeavy ? 1.45 : 1.0);
-      const hitLeftSide = p1.x < van.x;
+      const hitLeftSide = hitX < van.x;
 
       let actualDmg = baseDmg;
       if (hitLeftSide) {
@@ -357,18 +363,18 @@ window.FightGame = window.FightGame || {};
             van.leftWrecked = true;
             this.bonusStats.zonesWrecked++;
             this.bonusStats.zoneBonusPts += 3000;
-            this.spawnCallout("CAB WRECKED! +3,000", van.x - 130, van.y - 290, "#fde047");
+            this.spawnCallout("CAB WRECKED! +3,000", van.x - 210, van.y - 360, "#fde047");
             this.emitSound("alarmChirp");
-            this._spawnPart("part_bumper", van.x - 210, van.y - 75, -10.5, -13.5);
+            this._spawnPart("part_bumper", van.x - 340, van.y - 95, -10.5, -14.5);
           }
         } else {
-          // Spillover damage + prompt to jump over to the other side!
+          // Spillover damage + prompt to smash the other end!
           actualDmg = Math.max(2, baseDmg * 0.35);
           van.rightHp = Math.max(0, van.rightHp - actualDmg);
           if (van.rightHp > 0 && van.promptTimer <= 0) {
             van.promptOtherSide = 1;
             van.promptTimer = 90;
-            this.spawnCallout("SMASH THE OTHER SIDE! →", van.x, van.y - 310, "#38bdf8");
+            this.spawnCallout("SMASH THE REAR! →", van.x, van.y - 390, "#38bdf8");
           }
         }
       } else {
@@ -379,9 +385,9 @@ window.FightGame = window.FightGame || {};
             van.rightWrecked = true;
             this.bonusStats.zonesWrecked++;
             this.bonusStats.zoneBonusPts += 3000;
-            this.spawnCallout("CARGO DOORS WRECKED! +3,000", van.x + 120, van.y - 290, "#fde047");
+            this.spawnCallout("CARGO DOORS WRECKED! +3,000", van.x + 210, van.y - 360, "#fde047");
             this.emitSound("alarmChirp");
-            this._spawnPart("part_door", van.x + 225, van.y - 140, 11.5, -14.5);
+            this._spawnPart("part_door", van.x + 355, van.y - 190, 11.5, -15.5);
             this._spillHoover();
           }
         } else {
@@ -390,7 +396,7 @@ window.FightGame = window.FightGame || {};
           if (van.leftHp > 0 && van.promptTimer <= 0) {
             van.promptOtherSide = -1;
             van.promptTimer = 90;
-            this.spawnCallout("← SMASH THE OTHER SIDE!", van.x, van.y - 310, "#38bdf8");
+            this.spawnCallout("← SMASH THE FRONT!", van.x, van.y - 390, "#38bdf8");
           }
         }
         // Heavy hits to the rear cargo doors can shake loose an extra hoover/case!
@@ -441,13 +447,13 @@ window.FightGame = window.FightGame || {};
 
       if (pct <= 70 && !this._thresholdsCrossed[70]) {
         this._thresholdsCrossed[70] = true;
-        this._spawnPart("part_mirror", van.x - 135, van.y - 165, -9.5, -13);
+        this._spawnPart("part_mirror", van.x - 210, van.y - 250, -9.5, -14);
         this._spillHoover();
         this.emitSound("alarmChirp");
       }
       if (pct <= 40 && !this._thresholdsCrossed[40]) {
         this._thresholdsCrossed[40] = true;
-        this._spawnPart("part_wheel", van.x - 165, van.y - 55, -12, -11);
+        this._spawnPart("part_wheel", van.x - 255, van.y - 80, -12, -12);
         this._spillHoover();
         this._spillCase();
         this.emitSound("alarmChirp");
@@ -460,7 +466,7 @@ window.FightGame = window.FightGame || {};
       if (pct <= 0 && !this._thresholdsCrossed[0]) {
         this._thresholdsCrossed[0] = true;
         if (prevStage < 3) {
-          this._spawnPart("part_door", van.x + 225, van.y - 140, 12.5, -15);
+          this._spawnPart("part_door", van.x + 355, van.y - 190, 12.5, -16);
           this._spillHoover();
         }
         this._finishBonus(true);
@@ -471,13 +477,13 @@ window.FightGame = window.FightGame || {};
       if (this._hooversSpawned >= 4) return;
       this._hooversSpawned++;
       const van = this.bonusVan;
-      const speedX = 5.5 + Math.random() * 4.5;
+      const speedX = 4.5 + Math.random() * 4.5;
       this.bonusHoovers.push({
         kind: "hoover",
-        x: van.x + 220,
-        y: van.y - 110,
+        x: van.x + 340,
+        y: van.y - 130,
         vx: speedX,
-        vy: -7.5 - Math.random() * 3.5,
+        vy: -8.5 - Math.random() * 3.5,
         rot: 0,
         vrot: 0.14 + Math.random() * 0.1,
         r: 44,
@@ -487,7 +493,7 @@ window.FightGame = window.FightGame || {};
         hitFlash: 0,
         dead: false
       });
-      this.spawnCallout("HOOVER SPILLED!", van.x + 235, van.y - 190, "#fb923c");
+      this.spawnCallout("HOOVER SPILLED!", van.x + 330, van.y - 220, "#fb923c");
       this.emitSound("bodyFall");
     }
 
@@ -497,10 +503,10 @@ window.FightGame = window.FightGame || {};
       const van = this.bonusVan;
       this.bonusHoovers.push({
         kind: "case",
-        x: van.x + 215,
-        y: van.y - 95,
-        vx: 7 + Math.random() * 4,
-        vy: -9 - Math.random() * 3,
+        x: van.x + 335,
+        y: van.y - 115,
+        vx: 5.5 + Math.random() * 4,
+        vy: -9.5 - Math.random() * 3,
         rot: 0,
         vrot: 0.18,
         r: 36,
@@ -749,7 +755,7 @@ window.FightGame = window.FightGame || {};
 
     _stepProjectiles(p1) {
       const van = this.bonusVan;
-      const vanBox = van ? { x: van.x - 245, y: van.y - 260, w: 490, h: 260 } : null;
+      const vanBox = van ? { x: van.x - 380, y: van.y - 405, w: 760, h: 405 } : null;
       for (let i = this.projectiles.length - 1; i >= 0; i--) {
         const pr = this.projectiles[i];
         pr.x += pr.vx;
