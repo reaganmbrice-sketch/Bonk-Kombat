@@ -4,7 +4,7 @@ window.FightGame = window.FightGame || {};
 (function (FG) {
   const $ = (id) => document.getElementById(id);
 
-  const MODES = ["STORY", "1P", "2P", "ONLINE", "PRACTICE"];
+  const MODES = ["STORY", "1P", "2P", "ONLINE", "PRACTICE", "BONUS"];
   const DIFFS = ["easy", "medium", "hard"];
   const SCORE_KEY = "bonk_kombat_scores_v3";
   const PLAYER_NAME_KEY = "bonk_kombat_player_name";
@@ -80,6 +80,9 @@ window.FightGame = window.FightGame || {};
   let storyStep = 0;
   let storyPlayerWon = false;
   let activeStory = null;
+  let bonusActive = false;
+  let bonusFromStory = false;
+  let storyBonusDone = false;
 
   // Arcade Story Run Name Entry state
   let arcadeInitialsSaved = false;
@@ -287,6 +290,143 @@ window.FightGame = window.FightGame || {};
     }
   });
   if (FG.Diag) FG.Diag.attachEngine(engine);
+
+  // --- BONUS STAGE ENGINE ("WRECK THE HILTI VAN") ---
+  const bonusEngine = new FG.BonusEngine({
+    onSound: (name) => sound.play(name),
+    onVoice: (fighter, kind) => {
+      if (fighter?.def?.voice) {
+        sound.playVoice(fighter.slot, fighter.def.voice.type, kind, fighter.def.voice.pitch || 1.0);
+      }
+    },
+    onEffect: (type, x, y, color, count) => renderer.spawnEffect(type, x, y, color, count),
+    onBanner: (title, subtitle, duration) => showBanner(title, subtitle, duration),
+    onHudUpdate: (bEng) => updateBonusHud(bEng),
+    onBonusEnd: (stats) => showBonusTally(stats)
+  });
+
+  function updateBonusHud(bEng) {
+    if (!bEng || !bEng.fighters.length || !bEng.bonusVan) return;
+    const p1 = bEng.fighters[0];
+    $("p1-name").textContent = p1.def.name;
+    $("p1-hp").style.width = "100%";
+    if ($("p1-hp-trail")) $("p1-hp-trail").style.width = "100%";
+    $("p1-pips").innerHTML = "";
+    const p1M = Math.min(100, Math.round(p1.meter * 2) / 2);
+    const m1El = $("p1-meter");
+    m1El.style.width = `${p1M}%`;
+    m1El.classList.toggle("super-ready", p1M >= 100);
+    m1El.classList.toggle("special-ready", p1M >= 50 && p1M < 100);
+    const scSpecial = input.getLabels().special;
+    const p1Tag = $("p1-meter-tag");
+    if (p1M >= 100) { p1Tag.textContent = `ULTIMATE READY! [${scSpecial}]`; p1Tag.className = "meter-tag super"; }
+    else if (p1M >= 50) { p1Tag.textContent = `SPECIAL READY [${scSpecial}]`; p1Tag.className = "meter-tag ready"; }
+    else { p1Tag.textContent = ""; p1Tag.className = "meter-tag"; }
+
+    // Swap P2 HUD side cleanly to HILTI VAN integrity + Hoover counter
+    $("p2-name").textContent = "HILTI VAN";
+    const vanPct = `${Math.round(bEng.getVanHpPct() * 1000) / 10}%`;
+    $("p2-hp").style.width = vanPct;
+    if ($("p2-hp-trail")) $("p2-hp-trail").style.width = vanPct;
+    $("p2-pips").innerHTML = "";
+    $("p2-meter").style.width = `${Math.min(100, (bEng.bonusStats.hooversSmashed / 4) * 100)}%`;
+    const p2Tag = $("p2-meter-tag");
+    p2Tag.textContent = `HOOVERS: ${bEng.bonusStats.hooversSmashed}/4`;
+    p2Tag.className = "meter-tag ready";
+
+    const tEl = $("round-timer");
+    tEl.textContent = String(bEng.roundTime).padStart(2, "0");
+    tEl.classList.toggle("is-urgent", bEng.phase === "FIGHT" && bEng.roundTime <= 8);
+
+    const p1Combo = $("p1-combo");
+    if (p1.comboCount >= 2) {
+      p1Combo.textContent = `${p1.comboCount} HIT SMASH!`;
+      p1Combo.classList.remove("hidden");
+      p1Combo.classList.toggle("hot", p1.comboCount >= 5);
+    } else {
+      p1Combo.classList.add("hidden");
+    }
+    $("p2-combo").classList.add("hidden");
+  }
+
+  let bonusTallyLockUntil = 0;
+  function startBonusStage(fromStory = false) {
+    bonusActive = true;
+    bonusFromStory = !!fromStory;
+    engine.phase = "MENU"; // Clear previous Stage 3 MATCH_END so Space/J/Enter never skips the Bonus Stage!
+    engine.paused = false;
+    const f1 = FG.DATA.FIGHTERS[selectedP1];
+    const forecourt = FG.DATA.STAGES.find((s) => s.id === "bonk_front") || FG.DATA.STAGES[1] || FG.DATA.STAGES[0];
+    assets.preloadFighter(f1.id);
+    assets.preloadStage(forecourt.id);
+    assets.preloadProps();
+    assets.preloadBonusAssets();
+    if (f1.voice?.type) sound.preloadVoicePack(f1.voice.type);
+
+    const p1Port = assets.getPortrait(f1.id);
+    if (p1Port && $("p1-hud-portrait")) $("p1-hud-portrait").src = p1Port.src;
+    if ($("p2-hud-portrait")) $("p2-hud-portrait").src = "assets/bonus/hilti_van_0.png";
+    for (const k of Object.keys(_hudCache)) delete _hudCache[k];
+
+    $("bonus-tally-modal").classList.add("hidden");
+    showScreen("FIGHT");
+    $("post-match-bar").classList.add("hidden");
+    $("practice-bar").classList.add("hidden");
+    input.setTwoPlayerLocal(false);
+    input.clearBuffers();
+    bonusEngine.startBonus(f1, forecourt);
+    assets.playStageVideo(forecourt.id);
+    sound.startStageMusic(forecourt.id);
+  }
+
+  function showBonusTally(stats) {
+    bonusTallyLockUntil = performance.now() + 1000;
+    if (bonusFromStory) {
+      storyTotalScore += stats.totalBonus;
+    }
+    $("bonus-tally-heading").textContent = stats.vanTotaled ? "🏆 HILTI VAN TOTALED!" : "🚐 BONUS STAGE COMPLETE!";
+    $("bonus-tally-sub").textContent = stats.vanTotaled
+      ? `${stats.fighterName} DEMOLISHED THE VAN ON THE FORECOURT!`
+      : `${stats.fighterName} WRECKED ${stats.vanDamagePct}% OF THE HILTI VAN`;
+    $("bt-van-dmg").textContent = `${stats.vanDamagePct}% (+${stats.vanDamagePts.toLocaleString()})`;
+    $("bt-zones").textContent = `${stats.zonesWrecked}/2 (+${stats.zoneBonusPts.toLocaleString()})`;
+    $("bt-hoovers").textContent = `${stats.hooversSmashed}/${stats.hooversTotal} (+${stats.hooverPts.toLocaleString()})`;
+    $("bt-perfect").textContent = `+${stats.perfectBonus.toLocaleString()}`;
+    $("bt-time").textContent = `+${stats.timeBonus.toLocaleString()}`;
+    $("bt-total").textContent = `+${stats.totalBonus.toLocaleString()} PTS`;
+
+    $("btn-bonus-continue").classList.toggle("hidden", !bonusFromStory);
+    $("btn-bonus-replay").classList.toggle("hidden", bonusFromStory);
+    $("btn-bonus-fighter").classList.toggle("hidden", bonusFromStory);
+    $("btn-bonus-title").classList.toggle("hidden", bonusFromStory);
+    $("bonus-tally-modal").classList.remove("hidden");
+    sound.play("cashRegister");
+  }
+
+  function finishBonusToStoryStage4() {
+    $("bonus-tally-modal").classList.add("hidden");
+    bonusActive = false;
+    bonusFromStory = false;
+    storyStep = 3; // Proceed directly to Stage 4!
+    showScreen("STORY_CARD");
+  }
+
+  if ($("btn-bonus-continue")) $("btn-bonus-continue").onclick = finishBonusToStoryStage4;
+  if ($("btn-bonus-replay")) $("btn-bonus-replay").onclick = () => startBonusStage(false);
+  if ($("btn-bonus-fighter")) {
+    $("btn-bonus-fighter").onclick = () => {
+      $("bonus-tally-modal").classList.add("hidden");
+      bonusActive = false;
+      showScreen("FIGHTER_SELECT");
+    };
+  }
+  if ($("btn-bonus-title")) {
+    $("btn-bonus-title").onclick = () => {
+      $("bonus-tally-modal").classList.add("hidden");
+      bonusActive = false;
+      showScreen("TITLE");
+    };
+  }
 
   // --- ONLINE 2P ROLLBACK NETPLAY MANAGER ---
   let lastOnlineMatchPayload = null;
@@ -815,18 +955,40 @@ window.FightGame = window.FightGame || {};
     }
   }
 
+  const BATTLE_OPTIONS = [
+    { mode: "1P", diff: "easy", label: "1P · EASY" },
+    { mode: "1P", diff: "medium", label: "1P · MEDIUM" },
+    { mode: "1P", diff: "hard", label: "1P · HARD" },
+    { mode: "2P", diff: "medium", label: "2P LOCAL" },
+    { mode: "ONLINE", diff: "medium", label: "🌐 ONLINE 2P" }
+  ];
+  let battleOptIdx = 1; // Default: 1P · MEDIUM
+
+  function setBattleOptionByIndex(idx) {
+    battleOptIdx = (idx + BATTLE_OPTIONS.length) % BATTLE_OPTIONS.length;
+    const opt = BATTLE_OPTIONS[battleOptIdx];
+    difficulty = opt.diff;
+    diffIdx = Math.max(0, DIFFS.indexOf(opt.diff));
+    const lbl = $("inline-battle-label");
+    if (lbl) lbl.textContent = opt.label;
+  }
+
   function setDiffByIndex(idx) {
     diffIdx = (idx + DIFFS.length) % DIFFS.length;
     difficulty = DIFFS[diffIdx];
-    const pill = $("inline-diff-pill");
-    if (pill) pill.textContent = `◄ ${difficulty.toUpperCase()} ►`;
+    const matchIdx = BATTLE_OPTIONS.findIndex((o) => o.mode === "1P" && o.diff === difficulty);
+    if (matchIdx >= 0) setBattleOptionByIndex(matchIdx);
   }
 
   function setTitleMenuSelection(idx) {
     titleMenuIdx = (idx + titleMenuItems.length) % titleMenuItems.length;
     titleMenuItems.forEach((btn, i) => btn.classList.toggle("active", i === titleMenuIdx));
     const act = titleMenuItems[titleMenuIdx]?.dataset.action;
-    if (MODES.includes(act)) {
+    if (act === "BATTLE") {
+      const opt = BATTLE_OPTIONS[battleOptIdx];
+      mode = opt.mode;
+      modeIdx = MODES.indexOf(opt.mode);
+    } else if (MODES.includes(act)) {
       mode = act;
       modeIdx = MODES.indexOf(act);
     }
@@ -840,6 +1002,20 @@ window.FightGame = window.FightGame || {};
   }
 
   function executeTitleMenuAction(action) {
+    if (action === "BATTLE") {
+      const opt = BATTLE_OPTIONS[battleOptIdx];
+      difficulty = opt.diff;
+      if (opt.mode === "ONLINE") {
+        openOnlineModal();
+        sound.play("whoosh");
+        return;
+      }
+      mode = opt.mode;
+      modeIdx = MODES.indexOf(opt.mode);
+      sound.play("gong");
+      showScreen("FIGHTER_SELECT");
+      return;
+    }
     if (action === "ONLINE") {
       openOnlineModal();
       sound.play("whoosh");
@@ -902,9 +1078,12 @@ window.FightGame = window.FightGame || {};
       if ($("netplay-hud-badge")) $("netplay-hud-badge").classList.add("hidden");
     }
     if (next !== "FIGHT") {
+      bonusActive = false;
       engine.phase = "MENU";
+      bonusEngine.phase = "MENU";
       assets.pauseAllVideos();
       $("post-match-bar").classList.add("hidden");
+      $("bonus-tally-modal").classList.add("hidden");
       $("announcer-banner").classList.add("hidden");
       if (bonktasticTimer) { clearTimeout(bonktasticTimer); bonktasticTimer = null; }
       const cameoEl = $("bonktastic-cameo");
@@ -927,6 +1106,7 @@ window.FightGame = window.FightGame || {};
       p2Joined = mode === "2P" || mode === "ONLINE";
       storyStep = 0;
       storyTotalScore = 0;
+      storyBonusDone = false;
       renderFighterSelect();
       if (mode !== "ONLINE") sound.announceClip("choose_fighter");
     } else if (next === "ARENA_SELECT") {
@@ -1169,9 +1349,11 @@ window.FightGame = window.FightGame || {};
     $("select-mode-badge").textContent =
       mode === "STORY"
         ? "STORY MODE"
-        : mode === "2P"
-          ? "2P VERSUS"
-          : mode === "PRACTICE"
+        : mode === "BONUS"
+          ? "BONUS STAGE"
+          : mode === "2P"
+            ? "2P VERSUS"
+            : mode === "PRACTICE"
             ? "PRACTICE MODE"
             : `1P ARCADE (${difficulty.toUpperCase()})`;
 
@@ -1209,7 +1391,15 @@ window.FightGame = window.FightGame || {};
     const p2SpriteWrap = $("p2-sprite-wrap");
     const storyTowerEl = $("story-tower-preview");
 
-    if (mode === "STORY") {
+    if (mode === "BONUS") {
+      $("p2-preview-name").textContent = "HILTI VAN";
+      $("p2-preview-title").textContent = "BONK & CO. FORECOURT · 25s";
+      $("p2-preview-kit").innerHTML =
+        `<div class="kit-locked-msg" style="border-color:rgba(239,68,68,0.55);color:#fef08a;">` +
+        `<b>🚐 WRECK THE HILTI VAN!</b><br>Walk freely in front of the van, wreck both ends, and punt spilled Hilti hoovers for massive bonus points!</div>`;
+      if (p2SpriteWrap) p2SpriteWrap.classList.add("hidden");
+      if (storyTowerEl) storyTowerEl.classList.add("hidden");
+    } else if (mode === "STORY") {
       const meta = FG.DATA.STORY_META[f1.id] || FG.DATA.STORY_META.chris;
       const bellaUnlocked = isFighterUnlocked("bella");
       $("p2-preview-name").textContent = f1LockedSecret ? "LOCKED" : meta.subtitle;
@@ -1330,7 +1520,7 @@ window.FightGame = window.FightGame || {};
           return;
         }
         // Highlight the clicked fighter so the player can freely inspect stats & moves before continuing!
-        if (mode === "STORY") {
+        if (mode === "STORY" || mode === "BONUS") {
           selectedP1 = idx;
           p1Locked = false;
           sound.play("whoosh");
@@ -1408,7 +1598,9 @@ window.FightGame = window.FightGame || {};
           const proceedId = setTimeout(() => {
             rouletteLandedIdx = -1;
             if (screen !== "FIGHTER_SELECT") return;
-            if (mode === "STORY") {
+            if (mode === "BONUS") {
+              startBonusStage(false);
+            } else if (mode === "STORY") {
               storyStep = 0;
               activeStory = FG.buildStoryRun(chosen.id);
               if (activeStory && activeStory[0]) {
@@ -1449,7 +1641,7 @@ window.FightGame = window.FightGame || {};
         if (mode === "ONLINE") {
           const mySlot = netplay.role === "host" ? 0 : 1;
           startRandomRoulette(mySlot);
-        } else if (mode === "STORY") {
+        } else if (mode === "STORY" || mode === "BONUS") {
           p1Locked = false;
           startRandomRoulette(0);
         } else if (!p1Locked) {
@@ -1508,6 +1700,12 @@ window.FightGame = window.FightGame || {};
         hint.textContent = "Both fighters ready! Waiting for Host to pick the Arena...";
         contBtn.classList.add("hidden");
       }
+    } else if (mode === "BONUS") {
+      hint.textContent = f1LockedSecret
+        ? "Locked mystery fighter — beat Story Mode to unlock!"
+        : "Pick your fighter, then click WRECK THE VAN → (or press SPACE / A)";
+      contBtn.textContent = "WRECK THE VAN →";
+      contBtn.classList.toggle("hidden", f1LockedSecret);
     } else if (mode === "STORY") {
       hint.textContent = f1LockedSecret
         ? "Locked mystery fighter — beat Story Mode to unlock!"
@@ -1709,6 +1907,12 @@ window.FightGame = window.FightGame || {};
     }
     if (mode === "STORY" && activeStory) {
       if (storyPlayerWon) {
+        if (storyStep === 2 && !storyBonusDone) {
+          // Classic SF2 Mid-Ladder Intermission right after clearing Stage 3!
+          storyBonusDone = true;
+          startBonusStage(true);
+          return;
+        }
         if (storyStep + 1 < activeStory.stages.length) {
           storyStep++;
           showScreen("STORY_CARD");
@@ -1734,14 +1938,15 @@ window.FightGame = window.FightGame || {};
   }
 
   function togglePause() {
-    if (screen !== "FIGHT" || engine.phase === "MATCH_END") return;
+    const activeEng = bonusActive ? bonusEngine : engine;
+    if (screen !== "FIGHT" || activeEng.phase === "MATCH_END" || activeEng.phase === "BONUS_END") return;
     if (!$("controls-modal").classList.contains("hidden")) {
       $("controls-modal").classList.add("hidden");
       return;
     }
-    engine.paused = !engine.paused;
-    $("pause-modal").classList.toggle("hidden", !engine.paused);
-    if (engine.paused) {
+    activeEng.paused = !activeEng.paused;
+    $("pause-modal").classList.toggle("hidden", !activeEng.paused);
+    if (activeEng.paused) {
       setPauseSelection(0);
       sound.play("block");
     } else {
@@ -1774,7 +1979,9 @@ window.FightGame = window.FightGame || {};
     } else if (action === "restart") {
       $("pause-modal").classList.add("hidden");
       engine.paused = false;
-      if (mode === "STORY") startStoryFight();
+      bonusEngine.paused = false;
+      if (bonusActive) startBonusStage(bonusFromStory);
+      else if (mode === "STORY") startStoryFight();
       else startFight();
     } else if (action === "savelog") {
       if (FG.Diag) {
@@ -1980,6 +2187,13 @@ window.FightGame = window.FightGame || {};
     if (screen === "FIGHTER_SELECT") {
       const f1Sel = FG.DATA.FIGHTERS[selectedP1];
       const f2Sel = FG.DATA.FIGHTERS[selectedP2];
+      if (mode === "BONUS") {
+        if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
+        p1Locked = true;
+        sound.announceClip(f1Sel.id);
+        startBonusStage(false);
+        return;
+      }
       if (mode === "STORY") {
         if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
         p1Locked = true;
@@ -2041,7 +2255,13 @@ window.FightGame = window.FightGame || {};
       }
       return;
     }
-    if (screen === "FIGHT" && engine.phase === "MATCH_END") {
+    if (screen === "FIGHT" && bonusActive && !$("bonus-tally-modal").classList.contains("hidden")) {
+      if (performance.now() < bonusTallyLockUntil) return;
+      if (bonusFromStory) finishBonusToStoryStage4();
+      else startBonusStage(false);
+      return;
+    }
+    if (screen === "FIGHT" && !bonusActive && engine.phase === "MATCH_END") {
       handlePostMatchPrimary();
     }
   }
@@ -2124,7 +2344,15 @@ window.FightGame = window.FightGame || {};
     }
 
     if (screen === "FIGHT") {
-      if (engine.phase === "MATCH_END" && (e.code === "Space" || e.code === "Enter" || e.code === "KeyJ")) {
+      if (bonusActive && !$("bonus-tally-modal").classList.contains("hidden")) {
+        if (performance.now() >= bonusTallyLockUntil && (e.code === "Space" || e.code === "Enter" || e.code === "KeyJ")) {
+          e.preventDefault();
+          if (bonusFromStory) finishBonusToStoryStage4();
+          else startBonusStage(false);
+        }
+        return;
+      }
+      if (!bonusActive && engine.phase === "MATCH_END" && (e.code === "Space" || e.code === "Enter" || e.code === "KeyJ")) {
         e.preventDefault();
         handlePostMatchPrimary();
         return;
@@ -2134,7 +2362,8 @@ window.FightGame = window.FightGame || {};
         togglePause();
         return;
       }
-      if (engine.paused) {
+      const activeEng = bonusActive ? bonusEngine : engine;
+      if (activeEng.paused) {
         if (e.code === "KeyW" || e.code === "ArrowUp") { setPauseSelection(pauseIdx - 1); sound.play("whoosh"); }
         else if (e.code === "KeyS" || e.code === "ArrowDown") { setPauseSelection(pauseIdx + 1); sound.play("whoosh"); }
         else if (e.code === "Space" || e.code === "Enter" || e.code === "KeyJ") {
@@ -2177,11 +2406,11 @@ window.FightGame = window.FightGame || {};
         e.preventDefault();
         setTitleMenuSelection(titleMenuIdx - 1);
         sound.play("whoosh");
-      } else if ((e.code === "KeyA" || e.code === "ArrowLeft") && act === "1P") {
-        setDiffByIndex(diffIdx - 1);
+      } else if ((e.code === "KeyA" || e.code === "ArrowLeft") && act === "BATTLE") {
+        setBattleOptionByIndex(battleOptIdx - 1);
         sound.play("whoosh");
-      } else if ((e.code === "KeyD" || e.code === "ArrowRight") && act === "1P") {
-        setDiffByIndex(diffIdx + 1);
+      } else if ((e.code === "KeyD" || e.code === "ArrowRight") && act === "BATTLE") {
+        setBattleOptionByIndex(battleOptIdx + 1);
         sound.play("whoosh");
       } else if (e.code === "Space" || e.code === "Enter" || e.code === "KeyJ" || e.code === "NumpadEnter") {
         e.preventDefault();
@@ -2302,8 +2531,8 @@ window.FightGame = window.FightGame || {};
           if (scoresOpen) {
             stepScoreTab(-1);
           } else if (screen === "TITLE" && curr.left && !prev.left) {
-            if (titleMenuItems[titleMenuIdx]?.dataset.action === "1P") {
-              setDiffByIndex(diffIdx - 1);
+            if (titleMenuItems[titleMenuIdx]?.dataset.action === "BATTLE") {
+              setBattleOptionByIndex(battleOptIdx - 1);
               sound.play("whoosh");
             }
           } else if (screen === "FIGHTER_SELECT" && curr.left && !prev.left) moveFighterCursor(pNum, -1);
@@ -2313,8 +2542,8 @@ window.FightGame = window.FightGame || {};
           if (scoresOpen) {
             stepScoreTab(1);
           } else if (screen === "TITLE" && curr.right && !prev.right) {
-            if (titleMenuItems[titleMenuIdx]?.dataset.action === "1P") {
-              setDiffByIndex(diffIdx + 1);
+            if (titleMenuItems[titleMenuIdx]?.dataset.action === "BATTLE") {
+              setBattleOptionByIndex(battleOptIdx + 1);
               sound.play("whoosh");
             }
           } else if (screen === "FIGHTER_SELECT" && curr.right && !prev.right) moveFighterCursor(pNum, 1);
@@ -2355,13 +2584,22 @@ window.FightGame = window.FightGame || {};
     }
   }
 
-  // Click Bindings (Vertical Arcade Title Menu)
+  // Click Bindings (Compact 5-Plate Arcade Title Menu + Bottom Utility Row)
   titleMenuItems.forEach((btn, idx) => {
     btn.onmouseenter = () => setTitleMenuSelection(idx);
     btn.onclick = (e) => {
-      if (e.target && e.target.id === "inline-diff-pill") {
+      const arrow = e.target && e.target.closest ? e.target.closest(".pill-arrow") : null;
+      if (arrow) {
         e.stopPropagation();
-        setDiffByIndex(diffIdx + 1);
+        setTitleMenuSelection(idx);
+        setBattleOptionByIndex(battleOptIdx + Number(arrow.dataset.bdir || 1));
+        sound.play("whoosh");
+        return;
+      }
+      if (e.target && e.target.closest && e.target.closest("#inline-battle-pill")) {
+        e.stopPropagation();
+        setTitleMenuSelection(idx);
+        setBattleOptionByIndex(battleOptIdx + 1);
         sound.play("whoosh");
         return;
       }
@@ -2369,6 +2607,12 @@ window.FightGame = window.FightGame || {};
       executeTitleMenuAction(btn.dataset.action);
     };
   });
+  if ($("btn-title-fullscreen")) {
+    $("btn-title-fullscreen").onclick = () => executeTitleMenuAction("FULLSCREEN");
+  }
+  if ($("btn-title-quit")) {
+    $("btn-title-quit").onclick = () => executeTitleMenuAction("QUIT");
+  }
 
   const closeScoresModal = () => {
     $("scores-modal").classList.add("hidden");
@@ -2503,6 +2747,13 @@ window.FightGame = window.FightGame || {};
         netplay.sendLobby({ slot: 1, idx: selectedP2, locked: true });
         renderFighterSelect();
       }
+      return;
+    }
+    if (mode === "BONUS") {
+      if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
+      p1Locked = true;
+      sound.announceClip(f1Sel.id);
+      startBonusStage(false);
       return;
     }
     if (mode === "STORY") {
@@ -2768,7 +3019,9 @@ window.FightGame = window.FightGame || {};
     pollGamepadsForMenus();
 
     while (acc >= STEP) {
-      if (mode === "ONLINE" && screen === "FIGHT" && netplay.inMatch) {
+      if (bonusActive && screen === "FIGHT") {
+        bonusEngine.step(input);
+      } else if (mode === "ONLINE" && screen === "FIGHT" && netplay.inMatch) {
         netplay.stepMatch(engine, input);
         if (netplay.frame % 15 === 0) {
           const badge = $("netplay-hud-badge");
@@ -2786,7 +3039,8 @@ window.FightGame = window.FightGame || {};
           $("announcer-banner").classList.add("hidden");
         }
       }
-      renderer.stepEffects(engine.stage);
+      const activeEng = bonusActive ? bonusEngine : engine;
+      renderer.stepEffects(activeEng.stage);
       if (screen === "TITLE") {
         stepTitleEmbers();
       }
@@ -2797,7 +3051,7 @@ window.FightGame = window.FightGame || {};
       renderTitleEmbersAndPulse();
     }
     syncTouchControls();
-    renderer.render(engine);
+    renderer.render(bonusActive ? bonusEngine : engine);
     if (!gameExited) rafId = requestAnimationFrame(loop);
   }
 
@@ -2821,14 +3075,14 @@ window.FightGame = window.FightGame || {};
   }
 
   // Smart Fullscreen / iOS Add-to-Home-Screen Button Adaptation
-  const titleFsBtn = document.querySelector('#title-arcade-menu [data-action="FULLSCREEN"]');
+  const titleFsBtn = $("btn-title-fullscreen");
   const pauseFsBtn = document.querySelector('#pause-modal [data-action="fullscreen"]');
   if (ENV.isStandalone) {
     if (titleFsBtn) titleFsBtn.classList.add("hidden");
     if (pauseFsBtn) pauseFsBtn.classList.add("hidden");
     if ($("btn-fullscreen-hud")) $("btn-fullscreen-hud").classList.add("hidden");
   } else if (ENV.isIOS && titleFsBtn) {
-    titleFsBtn.innerHTML = '<span class="menu-arrow">▶</span> 📲 ADD TO HOME SCREEN';
+    titleFsBtn.textContent = "📲 ADD TO HOME SCREEN";
   }
 
   const markMobile = () => {
@@ -2997,24 +3251,25 @@ window.FightGame = window.FightGame || {};
 
   function syncTouchControls() {
     if (!touchOverlay) return;
+    const activeEng = bonusActive ? bonusEngine : engine;
     const show =
       isTouchDevice &&
       screen === "FIGHT" &&
-      !engine.paused &&
-      (engine.phase === "FIGHT" || engine.phase === "FINISH_HIM" || engine.phase === "INTRO");
+      !activeEng.paused &&
+      (activeEng.phase === "FIGHT" || activeEng.phase === "FINISH_HIM" || activeEng.phase === "INTRO");
     const wasHidden = touchOverlay.classList.contains("hidden");
     touchOverlay.classList.toggle("hidden", !show);
     if (!show && !wasHidden) {
       resetDpad();
       input.clearVirtual();
     }
-    const mySlot = mode === "ONLINE" && netplay ? netplay.localSlot : 0;
-    if (show && touchSpecialBtn && engine.fighters && engine.fighters[mySlot]) {
-      const myFighter = engine.fighters[mySlot];
+    const mySlot = !bonusActive && mode === "ONLINE" && netplay ? netplay.localSlot : 0;
+    if (show && touchSpecialBtn && activeEng.fighters && activeEng.fighters[mySlot]) {
+      const myFighter = activeEng.fighters[mySlot];
       const lbl = touchSpecialBtn.querySelector(".ts-label");
       const sub = touchSpecialBtn.querySelector(".ts-sub");
       touchSpecialBtn.classList.remove("ready-special", "ready-ultimate", "ready-fatality");
-      if (engine.phase === "FINISH_HIM" && engine.finishWinnerSlot === mySlot) {
+      if (!bonusActive && activeEng.phase === "FINISH_HIM" && activeEng.finishWinnerSlot === mySlot) {
         touchSpecialBtn.classList.add("ready-fatality");
         if (lbl) lbl.textContent = "FATALITY!";
         if (sub) sub.textContent = "TAP NOW";

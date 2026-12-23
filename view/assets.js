@@ -41,6 +41,20 @@ window.FightGame = window.FightGame || {};
     ["prop:barcode_scanner", "assets/props/barcode_scanner.png"]
   ];
 
+  const BONUS_MANIFEST = [
+    ["bonus:van_0", "assets/bonus/hilti_van_0.png"],
+    ["bonus:van_1", "assets/bonus/hilti_van_1.png"],
+    ["bonus:van_2", "assets/bonus/hilti_van_2.png"],
+    ["bonus:van_3", "assets/bonus/hilti_van_3.png"],
+    ["bonus:hoover_0", "assets/bonus/hilti_hoover_0.png"],
+    ["bonus:hoover_1", "assets/bonus/hilti_hoover_1.png"],
+    ["bonus:case", "assets/bonus/hilti_case.png"],
+    ["bonus:part_mirror", "assets/bonus/part_mirror.png"],
+    ["bonus:part_wheel", "assets/bonus/part_wheel.png"],
+    ["bonus:part_bumper", "assets/bonus/part_bumper.png"],
+    ["bonus:part_door", "assets/bonus/part_door.png"]
+  ];
+
   const IS_MOBILE_DEVICE = FG.ENV
     ? (FG.ENV.isMobile || FG.ENV.isIOS)
     : (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") ||
@@ -215,6 +229,18 @@ window.FightGame = window.FightGame || {};
       for (const [key, src] of PROP_MANIFEST) {
         this.load(key, src);
       }
+    }
+
+    preloadBonusAssets() {
+      if (this.bonusQueued) return;
+      this.bonusQueued = true;
+      for (const [key, src] of BONUS_MANIFEST) {
+        this.load(key, src);
+      }
+    }
+
+    getBonus(name) {
+      return this.images.get(`bonus:${name}`) || null;
     }
 
     // STAGE 2C (Idle Background Trickle): Quietly warm remaining stages, props, and fighters in small chunks
