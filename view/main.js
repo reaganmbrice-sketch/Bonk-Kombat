@@ -349,9 +349,12 @@ window.FightGame = window.FightGame || {};
     $("p2-combo").classList.add("hidden");
   }
 
+  let bonusTallyLockUntil = 0;
   function startBonusStage(fromStory = false) {
     bonusActive = true;
     bonusFromStory = !!fromStory;
+    engine.phase = "MENU"; // Clear previous Stage 3 MATCH_END so Space/J/Enter never skips the Bonus Stage!
+    engine.paused = false;
     const f1 = FG.DATA.FIGHTERS[selectedP1];
     const forecourt = FG.DATA.STAGES.find((s) => s.id === "bonk_front") || FG.DATA.STAGES[1] || FG.DATA.STAGES[0];
     assets.preloadFighter(f1.id);
@@ -377,6 +380,7 @@ window.FightGame = window.FightGame || {};
   }
 
   function showBonusTally(stats) {
+    bonusTallyLockUntil = performance.now() + 1000;
     if (bonusFromStory) {
       storyTotalScore += stats.totalBonus;
     }
@@ -951,18 +955,40 @@ window.FightGame = window.FightGame || {};
     }
   }
 
+  const BATTLE_OPTIONS = [
+    { mode: "1P", diff: "easy", label: "1P · EASY" },
+    { mode: "1P", diff: "medium", label: "1P · MEDIUM" },
+    { mode: "1P", diff: "hard", label: "1P · HARD" },
+    { mode: "2P", diff: "medium", label: "2P LOCAL" },
+    { mode: "ONLINE", diff: "medium", label: "🌐 ONLINE 2P" }
+  ];
+  let battleOptIdx = 1; // Default: 1P · MEDIUM
+
+  function setBattleOptionByIndex(idx) {
+    battleOptIdx = (idx + BATTLE_OPTIONS.length) % BATTLE_OPTIONS.length;
+    const opt = BATTLE_OPTIONS[battleOptIdx];
+    difficulty = opt.diff;
+    diffIdx = Math.max(0, DIFFS.indexOf(opt.diff));
+    const lbl = $("inline-battle-label");
+    if (lbl) lbl.textContent = opt.label;
+  }
+
   function setDiffByIndex(idx) {
     diffIdx = (idx + DIFFS.length) % DIFFS.length;
     difficulty = DIFFS[diffIdx];
-    const pill = $("inline-diff-pill");
-    if (pill) pill.textContent = `◄ ${difficulty.toUpperCase()} ►`;
+    const matchIdx = BATTLE_OPTIONS.findIndex((o) => o.mode === "1P" && o.diff === difficulty);
+    if (matchIdx >= 0) setBattleOptionByIndex(matchIdx);
   }
 
   function setTitleMenuSelection(idx) {
     titleMenuIdx = (idx + titleMenuItems.length) % titleMenuItems.length;
     titleMenuItems.forEach((btn, i) => btn.classList.toggle("active", i === titleMenuIdx));
     const act = titleMenuItems[titleMenuIdx]?.dataset.action;
-    if (MODES.includes(act)) {
+    if (act === "BATTLE") {
+      const opt = BATTLE_OPTIONS[battleOptIdx];
+      mode = opt.mode;
+      modeIdx = MODES.indexOf(opt.mode);
+    } else if (MODES.includes(act)) {
       mode = act;
       modeIdx = MODES.indexOf(act);
     }
@@ -976,6 +1002,20 @@ window.FightGame = window.FightGame || {};
   }
 
   function executeTitleMenuAction(action) {
+    if (action === "BATTLE") {
+      const opt = BATTLE_OPTIONS[battleOptIdx];
+      difficulty = opt.diff;
+      if (opt.mode === "ONLINE") {
+        openOnlineModal();
+        sound.play("whoosh");
+        return;
+      }
+      mode = opt.mode;
+      modeIdx = MODES.indexOf(opt.mode);
+      sound.play("gong");
+      showScreen("FIGHTER_SELECT");
+      return;
+    }
     if (action === "ONLINE") {
       openOnlineModal();
       sound.play("whoosh");
@@ -2216,11 +2256,12 @@ window.FightGame = window.FightGame || {};
       return;
     }
     if (screen === "FIGHT" && bonusActive && !$("bonus-tally-modal").classList.contains("hidden")) {
+      if (performance.now() < bonusTallyLockUntil) return;
       if (bonusFromStory) finishBonusToStoryStage4();
       else startBonusStage(false);
       return;
     }
-    if (screen === "FIGHT" && engine.phase === "MATCH_END") {
+    if (screen === "FIGHT" && !bonusActive && engine.phase === "MATCH_END") {
       handlePostMatchPrimary();
     }
   }
@@ -2303,7 +2344,15 @@ window.FightGame = window.FightGame || {};
     }
 
     if (screen === "FIGHT") {
-      if (engine.phase === "MATCH_END" && (e.code === "Space" || e.code === "Enter" || e.code === "KeyJ")) {
+      if (bonusActive && !$("bonus-tally-modal").classList.contains("hidden")) {
+        if (performance.now() >= bonusTallyLockUntil && (e.code === "Space" || e.code === "Enter" || e.code === "KeyJ")) {
+          e.preventDefault();
+          if (bonusFromStory) finishBonusToStoryStage4();
+          else startBonusStage(false);
+        }
+        return;
+      }
+      if (!bonusActive && engine.phase === "MATCH_END" && (e.code === "Space" || e.code === "Enter" || e.code === "KeyJ")) {
         e.preventDefault();
         handlePostMatchPrimary();
         return;
@@ -2313,7 +2362,8 @@ window.FightGame = window.FightGame || {};
         togglePause();
         return;
       }
-      if (engine.paused) {
+      const activeEng = bonusActive ? bonusEngine : engine;
+      if (activeEng.paused) {
         if (e.code === "KeyW" || e.code === "ArrowUp") { setPauseSelection(pauseIdx - 1); sound.play("whoosh"); }
         else if (e.code === "KeyS" || e.code === "ArrowDown") { setPauseSelection(pauseIdx + 1); sound.play("whoosh"); }
         else if (e.code === "Space" || e.code === "Enter" || e.code === "KeyJ") {
@@ -2356,11 +2406,11 @@ window.FightGame = window.FightGame || {};
         e.preventDefault();
         setTitleMenuSelection(titleMenuIdx - 1);
         sound.play("whoosh");
-      } else if ((e.code === "KeyA" || e.code === "ArrowLeft") && act === "1P") {
-        setDiffByIndex(diffIdx - 1);
+      } else if ((e.code === "KeyA" || e.code === "ArrowLeft") && act === "BATTLE") {
+        setBattleOptionByIndex(battleOptIdx - 1);
         sound.play("whoosh");
-      } else if ((e.code === "KeyD" || e.code === "ArrowRight") && act === "1P") {
-        setDiffByIndex(diffIdx + 1);
+      } else if ((e.code === "KeyD" || e.code === "ArrowRight") && act === "BATTLE") {
+        setBattleOptionByIndex(battleOptIdx + 1);
         sound.play("whoosh");
       } else if (e.code === "Space" || e.code === "Enter" || e.code === "KeyJ" || e.code === "NumpadEnter") {
         e.preventDefault();
@@ -2481,8 +2531,8 @@ window.FightGame = window.FightGame || {};
           if (scoresOpen) {
             stepScoreTab(-1);
           } else if (screen === "TITLE" && curr.left && !prev.left) {
-            if (titleMenuItems[titleMenuIdx]?.dataset.action === "1P") {
-              setDiffByIndex(diffIdx - 1);
+            if (titleMenuItems[titleMenuIdx]?.dataset.action === "BATTLE") {
+              setBattleOptionByIndex(battleOptIdx - 1);
               sound.play("whoosh");
             }
           } else if (screen === "FIGHTER_SELECT" && curr.left && !prev.left) moveFighterCursor(pNum, -1);
@@ -2492,8 +2542,8 @@ window.FightGame = window.FightGame || {};
           if (scoresOpen) {
             stepScoreTab(1);
           } else if (screen === "TITLE" && curr.right && !prev.right) {
-            if (titleMenuItems[titleMenuIdx]?.dataset.action === "1P") {
-              setDiffByIndex(diffIdx + 1);
+            if (titleMenuItems[titleMenuIdx]?.dataset.action === "BATTLE") {
+              setBattleOptionByIndex(battleOptIdx + 1);
               sound.play("whoosh");
             }
           } else if (screen === "FIGHTER_SELECT" && curr.right && !prev.right) moveFighterCursor(pNum, 1);
@@ -2534,13 +2584,22 @@ window.FightGame = window.FightGame || {};
     }
   }
 
-  // Click Bindings (Vertical Arcade Title Menu)
+  // Click Bindings (Compact 5-Plate Arcade Title Menu + Bottom Utility Row)
   titleMenuItems.forEach((btn, idx) => {
     btn.onmouseenter = () => setTitleMenuSelection(idx);
     btn.onclick = (e) => {
-      if (e.target && e.target.id === "inline-diff-pill") {
+      const arrow = e.target && e.target.closest ? e.target.closest(".pill-arrow") : null;
+      if (arrow) {
         e.stopPropagation();
-        setDiffByIndex(diffIdx + 1);
+        setTitleMenuSelection(idx);
+        setBattleOptionByIndex(battleOptIdx + Number(arrow.dataset.bdir || 1));
+        sound.play("whoosh");
+        return;
+      }
+      if (e.target && e.target.closest && e.target.closest("#inline-battle-pill")) {
+        e.stopPropagation();
+        setTitleMenuSelection(idx);
+        setBattleOptionByIndex(battleOptIdx + 1);
         sound.play("whoosh");
         return;
       }
@@ -2548,6 +2607,12 @@ window.FightGame = window.FightGame || {};
       executeTitleMenuAction(btn.dataset.action);
     };
   });
+  if ($("btn-title-fullscreen")) {
+    $("btn-title-fullscreen").onclick = () => executeTitleMenuAction("FULLSCREEN");
+  }
+  if ($("btn-title-quit")) {
+    $("btn-title-quit").onclick = () => executeTitleMenuAction("QUIT");
+  }
 
   const closeScoresModal = () => {
     $("scores-modal").classList.add("hidden");
@@ -3010,14 +3075,14 @@ window.FightGame = window.FightGame || {};
   }
 
   // Smart Fullscreen / iOS Add-to-Home-Screen Button Adaptation
-  const titleFsBtn = document.querySelector('#title-arcade-menu [data-action="FULLSCREEN"]');
+  const titleFsBtn = $("btn-title-fullscreen");
   const pauseFsBtn = document.querySelector('#pause-modal [data-action="fullscreen"]');
   if (ENV.isStandalone) {
     if (titleFsBtn) titleFsBtn.classList.add("hidden");
     if (pauseFsBtn) pauseFsBtn.classList.add("hidden");
     if ($("btn-fullscreen-hud")) $("btn-fullscreen-hud").classList.add("hidden");
   } else if (ENV.isIOS && titleFsBtn) {
-    titleFsBtn.innerHTML = '<span class="menu-arrow">▶</span> 📲 ADD TO HOME SCREEN';
+    titleFsBtn.textContent = "📲 ADD TO HOME SCREEN";
   }
 
   const markMobile = () => {

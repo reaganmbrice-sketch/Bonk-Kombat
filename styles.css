@@ -3441,3 +3441,62 @@ body.is-mobile .vs-emblem-img {
   .bonus-tally-rows { margin: 8px 0; gap: 4px; }
   .bonus-row { padding: 4px 10px; font-size: 0.76rem; }
 }
+
+/* Compact Title Menu Utility Row & Battle Toggle Pill Arrows */
+.arcade-menu-item {
+  white-space: nowrap;
+}
+#inline-battle-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: calc(0.25 * var(--u)) calc(0.75 * var(--u));
+  font-size: calc(1.85 * var(--u));
+  line-height: 1;
+}
+.pill-arrow {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 3px;
+  color: #fde047;
+  cursor: pointer;
+}
+.pill-arrow:hover {
+  color: #ffffff;
+  transform: scale(1.18);
+}
+.title-util-row {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: calc(0.8 * var(--u));
+}
+.title-util-btn {
+  padding: calc(0.75 * var(--u)) calc(1.8 * var(--u));
+  background: rgba(12, 15, 24, 0.86);
+  border: 1px solid rgba(250, 204, 21, 0.42);
+  border-radius: 6px;
+  color: #e2e8f0;
+  font-family: var(--font-ui);
+  font-size: calc(1.7 * var(--u));
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.title-util-btn:hover {
+  border-color: #fde047;
+  color: #fef08a;
+  background: rgba(24, 28, 44, 0.94);
+}
+.title-util-quit:hover {
+  border-color: #f87171;
+  color: #fecaca;
+}
+.title-util-btn.hidden { display: none; }

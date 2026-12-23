@@ -236,21 +236,16 @@
         <button class="arcade-menu-item active" data-action="STORY">
           <span class="menu-arrow">▶</span> STORY MODE
         </button>
-        <button class="arcade-menu-item" data-action="1P">
-          <span class="menu-arrow">▶</span> 1P ARCADE
-          <span id="inline-diff-pill" class="inline-diff-pill">◄ MEDIUM ►</span>
-        </button>
-        <button class="arcade-menu-item" data-action="2P">
-          <span class="menu-arrow">▶</span> 2P VERSUS
-        </button>
-        <button class="arcade-menu-item" data-action="ONLINE">
-          <span class="menu-arrow">▶</span> 🌐 ONLINE 2P (P2P)
+        <button class="arcade-menu-item" data-action="BATTLE">
+          <span class="menu-arrow">▶</span> BATTLE
+          <span id="inline-battle-pill" class="inline-diff-pill">
+            <span class="pill-arrow" data-bdir="-1">◄</span>
+            <span id="inline-battle-label">1P · MEDIUM</span>
+            <span class="pill-arrow" data-bdir="1">►</span>
+          </span>
         </button>
         <button class="arcade-menu-item" data-action="PRACTICE">
           <span class="menu-arrow">▶</span> PRACTICE MODE
-        </button>
-        <button class="arcade-menu-item" data-action="BONUS">
-          <span class="menu-arrow">▶</span> 🚐 BONUS: WRECK THE VAN
         </button>
         <button class="arcade-menu-item" data-action="SCORES">
           <span class="menu-arrow">▶</span> 🏆 HIGH SCORES
@@ -258,19 +253,18 @@
         <button class="arcade-menu-item" data-action="CONTROLS">
           <span class="menu-arrow">▶</span> 🎮 CONTROLS
         </button>
-        <button class="arcade-menu-item" data-action="FULLSCREEN">
-          <span class="menu-arrow">▶</span> ⛶ FULL SCREEN
-        </button>
-        <button class="arcade-menu-item" data-action="QUIT">
-          <span class="menu-arrow">▶</span> ⏻ QUIT GAME
-        </button>
       </nav>
+
+      <div class="title-util-row">
+        <button type="button" id="btn-title-fullscreen" class="title-util-btn" data-action="FULLSCREEN">⛶ FULL SCREEN</button>
+        <button type="button" id="btn-title-quit" class="title-util-btn title-util-quit" data-action="QUIT">⏻ QUIT GAME</button>
+      </div>
 
       <div class="title-footer">
         <div id="btn-title-continue" class="title-hint-line">W / S OR D-PAD TO NAVIGATE · SPACE / A TO SELECT</div>
         <div id="gamepad-status" class="gamepad-status">KEYBOARD &amp; USB / BLUETOOTH CONTROLLERS SUPPORTED</div>
       </div>
-      <div id="title-version-badge" class="title-version-badge">v1.1.13</div>
+      <div id="title-version-badge" class="title-version-badge">v1.1.14</div>
     </div>
 
     <!-- Zero-CPU Quit / Sleep Screen -->

@@ -670,35 +670,49 @@ window.FightGame = window.FightGame || {};
       if (!van) return;
       const floorY = stage.floorY;
 
-      // 1. Grounded elliptical contact shadow beneath the Hilti Van (parked just behind the fighter's walking plane!)
+      // 1. Heavy grounded 2-layer under-chassis + tyre contact shadows glued to the forecourt tarmac
       ctx.save();
-      ctx.fillStyle = "rgba(0, 0, 0, 0.50)";
+      const shX = van.x + van.shakeX * 0.4;
+      const shY = van.y;
+      // Wide dark under-body chassis shadow
+      const chassisGrad = ctx.createRadialGradient(shX, shY, 40, shX, shY, 455);
+      chassisGrad.addColorStop(0, "rgba(0, 0, 0, 0.72)");
+      chassisGrad.addColorStop(0.75, "rgba(0, 0, 0, 0.45)");
+      chassisGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = chassisGrad;
       ctx.beginPath();
-      ctx.ellipse(van.x + van.shakeX * 0.4, van.y + 4, van.w * 0.45, 26, 0, 0, Math.PI * 2);
+      ctx.ellipse(shX, shY + 2, 455, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Deep black tyre contact patches directly under front & rear wheels
+      ctx.fillStyle = "rgba(0, 0, 0, 0.82)";
+      ctx.beginPath();
+      ctx.ellipse(shX - 310, shY + 1, 76, 9, 0, 0, Math.PI * 2);
+      ctx.ellipse(shX + 265, shY + 1, 76, 9, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
-      // 2. Hilti Van sprite (960x540 wheel-aligned canvas -> realistic 840x472 scale) with jolt & suspension squash
+      // 2. Hilti Van sprite (visible 950x415px anchored at wheel baseline with bottomPad=104 compensated!)
       const vanImg = this.assets.getBonus(`van_${van.stage || 0}`);
       ctx.save();
       const vx = van.x + van.shakeX;
-      const vy = van.y + 19; // Align wheel contact baseline (y=518/540) right onto van.y tarmac plane
-      const sx = 1 + van.squashY * 0.7;
+      const vy = van.y; // Pivot right on the tarmac tyre-contact line so suspension squash never lifts the wheels!
+      const sx = 1 + van.squashY * 0.55;
       const sy = 1 - van.squashY;
       ctx.translate(vx, vy);
       ctx.scale(sx, sy);
+      const pad = van.bottomPad || 104;
       if (vanImg) {
-        ctx.drawImage(vanImg, -van.w * 0.5, -van.h, van.w, van.h);
+        ctx.drawImage(vanImg, -van.w * 0.5, -van.h + pad, van.w, van.h);
       } else {
         ctx.fillStyle = "#dc2626";
-        ctx.fillRect(-van.w * 0.44, -van.h * 0.82, van.w * 0.88, van.h * 0.76);
+        ctx.fillRect(-450, -400, 900, 390);
       }
 
       // Brief impact flash overlay on heavy hits (pure additive fill, zero ctx.filter)
       if (van.hitFlash > 0) {
         ctx.globalCompositeOperation = "lighter";
-        ctx.fillStyle = `rgba(255, 240, 200, ${(van.hitFlash / 5) * 0.22})`;
-        ctx.fillRect(-van.w * 0.44, -van.h * 0.88, van.w * 0.88, van.h * 0.8);
+        ctx.fillStyle = `rgba(255, 240, 200, ${(van.hitFlash / 5) * 0.18})`;
+        ctx.fillRect(-450, -405, 900, 395);
         ctx.globalCompositeOperation = "source-over";
       }
 
@@ -706,17 +720,17 @@ window.FightGame = window.FightGame || {};
       if (van.hazardsOn && Math.floor(this.tick / 16) % 2 === 0 && van.stage < 3) {
         ctx.globalCompositeOperation = "lighter";
         const drawHazard = (hx, hy) => {
-          const g = ctx.createRadialGradient(hx, hy, 2, hx, hy, 26);
+          const g = ctx.createRadialGradient(hx, hy, 2, hx, hy, 32);
           g.addColorStop(0, "rgba(255, 220, 80, 0.95)");
           g.addColorStop(0.5, "rgba(245, 158, 11, 0.45)");
           g.addColorStop(1, "rgba(245, 158, 11, 0)");
           ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.arc(hx, hy, 26, 0, Math.PI * 2);
+          ctx.arc(hx, hy, 32, 0, Math.PI * 2);
           ctx.fill();
         };
-        drawHazard(-van.w * 0.40, -van.h * 0.34); // Front indicator
-        drawHazard(van.w * 0.43, -van.h * 0.38);  // Rear indicator
+        drawHazard(-425, -142); // Front indicator
+        drawHazard(450, -155);  // Rear indicator
       }
       ctx.restore();
 

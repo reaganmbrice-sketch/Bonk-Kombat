@@ -78,12 +78,16 @@ window.FightGame = window.FightGame || {};
       this.bonusHoovers = [];
       this.bonusParts = [];
 
-      // True-to-life VW Crafter scale (~840x472 next to a ~345px fighter), parked right in front of Bonk & Co.!
+      // True-to-life VW Crafter scale: visible van is ~950x415px (towering ~70px above a 345px fighter!),
+      // tyres planted at floorY + 2 (right behind the fighter's boots on the exact same tarmac plane!)
       this.bonusVan = {
         x: Math.round(this.stage.stageWidth * 0.5),
-        y: floorY - 14,
-        w: 840,
-        h: 472,
+        y: floorY + 2,
+        w: 1068,
+        h: 601,
+        bottomPad: 104,
+        visW: 950,
+        visH: 415,
         leftHp: 140,
         rightHp: 140,
         maxZoneHp: 140,
@@ -256,7 +260,7 @@ window.FightGame = window.FightGame || {};
       const in1 = inputManager.sample(0);
       // True Street Fighter II Car-Smash movement: walk freely IN FRONT OF the van from front bumper to rear doors!
       // Face whichever direction the player walks when in front of the van; auto-face the van when outside its ends.
-      const inFrontOfVan = Math.abs(p1.x - this.bonusVan.x) <= 370;
+      const inFrontOfVan = Math.abs(p1.x - this.bonusVan.x) <= 460;
       if (inFrontOfVan && p1.canAct() && p1.isGrounded()) {
         if (in1.held.left) p1.facing = -1;
         else if (in1.held.right) p1.facing = 1;
@@ -327,14 +331,14 @@ window.FightGame = window.FightGame || {};
         }
       }
 
-      // 2. Check Hilti Van (Full 760px body length: Front/Cab left of center, Rear/Cargo right of center!)
+      // 2. Check Hilti Van (Full 920px visible body length: Front/Cab left of center, Rear/Cargo right of center!)
       const van = this.bonusVan;
       if (van && this.getVanTotalHp() > 0) {
         const vanBox = {
-          x: van.x - 380,
-          y: van.y - 405,
-          w: 760,
-          h: 405
+          x: van.x - 460,
+          y: van.y - 415,
+          w: 920,
+          h: 415
         };
         if (rectsOverlap(hb, vanBox)) {
           const hitX = (Math.max(hb.x, vanBox.x) + Math.min(hb.x + hb.w, vanBox.x + vanBox.w)) * 0.5;
@@ -755,7 +759,7 @@ window.FightGame = window.FightGame || {};
 
     _stepProjectiles(p1) {
       const van = this.bonusVan;
-      const vanBox = van ? { x: van.x - 380, y: van.y - 405, w: 760, h: 405 } : null;
+      const vanBox = van ? { x: van.x - 460, y: van.y - 415, w: 920, h: 415 } : null;
       for (let i = this.projectiles.length - 1; i >= 0; i--) {
         const pr = this.projectiles[i];
         pr.x += pr.vx;
