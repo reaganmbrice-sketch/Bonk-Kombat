@@ -506,17 +506,24 @@ window.FightGame = window.FightGame || {};
     if (pR) rightImg.src = pR.src;
   }
 
-  function renderTitleEmbersAndPulse() {
+  function stepTitleEmbers() {
     const ec = $("title-embers-canvas");
     if (!ec) return;
-    const ectx = ec.getContext("2d");
-    ectx.clearRect(0, 0, ec.width, ec.height);
     for (const e of titleEmbers) {
       e.x += e.vx + Math.sin(e.y * 0.015) * 0.35;
       e.y += e.vy;
       if (e.y < -10) { e.y = ec.height + 10; e.x = Math.random() * ec.width; }
       if (e.x < 0) e.x = ec.width;
       if (e.x > ec.width) e.x = 0;
+    }
+  }
+
+  function renderTitleEmbersAndPulse() {
+    const ec = $("title-embers-canvas");
+    if (!ec) return;
+    const ectx = ec.getContext("2d");
+    ectx.clearRect(0, 0, ec.width, ec.height);
+    for (const e of titleEmbers) {
       ectx.fillStyle = `rgba(255, ${130 + Math.floor(e.r * 25)}, 35, ${e.alpha})`;
       ectx.beginPath();
       ectx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
@@ -1475,8 +1482,13 @@ window.FightGame = window.FightGame || {};
   }
 
   function toggleFullscreen() {
+    const env = FG.ENV || {};
+    if (env.isIOS && !env.isStandalone) {
+      showBanner("ADD TO HOME SCREEN", "TAP SHARE (↑) → ADD TO HOME SCREEN FOR FULLSCREEN", 180);
+      return;
+    }
     const shell = document.querySelector(".arena-shell");
-    if (!document.fullscreenElement) {
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
       (shell.requestFullscreen || shell.webkitRequestFullscreen || (() => {})).call(shell);
     } else {
       (document.exitFullscreen || document.webkitExitFullscreen || (() => {})).call(document);
@@ -1614,6 +1626,8 @@ window.FightGame = window.FightGame || {};
     };
 
     sound.announceMatchup(f1.name, f2.name, launchRound);
+    // Hard 4500ms VS-screen safety fallback so a stalled iOS/mobile audio callback can never hang VS!
+    setTimeout(launchRound, 4500);
   }
 
   // --- UNIFIED MENU NAVIGATION (Keyboard + Dual Controllers) ---
@@ -2411,6 +2425,10 @@ window.FightGame = window.FightGame || {};
           $("announcer-banner").classList.add("hidden");
         }
       }
+      renderer.stepEffects(engine.stage);
+      if (screen === "TITLE") {
+        stepTitleEmbers();
+      }
       acc -= STEP;
     }
 
@@ -2422,11 +2440,35 @@ window.FightGame = window.FightGame || {};
     requestAnimationFrame(loop);
   }
 
-  // --- MOBILE TOUCH CONTROLS (Strictly Mobile/Tablet only — never triggers on desktop laptops!) ---
-  let isTouchDevice =
-    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") ||
-    (window.matchMedia && window.matchMedia("(pointer: coarse) and (hover: none)").matches);
+  // --- MOBILE TOUCH CONTROLS (Uses shared FG.ENV including iPadOS detection!) ---
+  const ENV = FG.ENV || {
+    isIOS: /iP(hone|ad|od)/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
+    isStandalone: false,
+    isInAppBrowser: false,
+    isMobile: /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")
+  };
+  let isTouchDevice = ENV.isMobile || ENV.isIOS;
   let rotateDismissed = false;
+
+  // In-App Browser Hint Banner (WhatsApp / Instagram / Facebook / iOS WebViews)
+  const inAppBanner = $("inapp-browser-banner");
+  if (inAppBanner && ENV.isInAppBrowser) {
+    inAppBanner.classList.remove("hidden");
+  }
+  if ($("btn-dismiss-inapp") && inAppBanner) {
+    $("btn-dismiss-inapp").onclick = () => inAppBanner.classList.add("hidden");
+  }
+
+  // Smart Fullscreen / iOS Add-to-Home-Screen Button Adaptation
+  const titleFsBtn = document.querySelector('#title-arcade-menu [data-action="FULLSCREEN"]');
+  const pauseFsBtn = document.querySelector('#pause-modal [data-action="fullscreen"]');
+  if (ENV.isStandalone) {
+    if (titleFsBtn) titleFsBtn.classList.add("hidden");
+    if (pauseFsBtn) pauseFsBtn.classList.add("hidden");
+    if ($("btn-fullscreen-hud")) $("btn-fullscreen-hud").classList.add("hidden");
+  } else if (ENV.isIOS && titleFsBtn) {
+    titleFsBtn.innerHTML = '<span class="menu-arrow">▶</span> 📲 ADD TO HOME SCREEN';
+  }
 
   const markMobile = () => {
     if (window.matchMedia && window.matchMedia("(pointer: fine)").matches && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")) {
@@ -2560,12 +2602,19 @@ window.FightGame = window.FightGame || {};
     };
     dpadEl.addEventListener("pointerup", endDpad);
     dpadEl.addEventListener("pointercancel", endDpad);
+    // Prevent iOS Safari edge-swipes and double-tap zoom from hijacking thumb inputs
+    const blockTouchScroll = (e) => { e.preventDefault(); };
+    dpadEl.addEventListener("touchstart", blockTouchScroll, { passive: false });
+    dpadEl.addEventListener("touchmove", blockTouchScroll, { passive: false });
   }
 
   // Multi-touch arcade buttons (HP, LP, HK, LK, Guard/Parry, Throw, Special/Ultimate/Fatality)
   document.querySelectorAll("#touch-controls [data-action]").forEach((btn) => {
     const act = btn.dataset.action;
     const activePtrs = new Set();
+    const preventTouch = (e) => { e.preventDefault(); };
+    btn.addEventListener("touchstart", preventTouch, { passive: false });
+    btn.addEventListener("touchmove", preventTouch, { passive: false });
     btn.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       isTouchDevice = true;
@@ -2624,17 +2673,52 @@ window.FightGame = window.FightGame || {};
   }
 
   const arenaShellEl = document.querySelector(".arena-shell");
+  let resizeCanvasTimer = null;
   function syncViewportMetrics() {
     const vv = window.visualViewport;
     const vw = Math.round(vv ? vv.width : window.innerWidth);
     const vh = Math.round(vv ? vv.height : window.innerHeight);
-    if (arenaShellEl && vw > 0 && vh > 0) {
-      arenaShellEl.style.setProperty("--vw", `${vw}px`);
-      arenaShellEl.style.setProperty("--vh", `${vh}px`);
+    if (vw > 0 && vh > 0) {
+      document.documentElement.style.setProperty("--vw", `${vw}px`);
+      document.documentElement.style.setProperty("--vh", `${vh}px`);
+      if (arenaShellEl) {
+        arenaShellEl.style.setProperty("--vw", `${vw}px`);
+        arenaShellEl.style.setProperty("--vh", `${vh}px`);
+      }
     }
     updateRotatePrompt();
-    renderer.resizeResolution();
+    if (isTouchDevice) {
+      if (resizeCanvasTimer) clearTimeout(resizeCanvasTimer);
+      resizeCanvasTimer = setTimeout(() => {
+        resizeCanvasTimer = null;
+        renderer.resizeResolution();
+      }, 120);
+    } else {
+      renderer.resizeResolution();
+    }
   }
+
+  // Prevent stuck keys/touch on incoming notifications or app switches + recover iOS AudioContext!
+  const clearAllInputs = () => {
+    input.clearKeys();
+    resetDpad();
+    input.clearVirtual();
+    document.querySelectorAll("#touch-controls .pressed").forEach((el) => el.classList.remove("pressed"));
+  };
+  window.addEventListener("blur", clearAllInputs);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      clearAllInputs();
+    } else {
+      sound.unlockAudio();
+    }
+  });
+
+  // Synchronous iOS AudioContext unlock + "interrupted" recovery on every user gesture
+  const recoverAudioOnGesture = () => sound.unlockAudio();
+  window.addEventListener("touchstart", recoverAudioOnGesture, { passive: true });
+  window.addEventListener("pointerdown", recoverAudioOnGesture, { passive: true });
+  window.addEventListener("keydown", recoverAudioOnGesture, { passive: true });
 
   const onViewportResize = () => {
     requestAnimationFrame(syncViewportMetrics);
@@ -2652,6 +2736,7 @@ window.FightGame = window.FightGame || {};
 
   // Start Title Theme + "BONK KOMBAT!" callout on first interaction (zero tap-shift!)
   const unlockTitleAudio = () => {
+    sound.unlockAudio();
     if (screen === "TITLE" && !sound.muted) {
       sound.announceClip("bonk_kombat");
     }

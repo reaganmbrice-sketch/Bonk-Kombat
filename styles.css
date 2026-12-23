@@ -9,6 +9,8 @@
   --gold: #eab308;
   --text: #f3f4f6;
   --muted: #9ca3af;
+  --vw: 100vw;
+  --vh: 100vh;
   --font-display: "Cinzel", Georgia, "Times New Roman", serif;
   --font-arcade: "Bebas Neue", "Impact", "Arial Narrow", sans-serif;
   --font-ui: "Exo 2", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -33,7 +35,7 @@ html, body {
 
 .arena-shell {
   --vw: 100vw;
-  --vh: 100dvh;
+  --vh: 100vh;
   --u: min(calc(var(--vh) / 100), calc(var(--vw) * 9 / 1600));
   position: fixed;
   inset: 0;
@@ -1920,7 +1922,7 @@ html, body {
   padding: 18px 24px;
   width: min(720px, 92vw);
   max-width: 92vw;
-  max-height: 90dvh;
+  max-height: calc(var(--vh) * 0.9);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -2154,8 +2156,8 @@ body.is-mobile .gamepad-status {
 .touch-dpad {
   pointer-events: auto;
   touch-action: none;
-  width: clamp(132px, 36dvh, 185px);
-  height: clamp(132px, 36dvh, 185px);
+  width: clamp(132px, calc(var(--vh) * 0.36), 185px);
+  height: clamp(132px, calc(var(--vh) * 0.36), 185px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2179,7 +2181,7 @@ body.is-mobile .gamepad-status {
 }
 .dpad-dir {
   position: absolute;
-  font-size: clamp(16px, 4.2dvh, 24px);
+  font-size: clamp(16px, calc(var(--vh) * 0.042), 24px);
   color: rgba(255, 255, 255, 0.55);
   pointer-events: none;
   transition: color 0.06s, text-shadow 0.06s, transform 0.06s;
@@ -2190,7 +2192,7 @@ body.is-mobile .gamepad-status {
 .dpad-dir.right { right: 7%; top: 50%; transform: translateY(-50%); }
 .dpad-diag {
   position: absolute;
-  font-size: clamp(11px, 2.7dvh, 15px);
+  font-size: clamp(11px, calc(var(--vh) * 0.027), 15px);
   color: rgba(255, 255, 255, 0.36);
   pointer-events: none;
   transition: color 0.06s, text-shadow 0.06s;
@@ -2220,23 +2222,23 @@ body.is-mobile .gamepad-status {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: clamp(6px, 1.8dvh, 12px);
+  gap: clamp(6px, calc(var(--vh) * 0.018), 12px);
 }
 .touch-upper-arc {
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;
-  gap: clamp(10px, 2.8dvh, 18px);
+  gap: clamp(10px, calc(var(--vh) * 0.028), 18px);
   padding-right: clamp(2px, 0.8vw, 8px);
   pointer-events: auto;
 }
 .touch-pill {
   touch-action: none;
-  padding: clamp(9px, 2.4dvh, 14px) clamp(16px, 4.2dvh, 26px);
+  padding: clamp(9px, calc(var(--vh) * 0.024), 14px) clamp(16px, calc(var(--vh) * 0.042), 26px);
   border-radius: 999px;
   font-family: inherit;
   font-weight: 800;
-  font-size: clamp(12px, 3.2dvh, 17px);
+  font-size: clamp(12px, calc(var(--vh) * 0.032), 17px);
   letter-spacing: 0.06em;
   color: #f8fafc;
   background: rgba(15, 23, 42, 0.55);
@@ -2246,11 +2248,11 @@ body.is-mobile .gamepad-status {
   transition: opacity 0.08s, transform 0.08s;
 }
 .touch-block { border-color: rgba(56, 189, 248, 0.85); color: #e0f2fe; }
-.touch-throw { border-color: rgba(250, 204, 21, 0.85); color: #fef9c3; align-self: flex-end; margin-bottom: clamp(4px, 1.2dvh, 10px); }
+.touch-throw { border-color: rgba(250, 204, 21, 0.85); color: #fef9c3; align-self: flex-end; margin-bottom: clamp(4px, calc(var(--vh) * 0.012), 10px); }
 .touch-guard-thumb {
   touch-action: none;
-  width: clamp(74px, 21dvh, 106px);
-  height: clamp(74px, 21dvh, 106px);
+  width: clamp(74px, calc(var(--vh) * 0.21), 106px);
+  height: clamp(74px, calc(var(--vh) * 0.21), 106px);
   border-radius: 50%;
   display: flex;
   flex-direction: column;
@@ -2266,8 +2268,8 @@ body.is-mobile .gamepad-status {
   opacity: 0.62;
   transition: opacity 0.08s, transform 0.08s, filter 0.08s;
 }
-.touch-guard-thumb .tg-label { font-size: clamp(13px, 3.4dvh, 18px); letter-spacing: 0.06em; line-height: 1.05; }
-.touch-guard-thumb .tg-sub { font-size: clamp(10px, 2.4dvh, 13px); color: #7dd3fc; letter-spacing: 0.08em; opacity: 0.92; }
+.touch-guard-thumb .tg-label { font-size: clamp(13px, calc(var(--vh) * 0.034), 18px); letter-spacing: 0.06em; line-height: 1.05; }
+.touch-guard-thumb .tg-sub { font-size: clamp(10px, calc(var(--vh) * 0.024), 13px); color: #7dd3fc; letter-spacing: 0.08em; opacity: 0.92; }
 .touch-pill.pressed, .touch-btn.pressed, .touch-special.pressed, .touch-guard-thumb.pressed {
   opacity: 0.96 !important;
   transform: scale(0.92);
@@ -2277,13 +2279,13 @@ body.is-mobile .gamepad-status {
 .touch-action-row {
   display: flex;
   align-items: flex-end;
-  gap: clamp(10px, 2.8dvh, 18px);
+  gap: clamp(10px, calc(var(--vh) * 0.028), 18px);
   pointer-events: auto;
 }
 .touch-special {
   touch-action: none;
-  width: clamp(62px, 17dvh, 88px);
-  height: clamp(62px, 17dvh, 88px);
+  width: clamp(62px, calc(var(--vh) * 0.17), 88px);
+  height: clamp(62px, calc(var(--vh) * 0.17), 88px);
   border-radius: 50%;
   display: flex;
   flex-direction: column;
@@ -2298,8 +2300,8 @@ body.is-mobile .gamepad-status {
   opacity: 0.46;
   transition: opacity 0.12s, border-color 0.15s, box-shadow 0.15s, color 0.15s;
 }
-.touch-special .ts-label { font-size: clamp(11px, 2.9dvh, 15px); letter-spacing: 0.05em; }
-.touch-special .ts-sub { font-size: clamp(10px, 2.5dvh, 13px); opacity: 0.9; }
+.touch-special .ts-label { font-size: clamp(11px, calc(var(--vh) * 0.029), 15px); letter-spacing: 0.05em; }
+.touch-special .ts-sub { font-size: clamp(10px, calc(var(--vh) * 0.025), 13px); opacity: 0.9; }
 .touch-special.ready-special {
   opacity: 0.78;
   color: #e0f2fe;
@@ -2330,16 +2332,16 @@ body.is-mobile .gamepad-status {
 
 .touch-diamond {
   display: grid;
-  grid-template-columns: repeat(2, clamp(58px, 16.5dvh, 84px));
-  grid-template-rows: repeat(2, clamp(58px, 16.5dvh, 84px));
-  gap: clamp(8px, 2.2dvh, 14px);
+  grid-template-columns: repeat(2, clamp(58px, calc(var(--vh) * 0.165), 84px));
+  grid-template-rows: repeat(2, clamp(58px, calc(var(--vh) * 0.165), 84px));
+  gap: clamp(8px, calc(var(--vh) * 0.022), 14px);
 }
 .touch-btn {
   touch-action: none;
   border-radius: 50%;
   font-family: inherit;
   font-weight: 900;
-  font-size: clamp(18px, 4.8dvh, 26px);
+  font-size: clamp(18px, calc(var(--vh) * 0.048), 26px);
   color: #ffffff;
   background: rgba(15, 23, 42, 0.55);
   border: 2.5px solid rgba(255, 255, 255, 0.5);
@@ -2382,74 +2384,74 @@ body.is-mobile .gamepad-status {
    MOBILE-ONLY TYPOGRAPHY & UI SCALING (Readable on 360–430px Landscape Phones)
    ========================================================================== */
 body.is-mobile .title-ticker {
-  font-size: clamp(10px, 2.8dvh, 13px);
+  font-size: clamp(10px, calc(var(--vh) * 0.028), 13px);
   padding: 4px 12px;
 }
 body.is-mobile .title-eyebrow {
-  font-size: clamp(11px, 3.0dvh, 15px);
+  font-size: clamp(11px, calc(var(--vh) * 0.03), 15px);
 }
 body.is-mobile .bonk-logo {
-  font-size: clamp(36px, 11.5dvh, 64px);
+  font-size: clamp(36px, calc(var(--vh) * 0.115), 64px);
 }
 body.is-mobile .arcade-menu {
-  gap: clamp(5px, 1.5dvh, 10px);
+  gap: clamp(5px, calc(var(--vh) * 0.015), 10px);
   width: min(82vw, 420px);
 }
 body.is-mobile .arcade-menu-item {
-  font-size: clamp(14px, 4.1dvh, 20px);
-  padding: clamp(7px, 1.9dvh, 12px) clamp(14px, 3.5dvh, 22px);
+  font-size: clamp(14px, calc(var(--vh) * 0.041), 20px);
+  padding: clamp(7px, calc(var(--vh) * 0.019), 12px) clamp(14px, calc(var(--vh) * 0.035), 22px);
 }
 body.is-mobile .inline-diff-pill {
-  font-size: clamp(11px, 3.0dvh, 14px);
+  font-size: clamp(11px, calc(var(--vh) * 0.03), 14px);
   padding: 3px 9px;
 }
 
 /* Fighter Select / Arena Select / Story Card / Post-Match */
 body.is-mobile .select-heading,
 body.is-mobile .mode-badge {
-  font-size: clamp(13px, 3.8dvh, 19px);
+  font-size: clamp(13px, calc(var(--vh) * 0.038), 19px);
 }
 body.is-mobile .select-topbar,
 body.is-mobile .select-bottombar {
-  padding: clamp(5px, 1.4dvh, 10px) clamp(10px, 2.5vw, 18px);
+  padding: clamp(5px, calc(var(--vh) * 0.014), 10px) clamp(10px, 2.5vw, 18px);
 }
 body.is-mobile .btn-primary,
 body.is-mobile .btn-ghost {
-  font-size: clamp(12px, 3.4dvh, 16px);
-  padding: clamp(7px, 1.8dvh, 11px) clamp(12px, 3.0dvh, 20px);
+  font-size: clamp(12px, calc(var(--vh) * 0.034), 16px);
+  padding: clamp(7px, calc(var(--vh) * 0.018), 11px) clamp(12px, calc(var(--vh) * 0.03), 20px);
 }
 body.is-mobile .status-hint {
-  font-size: clamp(11px, 2.9dvh, 14px);
+  font-size: clamp(11px, calc(var(--vh) * 0.029), 14px);
 }
 body.is-mobile .showcase-name,
 body.is-mobile .vs-name {
-  font-size: clamp(16px, 4.8dvh, 26px);
+  font-size: clamp(16px, calc(var(--vh) * 0.048), 26px);
 }
 body.is-mobile .showcase-title,
 body.is-mobile .showcase-tag,
 body.is-mobile .stat-row {
-  font-size: clamp(11px, 2.9dvh, 14px);
+  font-size: clamp(11px, calc(var(--vh) * 0.029), 14px);
 }
 body.is-mobile .showcase-bio {
-  font-size: clamp(10px, 2.6dvh, 13px);
+  font-size: clamp(10px, calc(var(--vh) * 0.026), 13px);
   line-height: 1.3;
 }
 body.is-mobile .portrait-grid {
-  gap: clamp(4px, 1.3dvh, 8px);
+  gap: clamp(4px, calc(var(--vh) * 0.013), 8px);
   max-width: 100%;
 }
 body.is-mobile .portrait-row {
-  gap: clamp(4px, 1.3dvh, 8px);
+  gap: clamp(4px, calc(var(--vh) * 0.013), 8px);
 }
 body.is-mobile .portrait-tile {
-  width: clamp(46px, 16dvh, 76px);
-  height: clamp(46px, 16dvh, 76px);
+  width: clamp(46px, calc(var(--vh) * 0.16), 76px);
+  height: clamp(46px, calc(var(--vh) * 0.16), 76px);
   padding: 2px;
   border: 2px solid rgba(234, 179, 8, 0.55);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.85), 0 3px 8px rgba(0, 0, 0, 0.75);
 }
 body.is-mobile .random-tile-badge {
-  font-size: clamp(7.5px, 2.0dvh, 10px);
+  font-size: clamp(7.5px, calc(var(--vh) * 0.02), 10px);
 }
 body.is-mobile .select-bottom-spacer {
   display: none;
@@ -2458,19 +2460,19 @@ body.is-mobile .portrait-tile::after {
   display: none;
 }
 body.is-mobile .fighter-card span {
-  font-size: clamp(10px, 2.6dvh, 13px);
+  font-size: clamp(10px, calc(var(--vh) * 0.026), 13px);
 }
 body.is-mobile .arena-card strong {
-  font-size: clamp(15px, 4.4dvh, 22px);
+  font-size: clamp(15px, calc(var(--vh) * 0.044), 22px);
   letter-spacing: 0.08em;
   line-height: 1.15;
 }
 body.is-mobile .arena-card span {
-  font-size: clamp(12px, 3.3dvh, 16px);
+  font-size: clamp(12px, calc(var(--vh) * 0.033), 16px);
   color: #e2e8f0;
 }
 body.is-mobile .vs-stage {
-  font-size: clamp(14px, 4.2dvh, 22px);
+  font-size: clamp(14px, calc(var(--vh) * 0.042), 22px);
   padding: 4px 12px;
 }
 
@@ -2479,65 +2481,65 @@ body.is-mobile .story-tower-preview {
   height: auto;
   flex: 1;
   min-height: 0;
-  gap: clamp(2px, 0.7dvh, 4px);
+  gap: clamp(2px, calc(var(--vh) * 0.007), 4px);
   padding: 2px 4px;
   margin: 2px 0;
   justify-content: center;
 }
 body.is-mobile .tower-preview-reward {
-  font-size: clamp(9px, 2.3dvh, 12px);
+  font-size: clamp(9px, calc(var(--vh) * 0.023), 12px);
   padding: 2px 6px;
   line-height: 1.15;
 }
 body.is-mobile .tower-preview-rung {
-  font-size: clamp(9.5px, 2.5dvh, 13px);
-  padding: clamp(2px, 0.55dvh, 4px) 6px;
+  font-size: clamp(9.5px, calc(var(--vh) * 0.025), 13px);
+  padding: clamp(2px, calc(var(--vh) * 0.0055), 4px) 6px;
   line-height: 1.15;
 }
 body.is-mobile .tpr-diff {
-  font-size: clamp(8.5px, 2.2dvh, 11px);
+  font-size: clamp(8.5px, calc(var(--vh) * 0.022), 11px);
 }
 body.is-mobile #p2-preview-kit .kit-list {
   display: none;
 }
 body.is-mobile .story-stage-title,
 body.is-mobile .story-headline {
-  font-size: clamp(18px, 5.2dvh, 28px);
+  font-size: clamp(18px, calc(var(--vh) * 0.052), 28px);
   line-height: 1.15;
 }
 body.is-mobile .story-location {
-  font-size: clamp(13px, 3.8dvh, 18px);
+  font-size: clamp(13px, calc(var(--vh) * 0.038), 18px);
 }
 body.is-mobile .story-dialogue,
 body.is-mobile .story-blurb {
-  font-size: clamp(13px, 3.8dvh, 18px);
+  font-size: clamp(13px, calc(var(--vh) * 0.038), 18px);
   line-height: 1.42;
 }
 body.is-mobile .ladder-step {
-  font-size: clamp(11px, 3.1dvh, 15px);
+  font-size: clamp(11px, calc(var(--vh) * 0.031), 15px);
   padding: 5px 10px;
 }
 body.is-mobile .story-fighter strong {
-  font-size: clamp(15px, 4.2dvh, 21px);
+  font-size: clamp(15px, calc(var(--vh) * 0.042), 21px);
 }
 body.is-mobile .arcade-outcome-banner {
-  font-size: clamp(15px, 4.4dvh, 22px);
+  font-size: clamp(15px, calc(var(--vh) * 0.044), 22px);
 }
 body.is-mobile .arcade-final-score {
-  font-size: clamp(24px, 7.2dvh, 40px);
+  font-size: clamp(24px, calc(var(--vh) * 0.072), 40px);
 }
 body.is-mobile .reel-char {
-  font-size: clamp(22px, 6.2dvh, 34px);
+  font-size: clamp(22px, calc(var(--vh) * 0.062), 34px);
 }
 body.is-mobile .reel-arrow {
-  font-size: clamp(14px, 3.8dvh, 20px);
+  font-size: clamp(14px, calc(var(--vh) * 0.038), 20px);
   padding: 4px 12px;
 }
 
 /* In-Fight HUD & Post-Match Bar */
 body.is-mobile .hud-portrait-frame {
-  width: clamp(42px, 12.5dvh, 62px);
-  height: clamp(42px, 12.5dvh, 62px);
+  width: clamp(42px, calc(var(--vh) * 0.125), 62px);
+  height: clamp(42px, calc(var(--vh) * 0.125), 62px);
   padding: 2px;
   border: 2px solid rgba(234, 179, 8, 0.65);
 }
@@ -2548,43 +2550,43 @@ body.is-mobile .hud-fighter-row {
   gap: clamp(5px, 1.5vw, 10px);
 }
 body.is-mobile .hud-name-row span {
-  font-size: clamp(13px, 3.8dvh, 19px);
+  font-size: clamp(13px, calc(var(--vh) * 0.038), 19px);
 }
 body.is-mobile .timer-box {
-  font-size: clamp(20px, 5.8dvh, 32px);
-  min-width: clamp(46px, 12dvh, 68px);
+  font-size: clamp(20px, calc(var(--vh) * 0.058), 32px);
+  min-width: clamp(46px, calc(var(--vh) * 0.12), 68px);
 }
 body.is-mobile .meter-tag {
-  font-size: clamp(10px, 2.8dvh, 14px);
+  font-size: clamp(10px, calc(var(--vh) * 0.028), 14px);
 }
 body.is-mobile .combo-badge {
-  font-size: clamp(12px, 3.4dvh, 17px);
+  font-size: clamp(12px, calc(var(--vh) * 0.034), 17px);
 }
 body.is-mobile #post-match-bar {
-  padding: clamp(10px, 2.6dvh, 16px) clamp(14px, 3.5vw, 22px);
+  padding: clamp(10px, calc(var(--vh) * 0.026), 16px) clamp(14px, 3.5vw, 22px);
 }
 body.is-mobile #post-match-title {
-  font-size: clamp(15px, 4.4dvh, 22px);
+  font-size: clamp(15px, calc(var(--vh) * 0.044), 22px);
 }
 body.is-mobile .post-match-quote,
 body.is-mobile .post-match-stats {
-  font-size: clamp(11px, 3.0dvh, 14px);
+  font-size: clamp(11px, calc(var(--vh) * 0.03), 14px);
 }
 body.is-mobile .post-match-actions button {
-  font-size: clamp(13px, 3.6dvh, 17px);
-  padding: clamp(8px, 2.2dvh, 12px) clamp(14px, 3.6dvh, 22px);
+  font-size: clamp(13px, calc(var(--vh) * 0.036), 17px);
+  padding: clamp(8px, calc(var(--vh) * 0.022), 12px) clamp(14px, calc(var(--vh) * 0.036), 22px);
 }
 
 /* Pause / Scores / Controls Modals */
 body.is-mobile .pause-heading {
-  font-size: clamp(20px, 5.8dvh, 30px);
+  font-size: clamp(20px, calc(var(--vh) * 0.058), 30px);
 }
 body.is-mobile .pause-btn {
-  font-size: clamp(13px, 3.8dvh, 18px);
-  padding: clamp(8px, 2.1dvh, 12px) clamp(16px, 4dvh, 24px);
+  font-size: clamp(13px, calc(var(--vh) * 0.038), 18px);
+  padding: clamp(8px, calc(var(--vh) * 0.021), 12px) clamp(16px, calc(var(--vh) * 0.04), 24px);
 }
 body.is-mobile .scores-table {
-  font-size: clamp(11px, 3.0dvh, 15px);
+  font-size: clamp(11px, calc(var(--vh) * 0.03), 15px);
 }
 
 
@@ -2657,16 +2659,16 @@ body.is-mobile .scores-table {
 
 /* Keep Teko crisp and well-sized on mobile too */
 body.is-mobile .arcade-menu-item {
-  font-size: clamp(18px, 5.2dvh, 26px);
+  font-size: clamp(18px, calc(var(--vh) * 0.052), 26px);
 }
 body.is-mobile .hud-name-row span {
-  font-size: clamp(17px, 4.8dvh, 24px);
+  font-size: clamp(17px, calc(var(--vh) * 0.048), 24px);
 }
 body.is-mobile .timer-box {
-  font-size: clamp(26px, 7.2dvh, 38px);
+  font-size: clamp(26px, calc(var(--vh) * 0.072), 38px);
 }
 body.is-mobile .touch-btn {
-  font-size: clamp(22px, 5.8dvh, 32px);
+  font-size: clamp(22px, calc(var(--vh) * 0.058), 32px);
 }
 
 
@@ -2690,7 +2692,7 @@ body.is-mobile .touch-btn {
 .vs-left .vs-quote { border-color: rgba(59, 130, 246, 0.78); }
 .vs-right .vs-quote { border-color: rgba(239, 68, 68, 0.78); }
 body.is-mobile .vs-quote {
-  font-size: clamp(11px, 3.1dvh, 15px);
+  font-size: clamp(11px, calc(var(--vh) * 0.031), 15px);
   padding: 6px 10px;
   max-width: 34vw;
 }
@@ -2867,10 +2869,10 @@ body.is-mobile .vs-quote {
     url("assets/ui/vs_bg.jpg") center / cover no-repeat;
 }
 body.is-mobile .bonk-logo-img {
-  height: clamp(72px, 26dvh, 130px);
+  height: clamp(72px, calc(var(--vh) * 0.26), 130px);
 }
 body.is-mobile .vs-emblem-img {
-  width: clamp(82px, 24dvh, 135px);
+  width: clamp(82px, calc(var(--vh) * 0.24), 135px);
 }
 
 /* Controls Modal: Keyboard Preset Switcher & Auto-Block Toggle */
@@ -2940,7 +2942,7 @@ body.is-mobile .vs-emblem-img {
 @media (max-height: 520px) {
   .modal-card {
     padding: 10px 14px;
-    max-height: 92dvh;
+    max-height: calc(var(--vh) * 0.92);
     max-width: 94vw;
   }
   .modal-header,
@@ -3003,5 +3005,114 @@ body.is-mobile .vs-emblem-img {
   .modal-footer button {
     padding: 6px 20px;
     font-size: 0.78rem;
+  }
+}
+
+
+/* =====================================================================
+   v1.1.9 Cross-Device Hardening: dvh upgrade, In-App Banner, Safe Areas,
+   Tap-Highlight Guard, and Narrow Portrait Touch Controls
+   ===================================================================== */
+@supports (height: 100dvh) {
+  :root,
+  .arena-shell {
+    --vh: 100dvh;
+  }
+}
+
+#touch-controls,
+#touch-controls * {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+.inapp-browser-banner {
+  position: absolute;
+  top: max(6px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 92vw;
+  padding: 6px 12px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(250, 204, 21, 0.72);
+  border-radius: 999px;
+  color: #fef3c7;
+  font-size: clamp(11px, 2.2vw, 13px);
+  line-height: 1.25;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.75);
+}
+.inapp-browser-banner.hidden { display: none; }
+.inapp-dismiss {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fef08a;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Safe-Area Notch / Dynamic Island Horizontal Padding on Mobile Landscape */
+@media (orientation: landscape) {
+  body.is-mobile #hud {
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+  body.is-mobile .overlay-screen {
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+  }
+}
+
+/* Narrow Portrait Touch Layout ("PLAY PORTRAIT ANYWAY" zero-overlap scaling) */
+@media (orientation: portrait) and (max-width: 540px) {
+  .touch-dpad {
+    width: 118px;
+    height: 118px;
+    left: 10px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
+  .touch-right {
+    right: 10px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+  .touch-guard-thumb {
+    width: 58px;
+    height: 58px;
+  }
+  .touch-guard-thumb .tg-label { font-size: 10px; }
+  .touch-guard-thumb .tg-sub { font-size: 8px; }
+  .touch-special {
+    min-width: 78px;
+    height: 36px;
+    padding: 0 10px;
+  }
+  .touch-special .ts-label { font-size: 10px; }
+  .touch-special .ts-sub { font-size: 8px; }
+  .touch-throw {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 10px;
+  }
+  .touch-diamond {
+    width: 114px;
+    height: 114px;
+  }
+  .touch-btn {
+    width: 44px;
+    height: 44px;
+    font-size: 12px;
   }
 }

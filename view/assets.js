@@ -41,9 +41,10 @@ window.FightGame = window.FightGame || {};
     ["prop:barcode_scanner", "assets/props/barcode_scanner.png"]
   ];
 
-  const IS_MOBILE_DEVICE =
-    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") ||
-    (typeof window !== "undefined" && window.matchMedia && window.matchMedia("(pointer: coarse) and (hover: none)").matches);
+  const IS_MOBILE_DEVICE = FG.ENV
+    ? (FG.ENV.isMobile || FG.ENV.isIOS)
+    : (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") ||
+      (typeof window !== "undefined" && window.matchMedia && window.matchMedia("(pointer: coarse) and (hover: none)").matches));
 
   // Dual-video seamless crossfade looper — hides the loop seam completely!
   class SeamlessVideoLoop {
@@ -165,15 +166,17 @@ window.FightGame = window.FightGame || {};
       let remaining = stage1Tasks.length;
       const doneOne = () => {
         remaining--;
-        if (remaining <= 0) this._startIdleTrickle();
+        if (remaining <= 0 && !IS_MOBILE_DEVICE) this._startIdleTrickle();
       };
 
       for (const [key, src] of stage1Tasks) {
         this.load(key, src, doneOne);
       }
 
-      // Safety fallback: begin background trickle after 1.4s even if a slow connection is still finishing Stage 1
-      setTimeout(() => this._startIdleTrickle(), 1400);
+      // Safety fallback on desktop only: skip idle trickle on mobile/iOS to prevent Safari memory reloads
+      if (!IS_MOBILE_DEVICE) {
+        setTimeout(() => this._startIdleTrickle(), 1400);
+      }
     }
 
     // STAGE 2A (On-Demand Priority): Load a fighter's full combat pose set immediately when selected/locked in!
@@ -216,7 +219,7 @@ window.FightGame = window.FightGame || {};
 
     // STAGE 2C (Idle Background Trickle): Quietly warm remaining stages, props, and fighters in small chunks
     _startIdleTrickle() {
-      if (this.trickleStarted) return;
+      if (this.trickleStarted || IS_MOBILE_DEVICE) return;
       this.trickleStarted = true;
 
       const queue = [];

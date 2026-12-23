@@ -189,8 +189,15 @@ window.FightGame = window.FightGame || {};
         this.setScheme("keyboard");
       };
       this._onKeyUp = (e) => this.keys.delete(e.code);
+      this._onBlur = () => this.clearKeys();
       window.addEventListener("keydown", this._onKeyDown);
       window.addEventListener("keyup", this._onKeyUp);
+      window.addEventListener("blur", this._onBlur);
+    }
+
+    clearKeys() {
+      this.keys.clear();
+      this.clearBuffers();
     }
 
     _effectivePresetId() {

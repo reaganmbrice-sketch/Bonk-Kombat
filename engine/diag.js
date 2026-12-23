@@ -1,7 +1,32 @@
 // Lightweight Ring-Buffer Diagnostic Logger (Inputs + Game State + Announcer + Errors)
 // Press F9 anytime or click "SAVE DIAGNOSTIC LOG" in the Pause menu to download a .txt report.
 window.FightGame = window.FightGame || {};
-window.FightGame.VERSION = "v1.1.8";
+window.FightGame.VERSION = "v1.1.9";
+
+// Shared cross-device environment flags (iPhone/iPadOS, Standalone PWA, In-App Browsers, Mobile)
+(function (FG) {
+  const ua = typeof navigator !== "undefined" ? (navigator.userAgent || "") : "";
+  const platform = typeof navigator !== "undefined" ? (navigator.platform || "") : "";
+  const maxTouch = typeof navigator !== "undefined" ? (navigator.maxTouchPoints || 0) : 0;
+  const mm = typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? (q) => window.matchMedia(q).matches
+    : () => false;
+
+  const isIOS = /iP(hone|ad|od)/i.test(ua) || (platform === "MacIntel" && maxTouch > 1);
+  const isStandalone =
+    mm("(display-mode: standalone)") ||
+    mm("(display-mode: fullscreen)") ||
+    (typeof window !== "undefined" && window.navigator && window.navigator.standalone === true);
+  const isInAppBrowser =
+    /WhatsApp|FBAN|FBAV|Instagram|Line\/|MicroMessenger|LinkedInApp|Teams/i.test(ua) ||
+    (isIOS && !isStandalone && !/Safari/i.test(ua));
+  const isMobile =
+    /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ||
+    isIOS ||
+    mm("(pointer: coarse) and (hover: none)");
+
+  FG.ENV = { isIOS, isStandalone, isInAppBrowser, isMobile };
+})(window.FightGame);
 
 (function (FG) {
   const MAX_ENTRIES = 1500;

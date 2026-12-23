@@ -354,10 +354,30 @@ window.FightGame = window.FightGame || {};
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
         this.noiseBuf = buf;
       }
-      if (this.ctx && this.ctx.state === "suspended") {
+      if (this.ctx && this.ctx.state !== "running") {
         this.ctx.resume().catch(() => {});
       }
       return this.ctx;
+    }
+
+    // Synchronous iOS/Mobile AudioContext unlock + "interrupted" recovery inside user gestures
+    unlockAudio() {
+      if (this.muted) return;
+      const ctx = this._ensureCtx();
+      if (!ctx) return;
+      if (ctx.state !== "running") {
+        ctx.resume().catch(() => {});
+      }
+      if (!this._iosUnlocked) {
+        this._iosUnlocked = true;
+        try {
+          const silent = ctx.createBuffer(1, 1, 22050);
+          const src = ctx.createBufferSource();
+          src.buffer = silent;
+          src.connect(ctx.destination);
+          src.start(0);
+        } catch (_) {}
+      }
     }
 
     // --- MK × SCOTTISH HIGHLAND STUDIO INSTRUMENTS ---
@@ -1207,8 +1227,12 @@ window.FightGame = window.FightGame || {};
       }
       this._announcerPending = false;
       if (this._activeAnnouncer) {
-        this._activeAnnouncer.pause();
+        try { this._activeAnnouncer.pause(); } catch (_) {}
         this._activeAnnouncer = null;
+      }
+      if (this._activeAnnouncerSource) {
+        try { this._activeAnnouncerSource.stop(); } catch (_) {}
+        this._activeAnnouncerSource = null;
       }
       this._runClipSequence(clipIds, onDone, fallbackText);
     }
@@ -1221,6 +1245,7 @@ window.FightGame = window.FightGame || {};
       }
       const finishSeq = () => {
         this._activeAnnouncer = null;
+        this._activeAnnouncerSource = null;
         if (this.mp3Player) this.mp3Player.volume = 0.56;
         if (this.musicBus && this.ctx) {
           this.musicBus.gain.setTargetAtTime(0.76, this.ctx.currentTime, 0.08);
@@ -1242,7 +1267,51 @@ window.FightGame = window.FightGame || {};
           return;
         }
         const id = clipIds[idx++];
-        const audio = new Audio(`assets/audio/announcer/${id}.wav`);
+        const url = `assets/audio/announcer/${id}.wav`;
+
+        // Prefer Web Audio AudioBuffer when AudioContext is running (iOS Safari never blocks chained BufferSources!)
+        if (this.ctx && this.master && this.ctx.state === "running") {
+          let done = false;
+          let watchdog = null;
+          const finishClip = (useFallback) => {
+            if (done) return;
+            done = true;
+            if (watchdog) { clearTimeout(watchdog); watchdog = null; }
+            this._activeAnnouncerSource = null;
+            if (useFallback && fallbackText) this._speak(fallbackText, 0.78, 0.92, finishSeq);
+            else if (useFallback) finishSeq();
+            else playNext();
+          };
+          watchdog = setTimeout(() => {
+            if (this._activeAnnouncerSource) {
+              try { this._activeAnnouncerSource.stop(); } catch (_) {}
+            }
+            finishClip(false);
+          }, 3400);
+          this._loadBuffer(url).then((buf) => {
+            if (done) return;
+            if (!buf || !this.ctx || !this.master) {
+              finishClip(true);
+              return;
+            }
+            try {
+              const src = this.ctx.createBufferSource();
+              src.buffer = buf;
+              const g = this.ctx.createGain();
+              g.gain.value = 1.0;
+              src.connect(g);
+              g.connect(this.master);
+              this._activeAnnouncerSource = src;
+              src.onended = () => finishClip(false);
+              src.start(0);
+            } catch (_) {
+              finishClip(true);
+            }
+          }).catch(() => finishClip(true));
+          return;
+        }
+
+        const audio = new Audio(url);
         audio.volume = 1.0;
         this._activeAnnouncer = audio;
         let done = false;

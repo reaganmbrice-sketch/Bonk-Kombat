@@ -3,6 +3,26 @@
 window.FightGame = window.FightGame || {};
 
 (function (FG) {
+  // Lightweight CanvasRenderingContext2D.prototype.roundRect fallback for older iOS Safari (<16) & Android WebViews
+  if (typeof CanvasRenderingContext2D !== "undefined" && !CanvasRenderingContext2D.prototype.roundRect) {
+    CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, radii) {
+      let r = Array.isArray(radii) ? (radii[0] || 0) : (radii || 0);
+      r = Math.max(0, Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5));
+      this.beginPath();
+      this.moveTo(x + r, y);
+      this.lineTo(x + w - r, y);
+      this.quadraticCurveTo(x + w, y, x + w, y + r);
+      this.lineTo(x + w, y + h - r);
+      this.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      this.lineTo(x + r, y + h);
+      this.quadraticCurveTo(x, y + h, x, y + h - r);
+      this.lineTo(x, y + r);
+      this.quadraticCurveTo(x, y, x + r, y);
+      this.closePath();
+      return this;
+    };
+  }
+
   class Renderer {
     constructor(canvas, assets, sound) {
       this.canvas = canvas;
@@ -33,9 +53,10 @@ window.FightGame = window.FightGame || {};
       this.lightCtx = this.lightCanvas.getContext("2d");
       this.damageCache = new Map(); // "id:pose:tier" -> offscreen canvas (skin-aware battle damage!)
       this.letterbox = 0; // Smoothly eases 0..1 for 2.39:1 cinematic cutscenes
-      this.isMobile =
-        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") ||
-        (window.matchMedia && window.matchMedia("(pointer: coarse) and (hover: none)").matches);
+      this.isMobile = FG.ENV
+        ? (FG.ENV.isMobile || FG.ENV.isIOS)
+        : (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") ||
+          (window.matchMedia && window.matchMedia("(pointer: coarse) and (hover: none)").matches));
       this.litCache = new Map();
       this._initAmbient();
       this.resizeResolution();
@@ -191,8 +212,42 @@ window.FightGame = window.FightGame || {};
       }
     }
 
-    render(engine) {
+    // Fixed 60Hz visual effect advancement (keeps 120Hz/144Hz monitors identical to 60Hz!)
+    stepEffects(stage) {
       this.tick++;
+      if (this.crowdExcitement > 0) {
+        this.crowdExcitement = Math.max(0, this.crowdExcitement - 0.012);
+      }
+      const floorY = stage ? stage.floorY : 640;
+      const isEmbers = stage && stage.particles === "embers";
+      for (const a of this.ambient) {
+        a.x += a.vx;
+        a.y += isEmbers ? a.vy : a.vy * 0.2;
+        if (a.y < 0) {
+          a.y = floorY;
+          a.x = Math.random() * this.logicalW;
+        }
+        if (a.x < 0) a.x = this.logicalW;
+        if (a.x > this.logicalW) a.x = 0;
+      }
+      for (let i = this.rings.length - 1; i >= 0; i--) {
+        const rg = this.rings[i];
+        rg.r += (rg.maxR - rg.r) * 0.24 + 2.2;
+        rg.alpha -= 0.068;
+        if (rg.alpha <= 0) this.rings.splice(i, 1);
+      }
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const pt = this.particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.vy += pt.gravity;
+        if (pt.grow) pt.size += pt.grow;
+        pt.life--;
+        if (pt.life <= 0) this.particles.splice(i, 1);
+      }
+    }
+
+    render(engine) {
       const ctx = this.ctx;
       const W = this.logicalW;
       const H = this.logicalH;
@@ -603,9 +658,6 @@ window.FightGame = window.FightGame || {};
     _drawStage(ctx, W, H, stage, engine) {
       const bg = this.assets.getStageBg(stage.id);
       const vid = (!this.isMobile && this.assets.getStageVideo) ? this.assets.getStageVideo(stage.id) : null;
-      if (this.crowdExcitement > 0) {
-        this.crowdExcitement = Math.max(0, this.crowdExcitement - 0.012);
-      }
 
       const parallaxX = engine && engine.cameraX ? -((engine.cameraX - 640) * 0.042) : 0;
       ctx.save();
@@ -685,13 +737,8 @@ window.FightGame = window.FightGame || {};
         }
       }
 
-      // Ambient particles (mist or rising embers)
+      // Ambient particles (mist or rising embers — positions stepped at 60Hz in stepEffects)
       for (const a of this.ambient) {
-        a.x += a.vx;
-        a.y += stage.particles === "embers" ? a.vy : a.vy * 0.2;
-        if (a.y < 0) { a.y = stage.floorY; a.x = Math.random() * W; }
-        if (a.x < 0) a.x = W;
-        if (a.x > W) a.x = 0;
         ctx.fillStyle =
           stage.particles === "embers"
             ? `rgba(255, 120, 40, ${a.alpha})`
@@ -3475,15 +3522,9 @@ window.FightGame = window.FightGame || {};
     }
 
     _updateAndDrawParticles(ctx) {
-      // 1. Double-ring impact distortion shockwaves
-      for (let i = this.rings.length - 1; i >= 0; i--) {
+      // 1. Double-ring impact distortion shockwaves (stepped at 60Hz in stepEffects)
+      for (let i = 0; i < this.rings.length; i++) {
         const rg = this.rings[i];
-        rg.r += (rg.maxR - rg.r) * 0.24 + 2.2;
-        rg.alpha -= 0.068;
-        if (rg.alpha <= 0) {
-          this.rings.splice(i, 1);
-          continue;
-        }
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         ctx.globalAlpha = rg.alpha;
@@ -3503,18 +3544,9 @@ window.FightGame = window.FightGame || {};
         ctx.restore();
       }
 
-      // 2. Sparks, tapered droplets, and soft expanding dust plumes
-      for (let i = this.particles.length - 1; i >= 0; i--) {
+      // 2. Sparks, tapered droplets, starbursts, and soft expanding dust plumes (stepped at 60Hz)
+      for (let i = 0; i < this.particles.length; i++) {
         const pt = this.particles[i];
-        pt.x += pt.vx;
-        pt.y += pt.vy;
-        pt.vy += pt.gravity;
-        if (pt.grow) pt.size += pt.grow;
-        pt.life--;
-        if (pt.life <= 0) {
-          this.particles.splice(i, 1);
-          continue;
-        }
         const ratio = Math.min(1, pt.life / Math.max(10, pt.maxLife * 0.5));
 
         if (pt.kind === "starburst") {

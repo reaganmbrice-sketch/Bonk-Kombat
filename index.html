@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Bonk Kombat" />
@@ -213,6 +214,10 @@
 
     <!-- 1. BONK KOMBAT ARCADE TITLE SCREEN -->
     <div id="title-screen" class="overlay-screen">
+      <div id="inapp-browser-banner" class="inapp-browser-banner hidden" role="status">
+        <span>Opened inside an app? Open in <b>Safari / Chrome</b> for Fullscreen &amp; best sound.</span>
+        <button type="button" id="btn-dismiss-inapp" class="inapp-dismiss" aria-label="Dismiss">✕</button>
+      </div>
       <canvas id="title-embers-canvas" class="title-embers-canvas" width="1280" height="720"></canvas>
 
       <div id="title-highscore-ticker" class="title-ticker">HIGHLAND SHOWROOM EDITION · 12 FIGHTERS · 6 ARENAS</div>
@@ -253,7 +258,7 @@
         <div id="btn-title-continue" class="title-hint-line">W / S OR D-PAD TO NAVIGATE · SPACE / A TO SELECT</div>
         <div id="gamepad-status" class="gamepad-status">KEYBOARD &amp; USB / BLUETOOTH CONTROLLERS SUPPORTED</div>
       </div>
-      <div id="title-version-badge" class="title-version-badge">v1.1.8</div>
+      <div id="title-version-badge" class="title-version-badge">v1.1.9</div>
     </div>
 
     <!-- 2. FIGHTER SELECT SCREEN -->
