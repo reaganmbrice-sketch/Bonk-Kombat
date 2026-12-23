@@ -582,6 +582,10 @@ window.FightGame = window.FightGame || {};
       sound.play("whoosh");
       return;
     }
+    if (action === "QUIT") {
+      quitGame();
+      return;
+    }
     if (MODES.includes(action)) {
       mode = action;
       modeIdx = MODES.indexOf(action);
@@ -1517,6 +1521,8 @@ window.FightGame = window.FightGame || {};
       showScreen("FIGHTER_SELECT");
     } else if (action === "title") {
       showScreen("TITLE");
+    } else if (action === "quit") {
+      quitGame();
     }
   }
 
@@ -2398,8 +2404,74 @@ window.FightGame = window.FightGame || {};
   const STEP = 1000 / 60;
   let lastTime = performance.now();
   let acc = 0;
+  let rafId = null;
+  let gameExited = false;
+
+  function startLoop() {
+    if (gameExited || rafId !== null) return;
+    lastTime = performance.now();
+    acc = 0;
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function quitGame() {
+    gameExited = true;
+    stopLoop();
+    clearRouletteTimers();
+    bannerTimer = 0;
+    if (bonktasticTimer) { clearTimeout(bonktasticTimer); bonktasticTimer = null; }
+    if (netplay && netplay.connected) netplay.disconnect();
+    engine.phase = "MENU";
+    engine.paused = false;
+    sound.stopMusic();
+    sound.suspendForBackground();
+    assets.pauseAllVideos();
+    clearAllInputs();
+    try {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        (document.exitFullscreen || document.webkitExitFullscreen || (() => {})).call(document);
+      }
+    } catch (_) {}
+    try { window.close(); } catch (_) {}
+
+    // Hide all active screens, modals, HUD, and touch controls; show zero-CPU sleep screen
+    [
+      "title-screen", "select-screen", "arena-screen", "story-screen",
+      "ending-screen", "arcade-summary-screen", "vs-screen", "hud",
+      "pause-modal", "controls-modal", "scores-modal", "online-modal",
+      "post-match-bar", "announcer-banner", "bonktastic-cameo", "touch-controls"
+    ].forEach((id) => {
+      const el = $(id);
+      if (el) el.classList.add("hidden");
+    });
+    const sleepEl = $("quit-sleep-screen");
+    if (sleepEl) sleepEl.classList.remove("hidden");
+  }
+
+  if ($("btn-relaunch-game")) {
+    $("btn-relaunch-game").onclick = () => {
+      gameExited = false;
+      const sleepEl = $("quit-sleep-screen");
+      if (sleepEl) sleepEl.classList.add("hidden");
+      sound.unlockAudio();
+      lastTime = performance.now();
+      acc = 0;
+      startLoop();
+      showScreen("TITLE");
+      if (!sound.musicMuted && !sound.muted) sound.startStageMusic("title");
+    };
+  }
 
   function loop(now) {
+    rafId = null;
+    if (gameExited) return;
     const dt = Math.min(50, now - lastTime);
     lastTime = now;
     acc += dt;
@@ -2437,7 +2509,7 @@ window.FightGame = window.FightGame || {};
     }
     syncTouchControls();
     renderer.render(engine);
-    requestAnimationFrame(loop);
+    if (!gameExited) rafId = requestAnimationFrame(loop);
   }
 
   // --- MOBILE TOUCH CONTROLS (Uses shared FG.ENV including iPadOS detection!) ---
@@ -2698,19 +2770,39 @@ window.FightGame = window.FightGame || {};
     }
   }
 
-  // Prevent stuck keys/touch on incoming notifications or app switches + recover iOS AudioContext!
+  // Automatic Background Sleep & Audio Suspend (zero battery drain / background music on tab switch or lock)
   const clearAllInputs = () => {
     input.clearKeys();
     resetDpad();
     input.clearVirtual();
     document.querySelectorAll("#touch-controls .pressed").forEach((el) => el.classList.remove("pressed"));
   };
+  const enterBackgroundSleep = () => {
+    stopLoop();
+    assets.pauseAllVideos();
+    clearAllInputs();
+    sound.suspendForBackground();
+    // Auto-pause active offline fights (never auto-pause Online P2P matches!)
+    if (
+      screen === "FIGHT" &&
+      mode !== "ONLINE" &&
+      engine.phase !== "MATCH_END" &&
+      !engine.paused
+    ) {
+      engine.paused = true;
+      $("pause-modal").classList.remove("hidden");
+    }
+  };
   window.addEventListener("blur", clearAllInputs);
+  window.addEventListener("pagehide", enterBackgroundSleep);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
-      clearAllInputs();
-    } else {
-      sound.unlockAudio();
+      enterBackgroundSleep();
+    } else if (!gameExited) {
+      lastTime = performance.now();
+      acc = 0;
+      startLoop();
+      sound.resumeFromBackground();
     }
   });
 
@@ -2787,5 +2879,5 @@ window.FightGame = window.FightGame || {};
     $("online-modal").classList.remove("hidden");
     netplay.joinRoom(urlRoom).catch(() => {});
   }
-  requestAnimationFrame(loop);
+  startLoop();
 })(window.FightGame);

@@ -848,7 +848,7 @@ window.FightGame = window.FightGame || {};
       for (const u of foleyUrls) this._loadBuffer(u);
       // Optional TTS cameo/callout clips — add clip names here once generated in assets/audio/announcer/
       // (avoids 404 console spam until bonktastic.wav, counter.wav, wall_bounce.wav, anti_air.wav exist)
-      this._optionalAnnouncerClips = new Set([]);
+      this._optionalAnnouncerClips = new Set(["bonktastic", "counter", "wall_bounce", "anti_air"]);
       for (const name of this._optionalAnnouncerClips) {
         this._loadBuffer(`assets/audio/announcer/${name}.wav`);
       }
@@ -1540,6 +1540,61 @@ window.FightGame = window.FightGame || {};
         this.mp3Player = null;
       }
       this.currentTrack = null;
+    }
+
+    suspendForBackground() {
+      if (this.currentTrack) {
+        this._bgResumeTrack = this.currentTrack;
+      }
+      if (this.mp3Player) {
+        try { this.mp3Player.pause(); } catch (_) {}
+      }
+      this.stopSynthOnly();
+      this._announcerQueue = [];
+      if (this._announcerPendingTimer) {
+        clearTimeout(this._announcerPendingTimer);
+        this._announcerPendingTimer = null;
+      }
+      this._announcerPending = false;
+      if (this._activeAnnouncer) {
+        try { this._activeAnnouncer.pause(); } catch (_) {}
+        this._activeAnnouncer = null;
+      }
+      if (this._activeAnnouncerSource) {
+        try { this._activeAnnouncerSource.stop(); } catch (_) {}
+        this._activeAnnouncerSource = null;
+      }
+      if (this._activeVoiceSrc) {
+        for (const k of Object.keys(this._activeVoiceSrc)) {
+          try { if (this._activeVoiceSrc[k]) this._activeVoiceSrc[k].stop(); } catch (_) {}
+          this._activeVoiceSrc[k] = null;
+        }
+      }
+      if (this.ctx && this.ctx.state === "running") {
+        this.ctx.suspend().catch(() => {});
+      }
+    }
+
+    resumeFromBackground() {
+      if (this.muted) {
+        this._bgResumeTrack = null;
+        return;
+      }
+      if (this.ctx && this.ctx.state !== "running") {
+        this.ctx.resume().catch(() => {});
+      }
+      const track = this._bgResumeTrack;
+      this._bgResumeTrack = null;
+      if (!this.musicMuted && track) {
+        if (this.mp3Player && this.currentTrack === track) {
+          this.mp3Player.play().catch(() => {
+            if (this.currentTrack === track) this._startSynthTrack(track);
+          });
+        } else {
+          this.currentTrack = null;
+          this.startStageMusic(track);
+        }
+      }
     }
 
     getBeatPulse() {
