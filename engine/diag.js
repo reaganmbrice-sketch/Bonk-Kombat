@@ -1,7 +1,7 @@
 // Lightweight Ring-Buffer Diagnostic Logger (Inputs + Game State + Announcer + Errors)
 // Press F9 anytime or click "SAVE DIAGNOSTIC LOG" in the Pause menu to download a .txt report.
 window.FightGame = window.FightGame || {};
-window.FightGame.VERSION = "v1.2.0";
+window.FightGame.VERSION = "v1.2.1";
 
 // Shared cross-device environment flags (iPhone/iPadOS, Standalone PWA, In-App Browsers, Mobile)
 (function (FG) {

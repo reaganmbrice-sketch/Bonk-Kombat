@@ -955,11 +955,12 @@ window.FightGame = window.FightGame || {};
     }
   }
 
+  const IS_MOBILE_BATTLE = !!(FG.ENV && FG.ENV.isMobile);
   const BATTLE_OPTIONS = [
     { mode: "1P", diff: "easy", label: "1P · EASY" },
     { mode: "1P", diff: "medium", label: "1P · MEDIUM" },
     { mode: "1P", diff: "hard", label: "1P · HARD" },
-    { mode: "2P", diff: "medium", label: "2P LOCAL" },
+    ...(!IS_MOBILE_BATTLE ? [{ mode: "2P", diff: "medium", label: "2P LOCAL" }] : []),
     { mode: "ONLINE", diff: "medium", label: "🌐 ONLINE 2P" }
   ];
   let battleOptIdx = 1; // Default: 1P · MEDIUM

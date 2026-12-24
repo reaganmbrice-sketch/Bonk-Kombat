@@ -1157,19 +1157,22 @@ window.FightGame = window.FightGame || {};
       }
 
       if (f.state === "idle") {
-        // Phase 5: Crisp 4-frame stepped arcade idle (MK2/MK3 cadence, zero crossfade blur!)
-        if (has("idle_2") && has("idle_3") && has("idle_4")) {
-          const stepMs = f.battleWear > 0.5 ? 115 : 145; // ~7–8.5 fps crisp breathing stance
-          const seq = ["idle", "idle_2", "idle_3", "idle_4"];
-          const idx = Math.floor((performance.now() + f.slot * 290) / stepMs) % seq.length;
-          const key = seq[idx];
-          return { img: has(key) || this.assets.getFighterPose(id, "idle"), key };
-        }
+        // Matched Sheet C 2-pose breathing stance (zero stance/lighting jump between sheets!)
         if (has("idle_2") && has("idle_3")) {
           const cycleMs = f.battleWear > 0.5 ? 740 : 900;
           const ph = (performance.now() + f.slot * 310) % cycleMs;
-          const key = ph < cycleMs * 0.5 ? "idle_2" : "idle_3";
-          return { img: has(key), key };
+          const half = cycleMs * 0.5;
+          const key = ph < half ? "idle_2" : "idle_3";
+          const nextKey = ph < half ? "idle_3" : "idle_2";
+          const blendMs = 95;
+          const distToFlip = ph < half ? half - ph : cycleMs - ph;
+          const blendAlpha = distToFlip <= blendMs ? 1 - distToFlip / blendMs : 0;
+          return {
+            img: has(key),
+            key,
+            blendImg: blendAlpha > 0 ? has(nextKey) : null,
+            blendAlpha
+          };
         }
         return { img: this.assets.getFighterPose(id, "idle"), key: "idle" };
       }
@@ -1179,12 +1182,14 @@ window.FightGame = window.FightGame || {};
       }
 
       if (f.state === "walk") {
-        // Phase 5: True 6-frame opposite-leg walk cycle (falls back to 4-step while loading)
-        const hasFullWalk = has("walk_4") && has("walk_5") && has("walk_6");
-        const seq = hasFullWalk
-          ? ["walk_1", "walk_2", "walk_3", "walk_4", "walk_5", "walk_6"]
-          : ["walk_1", "walk_2", "walk_3", "walk_2"];
-        const key = seq[Math.floor(f.walkCycle * (hasFullWalk ? 0.52 : 0.45)) % seq.length];
+        // Keep each walk loop self-contained to one matched sprite sheet (no cross-sheet height/face/hair pop!):
+        // Human fighters use matched walk_1..3; Bella walks upright (walk_1..3) and drops to all-fours (walk_4..6) on dash!
+        const hasAllFours = has("walk_4") && has("walk_5") && has("walk_6");
+        const seq =
+          id === "bella" && f.dashFrames > 0 && hasAllFours
+            ? ["walk_4", "walk_5", "walk_6"]
+            : ["walk_1", "walk_2", "walk_3", "walk_2"];
+        const key = seq[Math.floor(f.walkCycle * 0.45) % seq.length];
         if (has(key)) return { img: has(key), key };
         return { img: this.assets.getFighterPose(id, "walk"), key: "walk" };
       }

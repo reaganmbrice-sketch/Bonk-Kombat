@@ -1,5 +1,10 @@
 # BONK KOMBAT — Changelog
 
+## v1.2.1 (2026-12-24) — Hotfix: Sprite Loop Consistency, Mobile Battle Toggle & Sync Roadmap
+- Restored matched Sheet C `idle_3.webp` for all 12 fighters and kept human walk/idle loops self-contained to matched sheets (eliminating cross-sheet stance, height, and hair/face flicker on Fraser, Reagan, and Bella while keeping all 12 `cmd_pose` signature moves + Bella's all-fours dash sprint).
+- Hid `2P LOCAL` from the Battle Mode toggle on mobile devices (`FG.ENV.isMobile`).
+- Added `SYNC_ROADMAP.md` for Gemini ↔ Antigravity collaboration.
+
 ## v1.2.0 (2026-12-24) — Phases 4, 5, 7 & 8: Fighter Archetypes, Sheet E Animation Upgrade, 1994 Manual & Story Vignettes
 ### Phase 4 — Fighter Archetypes, Passives & Command Normals
 - Added `data/fighter_archetypes.js` giving all 12 fighters unique archetypes, deterministic passives, per-fighter `moveOverrides`, reclaimed `Fwd + HP` / `Fwd + HK` Command Normals, `Fwd + Special` (25% Dash Special), and `Back + Special` (25% Utility Special).
