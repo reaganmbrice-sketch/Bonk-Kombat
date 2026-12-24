@@ -128,6 +128,7 @@
       <div class="post-match-info">
         <strong id="post-match-title">CHRIS WINS</strong>
         <div id="post-match-quote" class="post-match-quote"></div>
+        <div id="post-match-defeated-line" class="post-match-defeated-line"></div>
         <div id="post-match-stats" class="post-match-stats"></div>
         <div id="score-save-row" class="score-save-row hidden">
           <span id="post-match-score" class="score-highlight">SCORE: 0</span>
@@ -265,7 +266,7 @@
         <div id="btn-title-continue" class="title-hint-line">W / S OR D-PAD TO NAVIGATE · SPACE / A TO SELECT</div>
         <div id="gamepad-status" class="gamepad-status">KEYBOARD &amp; USB / BLUETOOTH CONTROLLERS SUPPORTED</div>
       </div>
-      <div id="title-version-badge" class="title-version-badge">v1.2.1</div>
+      <div id="title-version-badge" class="title-version-badge">v1.3.0</div>
     </div>
 
     <!-- Zero-CPU Quit / Sleep Screen -->
@@ -509,8 +510,10 @@
         <div class="scores-tabs" id="scores-tabs" role="tablist">
           <button type="button" class="scores-tab active" data-score-tab="story">STORY</button>
           <button type="button" class="scores-tab" data-score-tab="arcade">1P ARCADE</button>
+          <button type="button" class="scores-tab" data-score-tab="survival">🔥 OVERTIME</button>
           <button type="button" class="scores-tab" data-score-tab="versus2p">2P VERSUS</button>
           <button type="button" class="scores-tab" data-score-tab="online">ONLINE 2P</button>
+          <button type="button" class="scores-tab" data-score-tab="hr">📋 HR FILE</button>
         </div>
         <div class="modal-scroll-body">
           <div id="scores-online-live-wrap" class="scores-online-live-wrap hidden">
@@ -613,6 +616,7 @@
         </div>
       </div>
     </div>
+    <div id="hr-toast" class="hr-toast hidden" role="status"></div>
   </div>
 
   <!-- Data Layer (JSON-compatible, Godot-ready) -->
@@ -622,6 +626,8 @@
   <script src="data/stages.js"></script>
   <script src="data/story.js"></script>
   <script src="data/story_vignettes.js"></script>
+  <script src="data/banter.js"></script>
+  <script src="data/phase6.js"></script>
 
   <!-- Core Combat Engine (pure logic) -->
   <script src="engine/diag.js"></script>

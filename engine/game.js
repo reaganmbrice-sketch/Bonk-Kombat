@@ -404,6 +404,10 @@ window.FightGame = window.FightGame || {};
         (moods.length ? moods[Math.floor(this._rand() * moods.length)] : null);
       this.introBanter = FG.getIntroBanter ? FG.getIntroBanter(p1Def.id, p2Def.id) : null;
       this.mode = options.mode || "1P";
+      this.roundsToWin = options.roundsToWin || 2;
+      this.activeMutator = options.mutator || null;
+      this._carryHealthPct = typeof options.carryHealthPct === "number" ? options.carryHealthPct : null;
+      this._carryMeter = typeof options.carryMeter === "number" ? options.carryMeter : null;
       this.difficulty = options.difficulty || "medium";
       this.ai.setDifficulty(this.difficulty);
 
@@ -462,6 +466,11 @@ window.FightGame = window.FightGame || {};
       const walkIn = this.round === 1 && this.mode !== "PRACTICE";
       this.fighters[0].reset(walkIn ? 140 : 370, 1, keepMeter, carryWear);
       this.fighters[1].reset(walkIn ? 1140 : 910, -1, keepMeter, carryWear);
+      if (this.round === 1 && this._carryHealthPct !== null) {
+        const p1 = this.fighters[0];
+        p1.health = Math.max(1, Math.min(p1.maxHealth, Math.round(p1.maxHealth * this._carryHealthPct)));
+        if (this._carryMeter !== null) p1.meter = Math.max(0, Math.min(100, this._carryMeter));
+      }
 
       if (this.mode === "PRACTICE") {
         this.fighters[0].meter = 100;
@@ -1525,9 +1534,13 @@ window.FightGame = window.FightGame || {};
       const comboScale = Math.max(0.5, 1 - attacker.comboCount * 0.1);
       const counterScale = isCounterHit ? 1.2 : 1.0;
       const parryScale = attacker.parryBonusWindow > 0 && attacker.def.passive ? attacker.def.passive.params.postParryDmgBuff || 1 : 1;
-      const res = defender.receiveHit(move, attacker.facing, attacker.stats.damageScale * comboScale * counterScale * parryScale, this);
+      const mutDmgScale = (this.activeMutator && this.activeMutator.damageMult) ? this.activeMutator.damageMult : 1;
+      const res = defender.receiveHit(move, attacker.facing, attacker.stats.damageScale * comboScale * counterScale * parryScale * mutDmgScale, this);
       if (!res.hit) return;
       if (parryScale !== 1 && !res.blocked && !res.parried) attacker.parryBonusWindow = 0;
+      if (this.activeMutator && this.activeMutator.meterMult && this.activeMutator.meterMult > 1 && !res.blocked && !res.parried) {
+        attacker.meter = Math.min(100, attacker.meter + Math.round((move.meterGain || 8) * (this.activeMutator.meterMult - 1)));
+      }
       this._applyArchetypeHit(attacker, defender, move, res, isCounterHit);
 
       const hitX = (Math.max(hb.x, hurt.x) + Math.min(hb.x + hb.w, hurt.x + hurt.w)) * 0.5;
@@ -1554,6 +1567,9 @@ window.FightGame = window.FightGame || {};
         this.triggerDramaticSlowMo(14, 0.35, 1.09, hitX, hitY);
         if (this.callbacks.onAnnounce) this.callbacks.onAnnounce(["counter_parry"]);
         this.spawnCallout("COUNTER PARRY!", defender.x, defender.y - 290, "#fde047");
+        if (defender.slot === 0 && !this.suppressSideEffects && this.callbacks.onAchievementEvent) {
+          this.callbacks.onAchievementEvent("justParry", {});
+        }
       } else if (res.blocked) {
         if (FG.Diag) FG.Diag.log("COMBAT", `BLOCK ${defender.def.name} blocked ${attacker.def.name} (${move.name}) hp=${Math.round(defender.health)}`);
         attacker.lastMoveBlocked = true;
@@ -1589,6 +1605,9 @@ window.FightGame = window.FightGame || {};
           attacker.meter = Math.min(100, attacker.meter + 10);
           this.spawnCallout("ANTI-AIR!", hitX, hitY - 102, "#38bdf8");
           this.emitOptionalClip("anti_air");
+          if (attacker.slot === 0 && !this.suppressSideEffects && this.callbacks.onAchievementEvent) {
+            this.callbacks.onAchievementEvent("antiAir", {});
+          }
         }
         defender.impactShakeFrames = this.hitstop;
         this.emitEffect("blood", hitX, hitY, defender.def.palette.blood, move.heavy ? 24 : 12);
@@ -2216,6 +2235,9 @@ window.FightGame = window.FightGame || {};
       winner.facing = loser.x >= winner.x ? 1 : -1;
       this.wins[winner.slot]++;
       this.matchStats[winner.slot].score += Math.round((useSecondary ? 25000 : 20000) * (this.diffMultiplier || 1));
+      if (winner.slot === 0 && !this.suppressSideEffects && this.callbacks.onAchievementEvent) {
+        this.callbacks.onAchievementEvent("fatality", { fighterId: winner.def.id, isAlt: !!useSecondary });
+      }
 
       const eff = fatDef.effect;
       const stageW = this.stage.stageWidth;

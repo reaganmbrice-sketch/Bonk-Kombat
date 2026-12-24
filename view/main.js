@@ -10,7 +10,7 @@ window.FightGame = window.FightGame || {};
   const PLAYER_NAME_KEY = "bonk_kombat_player_name";
   const P2_NAME_KEY = "bonk_kombat_p2_name";
   const LEGACY_INITIALS_KEY = "bonk_kombat_last_initials";
-  const SCORE_TABS = ["story", "arcade", "versus2p", "online"];
+  const SCORE_TABS = ["story", "arcade", "survival", "versus2p", "online", "hr"];
 
   function cleanPlayerName(val, fallback = "") {
     const s = String(val || "").trim().toUpperCase().replace(/\s+/g, " ").slice(0, 12);
@@ -200,28 +200,82 @@ window.FightGame = window.FightGame || {};
     },
     onAnnounce: (clips) => { if (!engine.suppressSideEffects) sound.announceSequence(clips); },
     isAnnouncing: () => sound.isAnnouncing(),
+    onAchievementEvent: (type, payload) => {
+      if (type === "justParry") {
+        matchJustParries++;
+        if (FG.Phase6) notifyHrUnlocks(FG.Phase6.recordEvent("justParry", { justParriesInMatch: matchJustParries }));
+      } else if (FG.Phase6) {
+        notifyHrUnlocks(FG.Phase6.recordEvent(type, payload));
+      }
+    },
     onRoundWin: (winner, flawless) => {
+      if (winner.slot === 0 && flawless) {
+        matchHadFlawless = true;
+        if (FG.Phase6) notifyHrUnlocks(FG.Phase6.recordEvent("flawless", {}));
+      }
       sound.announceWinner(winner.def.name, flawless, true);
     },
     onMatchEnd: (winner) => {
       postMatchLockUntil = performance.now() + 1200;
       storyPlayerWon = winner.slot === 0;
+      const loser = engine.fighters[1 - winner.slot];
       if (!sound.isAnnouncing()) sound.announceWinner(winner.def.name, false, true);
       $("post-match-bar").classList.remove("hidden");
-      $("post-match-quote").textContent = winner.def.winQuote ? `"${winner.def.winQuote}"` : "";
+      const postBanter = FG.getPostFightBanter && loser
+        ? FG.getPostFightBanter(winner.def.id, loser.def.id, (mode === "STORY" || mode === "DAILY") && winner.slot === 0)
+        : null;
+      $("post-match-quote").textContent = (postBanter && postBanter.winnerLine)
+        ? `"${postBanter.winnerLine}"`
+        : (winner.def.winQuote ? `"${winner.def.winQuote}"` : "");
+      if ($("post-match-defeated-line")) {
+        $("post-match-defeated-line").textContent =
+          postBanter && postBanter.loserLine && loser
+            ? `${loser.def.name}: "${postBanter.loserLine}"`
+            : "";
+      }
+      if (winner.slot === 0 && FG.Phase6) {
+        notifyHrUnlocks(FG.Phase6.recordEvent("win", {}));
+      }
       const s1 = engine.matchStats[0];
       const s2 = engine.matchStats[1];
-      if (mode === "STORY") {
+      if (mode === "STORY" || mode === "DAILY") {
         storyTotalScore += s1.score;
+      } else if (mode === "SURVIVAL") {
+        const sc = FG.DATA.PHASE6.overtimeSurvival.rules.scoring;
+        const hl = FG.DATA.PHASE6.overtimeSurvival.rules.heals;
+        if (winner.slot === 0) {
+          survivalState.wins++;
+          const didFat = !!engine.fatalityCinematic;
+          if (didFat) survivalState.fatalities++;
+          survivalState.score +=
+            sc.perWin +
+            (didFat ? sc.perFatality : 0) +
+            (matchHadFlawless ? sc.perFlawless : 0) +
+            matchJustParries * sc.perJustParry +
+            s1.maxCombo * sc.perComboHit;
+          const p1 = engine.fighters[0];
+          const curPct = p1 ? (p1.health / p1.maxHealth) * 100 : 50;
+          const healPct =
+            hl.normalKoPct +
+            (didFat ? hl.fatalityBonusPct : 0) +
+            (matchHadFlawless ? hl.flawlessBonusPct : 0) +
+            matchJustParries * hl.justParryBonusPct;
+          survivalState.healthPct = Math.min(hl.maxHealCapPct, curPct + healPct) / 100;
+          survivalState.meter = p1 ? Math.round(p1.meter * (FG.DATA.PHASE6.overtimeSurvival.rules.meterCarryOverPct / 100)) : 0;
+          survivalState.lastHealPct = Math.round(healPct);
+          if (FG.Phase6) notifyHrUnlocks(FG.Phase6.recordEvent("survivalWins", { wins: survivalState.wins }));
+        }
       }
-      const displayScore = mode === "STORY" ? storyTotalScore : s1.score;
+      const displayScore =
+        mode === "SURVIVAL" ? survivalState.score : (mode === "STORY" || mode === "DAILY") ? storyTotalScore : s1.score;
       $("post-match-stats").textContent =
-        `SCORE: ${displayScore.toLocaleString()}   |   ` +
-        `P1 — Hits: ${s1.hits} · Blocks: ${s1.blocks} · Best Combo: ${s1.maxCombo}`;
+        mode === "SURVIVAL"
+          ? `SHIFT WINS: ${survivalState.wins}  |  SCORE: ${displayScore.toLocaleString()}${winner.slot === 0 ? `  |  +${survivalState.lastHealPct || 12}% HP HEAL` : ""}`
+          : `SCORE: ${displayScore.toLocaleString()}   |   P1 — Hits: ${s1.hits} · Blocks: ${s1.blocks} · Best Combo: ${s1.maxCombo}`;
 
       lastSavedMatchScore = false;
       lastSavedVersusMatch = false;
-      const canSaveScore = mode === "1P" && winner.slot === 0;
+      const canSaveScore = (mode === "1P" && winner.slot === 0) || (mode === "SURVIVAL" && winner.slot !== 0 && survivalState.wins > 0);
       $("score-save-row").classList.toggle("hidden", !canSaveScore || displayScore <= 0);
       $("post-match-score").textContent = `SCORE: ${displayScore.toLocaleString()}`;
       const savedName = loadPlayerName();
@@ -229,7 +283,7 @@ window.FightGame = window.FightGame || {};
         $("score-name-input").value = savedName || "";
       }
       $("btn-save-score").disabled = false;
-      $("btn-save-score").textContent = "SAVE SCORE";
+      $("btn-save-score").textContent = mode === "SURVIVAL" ? "SAVE SHIFT" : "SAVE SCORE";
 
       // Local 2P Versus match logging row
       const vsRow = $("versus-save-row");
@@ -271,12 +325,24 @@ window.FightGame = window.FightGame || {};
           });
           reportOnlineRoom("SELECTING", { p2Name: netplay.p2PlayerName });
         }
-      } else if (mode === "STORY" && activeStory) {
-        // Hide FIGHTER SELECT on Story post-match so players always proceed to Next Stage / Ending / Run Summary & High Score!
+      } else if (mode === "SURVIVAL") {
+        $("btn-select-return").classList.toggle("hidden", storyPlayerWon);
+        if (storyPlayerWon) {
+          const hitBonus = survivalState.wins > 0 && survivalState.wins % 5 === 0;
+          $("post-match-title").textContent = `OVERTIME WIN #${survivalState.wins}!`;
+          $("btn-rematch").textContent = hitBonus ? "🚐 HILTI BONUS STAGE →" : "NEXT CHALLENGER →";
+        } else {
+          $("post-match-title").textContent = `SHIFT OVER — ${survivalState.wins} WINS`;
+          $("btn-rematch").textContent = "NEW OVERTIME SHIFT";
+        }
+      } else if ((mode === "STORY" || mode === "DAILY") && activeStory) {
+        // Hide FIGHTER SELECT on Story/Daily post-match so players always proceed to Next Stage / Ending / Run Summary & High Score!
         $("btn-select-return").classList.add("hidden");
         if (storyPlayerWon) {
           const isFinal = storyStep + 1 >= activeStory.stages.length;
-          $("post-match-title").textContent = isFinal ? "FINAL BOSS DEFEATED!" : `STAGE ${storyStep + 1} CLEARED!`;
+          $("post-match-title").textContent = isFinal
+            ? (mode === "DAILY" ? "DAILY SHIFT COMPLETE!" : "FINAL BOSS DEFEATED!")
+            : `STAGE ${storyStep + 1} CLEARED!`;
           $("btn-rematch").textContent = isFinal ? "VIEW ENDING →" : "NEXT STAGE →";
         } else {
           $("post-match-title").textContent = `GAME OVER — DEFEATED BY ${winner.def.name}`;
@@ -350,9 +416,55 @@ window.FightGame = window.FightGame || {};
   }
 
   let bonusTallyLockUntil = 0;
-  function startBonusStage(fromStory = false) {
+  let bonusFromSurvival = false;
+  let matchJustParries = 0;
+  let matchHadFlawless = false;
+  const survivalState = { wins: 0, score: 0, fatalities: 0, healthPct: 1, meter: 0, recentOpps: [], lastHealPct: 12 };
+  let hrToastTimer = null;
+
+  function notifyHrUnlocks(list) {
+    if (!list || !list.length) return;
+    const el = $("hr-toast");
+    if (!el) return;
+    const first = list[0];
+    el.textContent = `📋 HR FILE UNLOCKED: ${first.title.toUpperCase()} — ${first.desc}`;
+    el.classList.remove("hidden");
+    sound.play("cashRegister");
+    if (hrToastTimer) clearTimeout(hrToastTimer);
+    hrToastTimer = setTimeout(() => { el.classList.add("hidden"); hrToastTimer = null; }, 4200);
+  }
+
+  function startSurvivalRun() {
+    const hero = FG.DATA.FIGHTERS[selectedP1];
+    survivalState.wins = 0;
+    survivalState.score = 0;
+    survivalState.fatalities = 0;
+    survivalState.healthPct = 1;
+    survivalState.meter = 0;
+    survivalState.recentOpps = [];
+    survivalState.lastHealPct = 12;
+    launchNextSurvivalBout();
+  }
+
+  function launchNextSurvivalBout() {
+    const hero = FG.DATA.FIGHTERS[selectedP1];
+    const opp = FG.Phase6.pickNextSurvivalOpponent(hero.id, survivalState.recentOpps, isFighterUnlocked);
+    survivalState.recentOpps = [...survivalState.recentOpps, opp.id].slice(-4);
+    const oppIdx = FG.DATA.FIGHTERS.findIndex((f) => f.id === opp.id);
+    selectedP2 = oppIdx >= 0 ? oppIdx : (selectedP1 + 1) % FG.DATA.FIGHTERS.length;
+    selectedStage = Math.floor(Math.random() * FG.DATA.STAGES.length);
+    difficulty = FG.Phase6.getSurvivalTier(survivalState.wins);
+    startFight("1P", null, {
+      roundsToWin: 1,
+      carryHealthPct: survivalState.healthPct,
+      carryMeter: survivalState.meter
+    });
+  }
+
+  function startBonusStage(fromStory = false, fromSurvival = false) {
     bonusActive = true;
     bonusFromStory = !!fromStory;
+    bonusFromSurvival = !!fromSurvival;
     engine.phase = "MENU"; // Clear previous Stage 3 MATCH_END so Space/J/Enter never skips the Bonus Stage!
     engine.paused = false;
     const f1 = FG.DATA.FIGHTERS[selectedP1];
@@ -381,8 +493,16 @@ window.FightGame = window.FightGame || {};
 
   function showBonusTally(stats) {
     bonusTallyLockUntil = performance.now() + 1000;
+    if (FG.Phase6) {
+      notifyHrUnlocks(FG.Phase6.recordEvent("bonus", { vanTotaled: stats.vanTotaled, timeLeft: stats.timeRemaining || 0 }));
+    }
     if (bonusFromStory) {
       storyTotalScore += stats.totalBonus;
+    } else if (bonusFromSurvival) {
+      const hl = FG.DATA.PHASE6.overtimeSurvival.rules.heals;
+      const sc = FG.DATA.PHASE6.overtimeSurvival.rules.scoring;
+      survivalState.score += stats.totalBonus + (stats.vanTotaled ? sc.hiltiVanClear : 0);
+      survivalState.healthPct = Math.min(hl.maxHealCapPct / 100, survivalState.healthPct + hl.bonusStageClearPct / 100);
     }
     $("bonus-tally-heading").textContent = stats.vanTotaled ? "🏆 HILTI VAN TOTALED!" : "🚐 BONUS STAGE COMPLETE!";
     $("bonus-tally-sub").textContent = stats.vanTotaled
@@ -395,18 +515,24 @@ window.FightGame = window.FightGame || {};
     $("bt-time").textContent = `+${stats.timeBonus.toLocaleString()}`;
     $("bt-total").textContent = `+${stats.totalBonus.toLocaleString()} PTS`;
 
-    $("btn-bonus-continue").classList.toggle("hidden", !bonusFromStory);
-    $("btn-bonus-replay").classList.toggle("hidden", bonusFromStory);
-    $("btn-bonus-fighter").classList.toggle("hidden", bonusFromStory);
-    $("btn-bonus-title").classList.toggle("hidden", bonusFromStory);
+    $("btn-bonus-continue").classList.toggle("hidden", !(bonusFromStory || bonusFromSurvival));
+    $("btn-bonus-replay").classList.toggle("hidden", bonusFromStory || bonusFromSurvival);
+    $("btn-bonus-fighter").classList.toggle("hidden", bonusFromStory || bonusFromSurvival);
+    $("btn-bonus-title").classList.toggle("hidden", bonusFromStory || bonusFromSurvival);
     $("bonus-tally-modal").classList.remove("hidden");
     sound.play("cashRegister");
   }
 
   function finishBonusToStoryStage4() {
     $("bonus-tally-modal").classList.add("hidden");
+    const wasSurv = bonusFromSurvival;
     bonusActive = false;
     bonusFromStory = false;
+    bonusFromSurvival = false;
+    if (wasSurv) {
+      launchNextSurvivalBout();
+      return;
+    }
     storyStep = 3; // Proceed directly to Stage 4!
     showScreen("STORY_CARD");
   }
@@ -639,6 +765,7 @@ window.FightGame = window.FightGame || {};
         v: 2,
         story: Array.isArray(data.story) ? data.story.slice(0, 15) : [],
         arcade: Array.isArray(data.arcade) ? data.arcade.slice(0, 15) : [],
+        survival: Array.isArray(data.survival) ? data.survival.slice(0, 15) : [],
         versus2p: Array.isArray(data.versus2p) ? data.versus2p.slice(0, 15) : [],
         onlineMatches: Array.isArray(data.onlineMatches) ? data.onlineMatches.slice(0, 15) : [],
         onlineLive: Array.isArray(data.onlineLive) ? data.onlineLive : []
@@ -819,6 +946,23 @@ window.FightGame = window.FightGame || {};
       tbody.innerHTML = list.length
         ? list.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.fighter)}</td><td>${esc(s.mode)}</td><td>${Number(s.score || 0).toLocaleString()}</td></tr>`).join("")
         : `<tr><td colspan="5" style="text-align:center;color:#9ca3af;padding:18px;">No 1P Arcade scores yet — win an Arcade match to claim #1!</td></tr>`;
+    } else if (activeScoreTab === "survival") {
+      if (thead) thead.innerHTML = "<tr><th>#</th><th>PLAYER</th><th>FIGHTER</th><th>WINS</th><th>SCORE</th></tr>";
+      const list = (board.survival || []).slice(0, 15);
+      tbody.innerHTML = list.length
+        ? list.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.fighter)}</td><td>${Number(s.wins || 0)}</td><td>${Number(s.score || 0).toLocaleString()}</td></tr>`).join("")
+        : `<tr><td colspan="5" style="text-align:center;color:#9ca3af;padding:18px;">No Overtime Shift runs yet — pick 🔥 OVERTIME SHIFT in Battle Mode!</td></tr>`;
+    } else if (activeScoreTab === "hr") {
+      const hr = FG.Phase6 ? FG.Phase6.getHrState() : { unlocked: {} };
+      const all = (FG.DATA.PHASE6 && FG.DATA.PHASE6.hrAchievements) || [];
+      const unlockedCount = all.filter((a) => !!hr.unlocked[a.id]).length;
+      if (thead) thead.innerHTML = `<tr><th>STATUS</th><th>HR FILE (${unlockedCount}/${all.length})</th><th>REQUIREMENT</th></tr>`;
+      tbody.innerHTML = all
+        .map((a) => {
+          const ok = !!hr.unlocked[a.id];
+          return `<tr class="${ok ? "hr-row-unlocked" : "hr-row-locked"}"><td>${ok ? "✅" : "🔒"}</td><td><b>${esc(a.title)}</b></td><td>${esc(a.desc)}</td></tr>`;
+        })
+        .join("");
     } else if (activeScoreTab === "versus2p") {
       if (thead) thead.innerHTML = "<tr><th>WINNER</th><th>MATCHUP</th><th>ROUNDS</th><th>FINISH</th></tr>";
       const list = board.versus2p.slice(0, 15);
@@ -897,12 +1041,14 @@ window.FightGame = window.FightGame || {};
     const fighterCount = FG.DATA.FIGHTERS.length;
     const arenaCount = FG.DATA.STAGES.length;
     const top = (board.story && board.story[0]) || (board.arcade && board.arcade[0]) || null;
+    const topSurv = (board.survival && board.survival[0]) || null;
+    const survBadge = topSurv ? ` · 🔥 OVERTIME KING: ${topSurv.name} (${topSurv.wins}W)` : "";
     const liveCount = (board.onlineLive || []).length;
     const liveBadge = liveCount > 0 ? ` · 🔴 ${liveCount} LIVE ONLINE ${liveCount === 1 ? "ROOM" : "ROOMS"}!` : "";
     if (top) {
-      el.textContent = `👑 #1 HIGH SCORE: ${Number(top.score || 0).toLocaleString()} — ${top.name} (${top.fighter}) · ${fighterCount} FIGHTERS · ${arenaCount} ARENAS${liveBadge}`;
+      el.textContent = `👑 SHOWROOM CHAMPION: ${top.name} (${top.fighter}) — ${Number(top.score || 0).toLocaleString()} PTS${survBadge}${liveBadge}`;
     } else {
-      el.textContent = `HIGHLAND SHOWROOM EDITION · ${fighterCount} FIGHTERS · ${arenaCount} ARENAS · CLAIM #1 HIGH SCORE!${liveBadge}`;
+      el.textContent = `HIGHLAND SHOWROOM EDITION · ${fighterCount} FIGHTERS · ${arenaCount} ARENAS · CLAIM #1 HIGH SCORE!${survBadge}${liveBadge}`;
     }
   }
 
@@ -960,6 +1106,8 @@ window.FightGame = window.FightGame || {};
     { mode: "1P", diff: "easy", label: "1P · EASY" },
     { mode: "1P", diff: "medium", label: "1P · MEDIUM" },
     { mode: "1P", diff: "hard", label: "1P · HARD" },
+    { mode: "SURVIVAL", diff: "novice", label: "🔥 OVERTIME SHIFT" },
+    { mode: "DAILY", diff: "easy", label: "📅 DAILY SHIFT" },
     ...(!IS_MOBILE_BATTLE ? [{ mode: "2P", diff: "medium", label: "2P LOCAL" }] : []),
     { mode: "ONLINE", diff: "medium", label: "🌐 ONLINE 2P" }
   ];
@@ -1350,13 +1498,17 @@ window.FightGame = window.FightGame || {};
     $("select-mode-badge").textContent =
       mode === "STORY"
         ? "STORY MODE"
-        : mode === "BONUS"
-          ? "BONUS STAGE"
-          : mode === "2P"
-            ? "2P VERSUS"
-            : mode === "PRACTICE"
-            ? "PRACTICE MODE"
-            : `1P ARCADE (${difficulty.toUpperCase()})`;
+        : mode === "SURVIVAL"
+          ? "🔥 THE OVERTIME SHIFT"
+          : mode === "DAILY"
+            ? "📅 DAILY SHIFT ROSTER"
+            : mode === "BONUS"
+              ? "BONUS STAGE"
+              : mode === "2P"
+                ? "2P VERSUS"
+                : mode === "PRACTICE"
+                  ? "PRACTICE MODE"
+                  : `1P ARCADE (${difficulty.toUpperCase()})`;
 
     const f1LockedSecret = Boolean(f1.secret && !isFighterUnlocked(f1.id));
     const f2LockedSecret = Boolean(f2.secret && !isFighterUnlocked(f2.id));
@@ -1386,13 +1538,30 @@ window.FightGame = window.FightGame || {};
     $("p1-lock-badge").classList.toggle("hidden", !p1Locked);
 
     $("p2-role-label").textContent =
-      mode === "STORY" ? "STORY LADDER" : p2Joined ? "PLAYER 2" : (mode === "PRACTICE" ? "TRAINING DUMMY" : "CPU OPPONENT");
-    $("p2-join-prompt").classList.toggle("hidden", p2Joined || mode === "STORY");
+      mode === "STORY" ? "STORY LADDER" : mode === "SURVIVAL" ? "ENDLESS GAUNTLET" : mode === "DAILY" ? "TODAY'S SHIFT" : p2Joined ? "PLAYER 2" : (mode === "PRACTICE" ? "TRAINING DUMMY" : "CPU OPPONENT");
+    $("p2-join-prompt").classList.toggle("hidden", p2Joined || mode === "STORY" || mode === "SURVIVAL" || mode === "DAILY");
 
     const p2SpriteWrap = $("p2-sprite-wrap");
     const storyTowerEl = $("story-tower-preview");
 
-    if (mode === "BONUS") {
+    if (mode === "SURVIVAL") {
+      $("p2-preview-name").textContent = "OVERTIME SHIFT";
+      $("p2-preview-title").textContent = "1-ROUND ENDLESS GAUNTLET";
+      $("p2-preview-kit").innerHTML =
+        `<div class="kit-locked-msg" style="border-color:rgba(250,204,21,0.55);color:#fef08a;">` +
+        `<b>🔥 SINGLE-BAR SURVIVAL!</b><br>HP carries over between bouts (+12% KO heal, +18% Flawless, +10% Fatality, +25% Hilti Van every 5 wins)!</div>`;
+      if (p2SpriteWrap) p2SpriteWrap.classList.add("hidden");
+      if (storyTowerEl) storyTowerEl.classList.add("hidden");
+    } else if (mode === "DAILY") {
+      const previewDaily = FG.Phase6 ? FG.Phase6.buildDailyShiftRun(f1.id) : null;
+      $("p2-preview-name").textContent = previewDaily ? previewDaily.mutator.name : "DAILY SHIFT";
+      $("p2-preview-title").textContent = previewDaily ? `5-STAGE DAILY · ${previewDaily.dateStr}` : "DAILY CHALLENGE";
+      $("p2-preview-kit").innerHTML =
+        `<div class="kit-locked-msg" style="border-color:rgba(56,189,248,0.55);color:#e0f2fe;">` +
+        `<b>📅 TODAY'S MUTATOR: ${previewDaily ? previewDaily.mutator.name : ""}</b><br>${previewDaily ? previewDaily.mutator.desc : ""}</div>`;
+      if (p2SpriteWrap) p2SpriteWrap.classList.add("hidden");
+      if (storyTowerEl) storyTowerEl.classList.add("hidden");
+    } else if (mode === "BONUS") {
       $("p2-preview-name").textContent = "HILTI VAN";
       $("p2-preview-title").textContent = "BONK & CO. FORECOURT · 25s";
       $("p2-preview-kit").innerHTML =
@@ -1479,7 +1648,8 @@ window.FightGame = window.FightGame || {};
         tile.innerHTML =
           `<img src="assets/ui/mystery_fighter.jpg" alt="Secret Fighter" class="mystery-tile-img" />`;
       } else if (portrait) {
-        tile.innerHTML = `<img src="${portrait.src}" alt="${f.name}" />`;
+        const crownHtml = FG.Phase6 && FG.Phase6.hasCrown(f.id) ? `<span class="portrait-crown" title="Story Mode Champion">👑</span>` : "";
+        tile.innerHTML = `<img src="${portrait.src}" alt="${f.name}" />${crownHtml}`;
       }
 
       if (idx === selectedP1) {
@@ -1489,7 +1659,7 @@ window.FightGame = window.FightGame || {};
         tile.appendChild(ring);
       }
 
-      if (mode !== "STORY" && idx === selectedP2 && (p2Joined || p1Locked)) {
+      if (mode !== "STORY" && mode !== "SURVIVAL" && mode !== "DAILY" && idx === selectedP2 && (p2Joined || p1Locked)) {
         const ring = document.createElement("div");
         ring.className = `cursor-ring p2 ${p2Locked ? "locked" : ""}`;
         ring.innerHTML = `<span class="cursor-label">${p2Joined ? "2P" : "CPU"}</span>`;
@@ -1521,7 +1691,7 @@ window.FightGame = window.FightGame || {};
           return;
         }
         // Highlight the clicked fighter so the player can freely inspect stats & moves before continuing!
-        if (mode === "STORY" || mode === "BONUS") {
+        if (mode === "STORY" || mode === "BONUS" || mode === "SURVIVAL" || mode === "DAILY") {
           selectedP1 = idx;
           p1Locked = false;
           sound.play("whoosh");
@@ -1601,6 +1771,14 @@ window.FightGame = window.FightGame || {};
             if (screen !== "FIGHTER_SELECT") return;
             if (mode === "BONUS") {
               startBonusStage(false);
+            } else if (mode === "SURVIVAL") {
+              startSurvivalRun();
+            } else if (mode === "DAILY") {
+              storyStep = 0;
+              storyTotalScore = 0;
+              activeStory = FG.Phase6.buildDailyShiftRun(chosen.id);
+              assets.preloadProps();
+              showScreen("STORY_CARD");
             } else if (mode === "STORY") {
               storyStep = 0;
               activeStory = FG.buildStoryRun(chosen.id);
@@ -1642,7 +1820,7 @@ window.FightGame = window.FightGame || {};
         if (mode === "ONLINE") {
           const mySlot = netplay.role === "host" ? 0 : 1;
           startRandomRoulette(mySlot);
-        } else if (mode === "STORY" || mode === "BONUS") {
+        } else if (mode === "STORY" || mode === "BONUS" || mode === "SURVIVAL" || mode === "DAILY") {
           p1Locked = false;
           startRandomRoulette(0);
         } else if (!p1Locked) {
@@ -1811,7 +1989,7 @@ window.FightGame = window.FightGame || {};
     selectedP2 = oppIdx >= 0 ? oppIdx : 1;
     selectedStage = stgIdx >= 0 ? stgIdx : 0;
     difficulty = st.difficulty;
-    startFight("1P", st.stageMood || null);
+    startFight("1P", st.stageMood || null, activeStory.mutator ? { mutator: activeStory.mutator } : null);
   }
 
   function renderEnding() {
@@ -1935,9 +2113,21 @@ window.FightGame = window.FightGame || {};
       }
       return;
     }
-    if (mode === "STORY" && activeStory) {
+    if (mode === "SURVIVAL") {
       if (storyPlayerWon) {
-        if (storyStep === 2 && !storyBonusDone) {
+        if (survivalState.wins > 0 && survivalState.wins % 5 === 0) {
+          startBonusStage(false, true);
+        } else {
+          launchNextSurvivalBout();
+        }
+      } else {
+        startSurvivalRun();
+      }
+      return;
+    }
+    if ((mode === "STORY" || mode === "DAILY") && activeStory) {
+      if (storyPlayerWon) {
+        if (mode === "STORY" && storyStep === 2 && !storyBonusDone) {
           // Classic SF2 Mid-Ladder Intermission right after clearing Stage 3!
           storyBonusDone = true;
           startBonusStage(true);
@@ -1947,10 +2137,16 @@ window.FightGame = window.FightGame || {};
           storyStep++;
           showScreen("STORY_CARD");
         } else {
-          // Beat Story Mode -> Permanently unlock Secret Fighter BELLA on this device!
-          // Celebrate with "NEW FIGHTER UNLOCKED!" right after they enter their High Score initials!
-          pendingUnlockReveal = unlockFighter("bella");
-          showScreen("ENDING");
+          if (mode === "DAILY") {
+            if (FG.Phase6) notifyHrUnlocks(FG.Phase6.recordEvent("dailyClear", {}));
+            showScreen("ENDING");
+          } else {
+            // Beat Story Mode -> Permanently unlock Secret Fighter BELLA & Gold Champion Crown!
+            const hero = FG.DATA.FIGHTERS[selectedP1];
+            pendingUnlockReveal = unlockFighter("bella");
+            if (FG.Phase6 && hero) notifyHrUnlocks(FG.Phase6.recordStoryClear(hero.id, difficulty === "hard"));
+            showScreen("ENDING");
+          }
         }
       } else {
         // True Arcade Permadeath: No Retry Stage — straight to Tower Summary & Initials!
@@ -2075,7 +2271,9 @@ window.FightGame = window.FightGame || {};
     }
   }
 
-  function startFight(overrideEngineMode, presetMood = null) {
+  function startFight(overrideEngineMode, presetMood = null, extraOpts = null) {
+    matchJustParries = 0;
+    matchHadFlawless = false;
     const f1 = FG.DATA.FIGHTERS[selectedP1];
     const f2 = FG.DATA.FIGHTERS[selectedP2];
     const stage = FG.DATA.STAGES[selectedStage];
@@ -2086,7 +2284,7 @@ window.FightGame = window.FightGame || {};
     assets.preloadProps();
     if (f1.voice?.type) sound.preloadVoicePack(f1.voice.type);
     if (f2.voice?.type) sound.preloadVoicePack(f2.voice.type);
-    const engMode = overrideEngineMode || (mode === "STORY" ? "1P" : mode);
+    const engMode = overrideEngineMode || (mode === "STORY" || mode === "SURVIVAL" || mode === "DAILY" ? "1P" : mode);
     const moods = stage.moods || [];
     const stageMood = presetMood || (moods.length ? moods[Math.floor(Math.random() * moods.length)] : null);
 
@@ -2103,8 +2301,17 @@ window.FightGame = window.FightGame || {};
     }
     $("vs-p1-name").textContent = f1.name;
     $("vs-p2-name").textContent = f2.name;
-    $("vs-stage-name").textContent = stageMood ? `${stage.name} · ${stageMood.label}` : stage.name;
-    const banter = FG.getIntroBanter ? FG.getIntroBanter(f1.id, f2.id) : null;
+    const modeTag =
+      mode === "SURVIVAL"
+        ? `OVERTIME BOUT #${survivalState.wins + 1}`
+        : extraOpts && extraOpts.mutator
+          ? `MUTATOR: ${extraOpts.mutator.name}`
+          : stageMood
+            ? stageMood.label
+            : "";
+    $("vs-stage-name").textContent = modeTag ? `${stage.name} · ${modeTag}` : stage.name;
+    const isBossMatch = (mode === "STORY" || mode === "DAILY") && activeStory && storyStep === activeStory.stages.length - 1;
+    const banter = FG.getIntroBanter ? FG.getIntroBanter(f1.id, f2.id, { isBoss: isBossMatch }) : null;
     if ($("vs-p1-quote")) $("vs-p1-quote").textContent = banter ? `"${banter.p1}"` : "";
     if ($("vs-p2-quote")) $("vs-p2-quote").textContent = banter ? `"${banter.p2}"` : "";
     showScreen("VS");
@@ -2127,7 +2334,7 @@ window.FightGame = window.FightGame || {};
       input.setTwoPlayerLocal(engMode === "2p");
       input.clearBuffers();
       engine.practiceDummy = $("dummy-mode").value;
-      engine.startMatch(f1, f2, stage, { mode: engMode, difficulty, stageMood });
+      engine.startMatch(f1, f2, stage, Object.assign({ mode: engMode, difficulty, stageMood }, extraOpts || {}));
       assets.playStageVideo(stage.id);
       sound.startStageMusic(stage.id);
     };
@@ -2222,6 +2429,23 @@ window.FightGame = window.FightGame || {};
         p1Locked = true;
         sound.announceClip(f1Sel.id);
         startBonusStage(false);
+        return;
+      }
+      if (mode === "SURVIVAL") {
+        if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
+        p1Locked = true;
+        sound.announceClip(f1Sel.id);
+        startSurvivalRun();
+        return;
+      }
+      if (mode === "DAILY") {
+        if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
+        p1Locked = true;
+        storyStep = 0;
+        storyTotalScore = 0;
+        activeStory = FG.Phase6.buildDailyShiftRun(f1Sel.id);
+        sound.announceClip(f1Sel.id);
+        showScreen("STORY_CARD");
         return;
       }
       if (mode === "STORY") {
@@ -2714,9 +2938,31 @@ window.FightGame = window.FightGame || {};
   $("btn-save-score").onclick = () => {
     if (lastSavedMatchScore) return;
     const f1 = FG.DATA.FIGHTERS[selectedP1];
-    const total = mode === "STORY" ? storyTotalScore : engine.matchStats[0].score;
-    const label = mode === "STORY" ? "STORY" : `1P (${difficulty.toUpperCase()})`;
-    saveHighScore($("score-name-input").value, f1.name, label, total);
+    if (mode === "SURVIVAL") {
+      const pName = cleanPlayerName($("score-name-input").value, loadPlayerName() || "BONK");
+      savePlayerName(pName);
+      const entry = {
+        type: "survival",
+        v: 2,
+        name: pName,
+        fighter: f1.name,
+        wins: survivalState.wins,
+        score: Math.round(survivalState.score),
+        fatalities: survivalState.fatalities,
+        date: FG.Phase6 ? FG.Phase6.getTodayInfo().dateStr : ""
+      };
+      const board = loadScoreBoard();
+      board.survival = [entry, ...(board.survival || [])]
+        .sort((a, b) => (b.wins - a.wins) || (b.score - a.score))
+        .slice(0, 15);
+      _cacheScoreBoard(board);
+      updateTitleTicker();
+      postLeaderboard(entry, false);
+    } else {
+      const total = (mode === "STORY" || mode === "DAILY") ? storyTotalScore : engine.matchStats[0].score;
+      const label = mode === "DAILY" ? "DAILY SHIFT" : mode === "STORY" ? "STORY" : `1P (${difficulty.toUpperCase()})`;
+      saveHighScore($("score-name-input").value, f1.name, label, total);
+    }
     lastSavedMatchScore = true;
     $("btn-save-score").textContent = "SAVED ✓";
     $("btn-save-score").disabled = true;
@@ -2790,6 +3036,27 @@ window.FightGame = window.FightGame || {};
       p1Locked = true;
       sound.announceClip(f1Sel.id);
       startBonusStage(false);
+      return;
+    }
+    if (mode === "SURVIVAL") {
+      if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
+      p1Locked = true;
+      assets.preloadFighter(f1Sel.id);
+      assets.preloadProps();
+      sound.announceClip(f1Sel.id);
+      startSurvivalRun();
+      return;
+    }
+    if (mode === "DAILY") {
+      if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
+      p1Locked = true;
+      assets.preloadFighter(f1Sel.id);
+      storyStep = 0;
+      storyTotalScore = 0;
+      activeStory = FG.Phase6.buildDailyShiftRun(f1Sel.id);
+      assets.preloadProps();
+      sound.announceClip(f1Sel.id);
+      showScreen("STORY_CARD");
       return;
     }
     if (mode === "STORY") {

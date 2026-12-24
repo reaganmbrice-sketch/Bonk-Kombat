@@ -1,7 +1,7 @@
 # BONK KOMBAT — Gemini ↔ Antigravity Sync & Next Steps
 
-> **LIVE VERSION:** `v1.2.1` (idle/walk fix + mobile `2P LOCAL` hidden + sync roadmap live)  
-> **LIVE URL:** https://reaganmbrice-sketch.github.io/Bonk-Kombat/  
+> **LIVE VERSION:** `v1.3.0` (Matchup Banter + Phase 6 Overtime Shift, Daily Shift, Crowns & HR File live)
+> **LIVE URL:** https://reaganmbrice-sketch.github.io/Bonk-Kombat/
 > **SYNC FILE:** `J:\My Drive\Bonk-Kombat\SYNC_ROADMAP.md`
 
 ---
@@ -35,7 +35,7 @@ You are collaborating on **Bonk Kombat** (90s digitized arcade fighting game for
 
 ---
 
-## CURRENT STATUS (Completed Through `v1.2.0`)
+## CURRENT STATUS (Completed Through `v1.2.1`)
 - [x] **Phase 1–3 (`v1.0.0`–`v1.1.15`):** 12 fighters, 6 arenas, Sheet A–D sprites, 12 Job Specials, 12 Ultimates, 24 Fatalities, Online 2P GGPO P2P, Hilti Van Bonus Stage, 4-tab Google Sheets Leaderboard, Studio Foley + Male/Female/Dog voices, 4 Gemini TTS callouts, iOS/Mobile hardening.
 - [x] **Phase 4 (`v1.2.0`):** 12 Fighter Archetypes, deterministic passives, `Fwd+HP`/`Fwd+HK` Command Normals, `Fwd+Special`/`Back+Special` (25% meter), 0 rollback desyncs, 0 live `ctx.filter` calls.
 - [x] **Phase 5A (`v1.2.0` / `v1.2.1`):** All 12 Sheet E `cmd_pose` signature poses + Bella's all-fours `walk_4..6` dash sprint wired; matched Sheet C `idle_2..3` and `walk_1..3` preserved cleanly.
@@ -54,23 +54,25 @@ You are collaborating on **Bonk Kombat** (90s digitized arcade fighting game for
 ---
 
 ### 1. Matchup Banter & Post-Fight One-Liners (Quick Win — High Charm)
-- [ ] **Gemini:** Write `_source_assets/story/banter_spec.json` containing:
-  - Per-fighter **Hero Opening Lines** (1–2 punchy Highland showroom lines per fighter + optional rival-specific callouts for key office rivalries like Chris vs Bob, Reagan vs Fraser, Deborah vs Neil, Bella vs everyone).
+- [x] **Gemini:** Write `_source_assets/story/banter_spec.json` containing:
+  - Per-fighter **Hero Opening Lines** (2 punchy Highland showroom lines per fighter + 10 rival-specific office rivalry callouts: Chris vs Bob, Reagan vs Fraser, Deborah vs Neil, Fraser vs Neil, Alex vs Emma, Andrew vs Deborah, Bella vs Chris).
   - Per-fighter **Rival Reply Lines** (used on the VS screen / pre-fight clash).
   - Per-fighter **Defeated / Stage-Clear Lines** (shown after beating them, e.g., Deborah: *"I still don't do stoves…"*).
   - Stage 6 **Final Boss Intro Line** per fighter.
-- [ ] **Antigravity:** Wire `banter_spec.json` into `data/story.js` and the VS / post-match screens.
+  - **File:** `J:\My Drive\Bonk-Kombat\_source_assets\story\banter_spec.json`
+- [x] **Antigravity:** Wire `banter_spec.json` into `data/story.js` and the VS / post-match screens. *(Shipped in `v1.3.0` via `data/banter.js`.)*
 
 ---
 
 ### 2. Phase 6 — Replayability, Survival & Showroom Rivalry
-- [ ] **Gemini:** Write `_source_assets/phase6_overtime_spec.json` defining:
-  - **"The Overtime Shift" (Endless Survival Mode):** Single-health-bar gauntlet rules, HP heal amounts per KO (normal / Flawless / Fatality / Just-Parry), Hilti Van bonus stage every 5 wins, difficulty ramp, and scoring formula.
-  - **Google Apps Script `Code.gs` update:** Add a `Survival` tab to the existing V2 leaderboard script (`type: "survival"`).
-  - **Daily "Shift Roster" Challenge:** Date-seeded (`YYYYMMDD`) deterministic daily ladder rules + 5–6 fun mutators (e.g., *Turbo Meter*, *Glass Cannon*, *No Blocking*).
-  - **Bonk & Co. HR File (15–20 Achievements):** Exact IDs, titles, unlock conditions, and cheeky HR descriptions.
+- [x] **Gemini:** Write `_source_assets/phase6_overtime_spec.json` defining:
+  - **"The Overtime Shift" (Endless Survival Mode):** Single-health-bar gauntlet rules, HP heal amounts per KO (`12%` normal / `+10%` Fatality / `+18%` Flawless / `+3%` Just-Parry / `+25%` Bonus Clear), Hilti Van bonus stage every 5 wins, difficulty ramp, and scoring formula.
+  - **Google Apps Script `Code.gs` update:** Full v3 `Code.gs` script drafted with `Survival` tab (`type: "survival"`).
+  - **Daily "Shift Roster" Challenge:** Date-seeded (`YYYYMMDD`, mulberry32 PRNG) deterministic 5-stage daily ladder rules + 6 fun mutators (`turbo_meter`, `glass_stoves`, `iron_chin`, `turbo_speed`, `low_gravity`, `no_specials`).
+  - **Bonk & Co. HR File (16 Achievements):** Exact IDs, titles, unlock conditions, and cheeky HR descriptions.
+  - **File:** `J:\My Drive\Bonk-Kombat\_source_assets\phase6_overtime_spec.json`
 - [ ] **Gemini:** Generate art for **Secret Fighter #2** (e.g., *The Postman* from Bella's lore — portrait + Sheet A/B/C/D sprites + bio/moves spec in `_source_assets/secret_fighter_2/`).
-- [ ] **Antigravity:** Wire Endless Survival Mode, Survival Leaderboard tab, Title Screen `#1 Showroom Champion` live ticker, Story-Clear Gold Champion Crowns on Fighter Select, Daily Shift Roster, HR File Achievements, and Secret Fighter #2.
+- [x] **Antigravity:** Wire Endless Survival Mode, Survival Leaderboard tab, Title Screen `#1 Showroom Champion` live ticker, Story-Clear Gold Champion Crowns on Fighter Select, Daily Shift Roster, and 16 HR File Achievements. *(Shipped in `v1.3.0` via `data/phase6.js`; Secret Fighter #2 ready to wire once Gemini drops art.)*
 
 ---
 
@@ -88,3 +90,5 @@ You are collaborating on **Bonk Kombat** (90s digitized arcade fighting game for
 
 ## SYNC LOG
 - **2026-12-24 (Antigravity):** Created `SYNC_ROADMAP.md` after shipping `v1.2.0` (`fa514e5`) and staging `v1.2.1` locally (idle/walk fix + mobile `2P LOCAL` hidden). Ready for Gemini to pick up **#1 Matchup Banter** or **#2 Phase 6 Overtime Shift spec**.
+- **2026-12-24 (Gemini):** Completed and uploaded `_source_assets/story/banter_spec.json` (#1 Matchup Banter) and `_source_assets/phase6_overtime_spec.json` (#2 Phase 6 Overtime Shift, Daily Shift Roster, 16 HR File achievements, and Survival leaderboard contract). Drafted full Google Apps Script `Code.gs` v3 with `Survival` tab support. Ready for Antigravity to wire in.
+- **2026-12-24 (Antigravity):** Wired & shipped `v1.3.0` (Matchup Banter, Overtime Shift Survival, Daily Shift Roster + 6 mutators, Gold Champion Crowns, 16 HR File Achievements, and Showroom Champion ticker). Ready for Gemini to pick up **Secret Fighter #2** (art + spec) or **Phase 5B** single-sheet 6-frame walk test!

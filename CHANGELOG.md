@@ -1,5 +1,11 @@
 # BONK KOMBAT — Changelog
 
+## v1.3.0 (2026-12-24) — Matchup Banter & Phase 6: Overtime Shift Survival, Daily Shift Roster, Champion Crowns & HR File
+- **Matchup Banter & Post-Fight One-Liners (`data/banter.js`):** Wired custom office rivalry exchanges, hero openings, rival replies, Stage 6 Final Boss intros on the VS screen, and defeated-rival comebacks in `#post-match-bar`.
+- **The Overtime Shift (Endless Survival Mode):** Added 1-round endless gauntlet (`🔥 OVERTIME SHIFT`) with HP & 50% meter carry-over, KO/Fatality/Flawless/Just-Parry heals, Hilti Van Bonus Stage every 5 wins (`+25%` heal), AI ramp (`novice → boss`), and a dedicated `🔥 OVERTIME` High Scores tab (`type: "survival"`).
+- **Daily Shift Roster (`📅 DAILY SHIFT`):** Deterministic `YYYYMMDD` 5-stage daily ladder with 6 mutators (`TURBO METER`, `GLASS STOVES`, `NO BLOCKING`, `DOUBLE ESPRESSO`, `HIGHLAND GALE`, `POWER CUT`).
+- **Gold Champion Crowns, HR File (16 Achievements) & Showroom Champion Ticker:** Persistent `👑` Story-clear crowns on Fighter Select, live `📋 HR FILE UNLOCKED` toasts + `📋 HR FILE` tab in High Scores, and upgraded Title Screen champion ticker.
+
 ## v1.2.1 (2026-12-24) — Hotfix: Sprite Loop Consistency, Mobile Battle Toggle & Sync Roadmap
 - Restored matched Sheet C `idle_3.webp` for all 12 fighters and kept human walk/idle loops self-contained to matched sheets (eliminating cross-sheet stance, height, and hair/face flicker on Fraser, Reagan, and Bella while keeping all 12 `cmd_pose` signature moves + Bella's all-fours dash sprint).
 - Hid `2P LOCAL` from the Battle Mode toggle on mobile devices (`FG.ENV.isMobile`).

@@ -323,6 +323,9 @@ window.FightGame = window.FightGame || {};
           game.emitSound("cashRegister");
           game.emitEffect("block", this.x, this.y - 180, "#fde047", 12);
           game.spawnCallout("+8% METER!", this.x, this.y - 265, "#4ade80");
+          if (this.slot === 0 && !game.suppressSideEffects && game.callbacks && game.callbacks.onAchievementEvent) {
+            game.callbacks.onAchievementEvent("taunt", {});
+          }
         }
         return;
       }
@@ -677,7 +680,7 @@ window.FightGame = window.FightGame || {};
       }
 
       // Single-button Meter-Driven Special / Super (50% = Special with 1-Hit Armor, 100% = Ultimate with Startup Invincibility!)
-      if (game.phase !== "FINISH_HIM" && input.pressed.special) {
+      if (game.phase !== "FINISH_HIM" && input.pressed.special && !(game.activeMutator && game.activeMutator.disableSpecials)) {
         const sp = this.def.specials.projectile;
         if (this.meter >= 100) {
           this.meter = 0;
@@ -902,15 +905,16 @@ window.FightGame = window.FightGame || {};
       }
 
       // Walk
+      const spdMult = (game.activeMutator && game.activeMutator.speedMult) ? game.activeMutator.speedMult : 1;
       if (input.held.left && !input.held.right) {
         this.state = "walk";
         this.pose = "walk";
-        this.vx = -this.stats.walkSpeed;
+        this.vx = -this.stats.walkSpeed * spdMult;
         this.walkCycle += 0.22;
       } else if (input.held.right && !input.held.left) {
         this.state = "walk";
         this.pose = "walk";
-        this.vx = this.stats.walkSpeed;
+        this.vx = this.stats.walkSpeed * spdMult;
         this.walkCycle += 0.22;
       } else {
         this.state = "idle";
@@ -1076,7 +1080,8 @@ window.FightGame = window.FightGame || {};
       }
 
       // Check block (standing block blocks high/mid/overhead; crouch block blocks low/mid)
-      const isBlocking = this.state === "block" && move.type !== "unblockable";
+      const blockDisabled = !!(game && game.activeMutator && game.activeMutator.disableBlock);
+      const isBlocking = !blockDisabled && this.state === "block" && move.type !== "unblockable";
       const blockWorks =
         isBlocking &&
         !(move.type === "low" && !this._crouchBlock) &&
@@ -1161,7 +1166,8 @@ window.FightGame = window.FightGame || {};
       this.y += this.vy;
 
       if (this.y < this.floorY) {
-        this.vy += this.stats.gravity;
+        const gMult = (game && game.activeMutator && game.activeMutator.gravityMult) ? game.activeMutator.gravityMult : 1;
+        this.vy += this.stats.gravity * gMult;
       } else {
         this.y = this.floorY;
         this.vy = 0;
@@ -1194,6 +1200,9 @@ window.FightGame = window.FightGame || {};
           game.emitEffect("starburst", this.x, this.y - 120, "#fde047", 1);
           game.spawnCallout("WALL BOUNCE!", this.x - wallDir * 72, this.y - 220, "#facc15");
           game.maybeTriggerToasty(0.35);
+          if (this.slot === 1 && !game.suppressSideEffects && game.callbacks && game.callbacks.onAchievementEvent) {
+            game.callbacks.onAchievementEvent("wallBounce", {});
+          }
         }
       }
     }

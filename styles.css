@@ -3588,3 +3588,44 @@ body.is-mobile .title-util-btn {
   padding-top: calc(0.8 * var(--u));
 }
 #story-screen .status-hint { text-shadow: 0 1px 4px #000; }
+
+/* Phase 6 & Banter UI polish */
+.post-match-defeated-line {
+  font-size: calc(1.55 * var(--u));
+  color: #fca5a5;
+  font-style: italic;
+  margin-top: calc(0.25 * var(--u));
+  opacity: 0.92;
+}
+.post-match-defeated-line:empty { display: none; }
+.portrait-crown {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font-size: calc(1.85 * var(--u));
+  line-height: 1;
+  filter: drop-shadow(0 1px 3px rgba(0,0,0,0.9));
+  z-index: 4;
+  pointer-events: none;
+}
+.hr-toast {
+  position: absolute;
+  top: calc(11 * var(--u));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  background: linear-gradient(135deg, rgba(20, 22, 32, 0.96), rgba(40, 28, 10, 0.96));
+  border: 2px solid var(--gold);
+  color: #fef08a;
+  padding: calc(0.9 * var(--u)) calc(2.2 * var(--u));
+  font-size: calc(1.7 * var(--u));
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-align: center;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+}
+.hr-toast.hidden { display: none; }
+.hr-row-unlocked td { color: #fef08a; }
+.hr-row-locked td { color: #6b7280; }
+.scores-tabs { flex-wrap: wrap; }
