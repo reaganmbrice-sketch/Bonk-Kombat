@@ -537,7 +537,7 @@ window.FightGame = window.FightGame || {};
     }
 
     _hitHoover(h, p1, move) {
-      const isUppercut = move === FG.DATA.MOVES.uppercut || move.launchY <= -14;
+      const isUppercut = move?.baseKey === "uppercut" || move.launchY <= -14;
       const isHeavy = !!(move.heavy || move.knockdown || move.launchY || move.isSuper);
       const dmg = Math.max(8, Math.round((move.damage || 10) * (isHeavy ? 1.35 : 1.0)));
       const dir = p1.facing;

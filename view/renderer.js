@@ -1157,22 +1157,19 @@ window.FightGame = window.FightGame || {};
       }
 
       if (f.state === "idle") {
-        // Time-based 2-pose Sheet C bounce (identical smooth pace on 60Hz mobile & 144Hz desktop!)
+        // Phase 5: Crisp 4-frame stepped arcade idle (MK2/MK3 cadence, zero crossfade blur!)
+        if (has("idle_2") && has("idle_3") && has("idle_4")) {
+          const stepMs = f.battleWear > 0.5 ? 115 : 145; // ~7–8.5 fps crisp breathing stance
+          const seq = ["idle", "idle_2", "idle_3", "idle_4"];
+          const idx = Math.floor((performance.now() + f.slot * 290) / stepMs) % seq.length;
+          const key = seq[idx];
+          return { img: has(key) || this.assets.getFighterPose(id, "idle"), key };
+        }
         if (has("idle_2") && has("idle_3")) {
-          const cycleMs = f.battleWear > 0.5 ? 740 : 900; // ~0.9s natural MK breathing rhythm
+          const cycleMs = f.battleWear > 0.5 ? 740 : 900;
           const ph = (performance.now() + f.slot * 310) % cycleMs;
-          const half = cycleMs * 0.5;
-          const key = ph < half ? "idle_2" : "idle_3";
-          const nextKey = ph < half ? "idle_3" : "idle_2";
-          const blendMs = 95; // crisp ~95ms ease-in cross-fade
-          const distToFlip = ph < half ? half - ph : cycleMs - ph;
-          const blendAlpha = distToFlip <= blendMs ? 1 - distToFlip / blendMs : 0;
-          return {
-            img: has(key),
-            key,
-            blendImg: blendAlpha > 0 ? has(nextKey) : null,
-            blendAlpha
-          };
+          const key = ph < cycleMs * 0.5 ? "idle_2" : "idle_3";
+          return { img: has(key), key };
         }
         return { img: this.assets.getFighterPose(id, "idle"), key: "idle" };
       }
@@ -1182,8 +1179,12 @@ window.FightGame = window.FightGame || {};
       }
 
       if (f.state === "walk") {
-        const seq = ["walk_1", "walk_2", "walk_3", "walk_2"];
-        const key = seq[Math.floor(f.walkCycle * 0.45) % seq.length];
+        // Phase 5: True 6-frame opposite-leg walk cycle (falls back to 4-step while loading)
+        const hasFullWalk = has("walk_4") && has("walk_5") && has("walk_6");
+        const seq = hasFullWalk
+          ? ["walk_1", "walk_2", "walk_3", "walk_4", "walk_5", "walk_6"]
+          : ["walk_1", "walk_2", "walk_3", "walk_2"];
+        const key = seq[Math.floor(f.walkCycle * (hasFullWalk ? 0.52 : 0.45)) % seq.length];
         if (has(key)) return { img: has(key), key };
         return { img: this.assets.getFighterPose(id, "walk"), key: "walk" };
       }
@@ -1194,16 +1195,36 @@ window.FightGame = window.FightGame || {};
         const p = f.pose;
         const activeEnd = m.startup + m.active + 2; // brief 2-frame hold so impact reads crisply
 
-        // Dedicated Sheet C poses: true crouch punch, true crouch kick, and flying jump kick!
+        // Phase 5: Fighter-specific Sheet E signature pose for Phase 4 Command Normals & Back+Specials
+        const cmdPoseMoves = {
+          chris: ["fwdHP"],
+          reagan: ["fwdHP"],
+          bob: ["fwdHP"],
+          bernie: ["fwdHK"],
+          deborah: ["fwdHP", "backSpecial"],
+          neil: ["fwdHK", "backSpecial"],
+          alex: ["fwdHK"],
+          fraser: ["fwdHK"],
+          olaf: ["backSpecial"],
+          andrew: ["backSpecial"],
+          emma: ["backSpecial"],
+          bella: ["backSpecial"]
+        };
+        const useCmdPose = has("cmd_pose") && m?.baseKey && (cmdPoseMoves[id] || []).includes(m.baseKey);
+
+        // Dedicated Sheet C / E poses: signature cmd_pose, true crouch punch, true crouch kick, flying jump kick!
         let impactKey = p;
         let windupKey = null;
-        if ((m === M.lowPunch || p === "punch_low") && has("crouch_punch")) {
+        if (useCmdPose) {
+          impactKey = "cmd_pose";
+          windupKey = p === "kick_high" ? "kick_chamber" : p === "punch_high" ? "punch_windup" : null;
+        } else if ((m?.baseKey === "lowPunch" || p === "punch_low") && has("crouch_punch")) {
           impactKey = "crouch_punch";
           windupKey = has("crouch") ? "crouch" : null;
-        } else if ((m === M.lowKick || p === "kick_low") && has("crouch_kick")) {
+        } else if ((m?.baseKey === "lowKick" || p === "kick_low") && has("crouch_kick")) {
           impactKey = "crouch_kick";
           windupKey = has("crouch") ? "crouch" : null;
-        } else if ((p === "jump_kick" || m === M.jumpKick || m === M.jumpLowKick) && has("jump_kick")) {
+        } else if ((p === "jump_kick" || m?.baseKey === "jumpKick" || m?.baseKey === "jumpLowKick") && has("jump_kick")) {
           impactKey = "jump_kick";
           windupKey = has("jump") ? "jump" : null;
         } else if (p === "throw" && has("grab")) {
@@ -1332,7 +1353,7 @@ window.FightGame = window.FightGame || {};
         ctx.moveTo(15, -48);
         ctx.lineTo(182, -40);
         ctx.stroke();
-      } else if (m === M.lowPunch) {
+      } else if (m?.baseKey === "lowPunch") {
         // Crisp mid/body-level jab streak
         const grad = ctx.createLinearGradient(35, -210, 165, -210);
         grad.addColorStop(0, "rgba(255,255,255,0)");
@@ -1345,7 +1366,7 @@ window.FightGame = window.FightGame || {};
         ctx.moveTo(40, -212);
         ctx.lineTo(162, -206);
         ctx.stroke();
-      } else if (m === M.lowKick) {
+      } else if (m?.baseKey === "lowKick") {
         // Low shin-height sweeping arc (readable low attack cue!)
         ctx.strokeStyle = "rgba(52, 211, 153, 0.68)";
         ctx.lineWidth = 8;
@@ -1358,7 +1379,7 @@ window.FightGame = window.FightGame || {};
         ctx.beginPath();
         ctx.arc(48, -110, 118, 0.15, 0.76);
         ctx.stroke();
-      } else if (m === M.highKick) {
+      } else if (m?.baseKey === "highKick") {
         // High head-level kick arc
         ctx.strokeStyle = "rgba(96, 165, 250, 0.62)";
         ctx.lineWidth = 8;
@@ -1434,20 +1455,20 @@ window.FightGame = window.FightGame || {};
           const m = f.currentMove;
           const M = FG.DATA.MOVES;
           const hasDedicatedLow = poseKey === "crouch_punch" || poseKey === "crouch_kick" || poseKey === "crouch";
-          if (m === M.lowPunch && !hasDedicatedLow) {
+          if (m?.baseKey === "lowPunch" && !hasDedicatedLow) {
             ctx.translate(8, 12);
             ctx.rotate(0.11);
             ctx.scale(1.03, 0.90);
-          } else if (m === M.highPunch) {
+          } else if (m?.baseKey === "highPunch") {
             ctx.translate(4, -2);
-          } else if (m === M.lowKick && !hasDedicatedLow) {
+          } else if (m?.baseKey === "lowKick" && !hasDedicatedLow) {
             ctx.translate(6, 15);
             ctx.rotate(0.14);
             ctx.scale(1.04, 0.88);
-          } else if (m === M.highKick) {
+          } else if (m?.baseKey === "highKick") {
             ctx.translate(-4, -3);
             ctx.rotate(-0.06);
-          } else if ((m === M.jumpLowKick || m.flair === "meteorSlam") && poseKey !== "jump_kick") {
+          } else if ((m?.baseKey === "jumpLowKick" || m.flair === "meteorSlam") && poseKey !== "jump_kick") {
             ctx.rotate(m.flair === "meteorSlam" ? 0.42 : 0.32);
           } else if (m.flair === "meteorSlam") {
             ctx.rotate(0.24);
@@ -1475,7 +1496,7 @@ window.FightGame = window.FightGame || {};
         } else if (f.state === "attack" && f.currentMove) {
           const m = f.currentMove;
           const M = FG.DATA.MOVES;
-          if (m.dashStyle || m.flair === "dashSlide" || m === M.highPunch || m === M.uppercut) {
+          if (m.dashStyle || m.flair === "dashSlide" || m?.baseKey === "highPunch" || m?.baseKey === "uppercut") {
             kineticSkew = -0.07;
           }
         }
@@ -1484,7 +1505,7 @@ window.FightGame = window.FightGame || {};
         }
 
         if (f.hitFlash > 0) {
-          ctx.filter = "brightness(2.2) contrast(1.2)";
+          // iOS-safe hit flash: additive white overdraw is drawn right after the sprite (no live ctx.filter)
         } else if (f.ultimateAuraFrames > 0) {
           const auraC = f.ultimateAuraColor || "#facc15";
           const pulse = 1 + Math.sin(this.tick * 0.5) * 0.04;
@@ -1505,7 +1526,8 @@ window.FightGame = window.FightGame || {};
         // Draw anchored to torso/pelvis pivot with real-time Stage Lighting & Energy Spill!
         const defaultAnchors = {
           crouch_punch: 0.36, crouch_kick: 0.32, crouch_block: 0.48, jump_kick: 0.42,
-          grab: 0.36, throw_hoist: 0.45, throw_slam: 0.36, grabbed: 0.5, dizzy: 0.5, parry: 0.44
+          grab: 0.36, throw_hoist: 0.45, throw_slam: 0.36, grabbed: 0.5, dizzy: 0.5, parry: 0.44,
+          cmd_pose: 0.44
         };
         const anchorX = f.def.sprites?.anchors?.[poseKey] ?? defaultAnchors[poseKey] ?? 0.5;
         const wear = f.battleWear || 0;
@@ -1532,6 +1554,14 @@ window.FightGame = window.FightGame || {};
           ctx.restore();
         } else {
           ctx.drawImage(litImg, 0, 0, litImg._litW || litImg.width, litImg._litH || litImg.height, -drawW * anchorX, -drawH + offsetY, drawW, drawH);
+        }
+
+        if (f.hitFlash > 0 && f.ultimateAuraFrames <= 0) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = Math.min(0.8, (f.hitFlash / 7) * 0.8);
+          ctx.drawImage(litImg, 0, 0, litImg._litW || litImg.width, litImg._litH || litImg.height, -drawW * anchorX, -drawH + offsetY, drawW, drawH);
+          ctx.restore();
         }
 
         // Occasional sweat/exhaustion mist when heavily battered (Tier 3)
@@ -2913,9 +2943,13 @@ window.FightGame = window.FightGame || {};
             ctx.globalAlpha = g === 0 ? 0.96 : 0.25 + (3 - g) * 0.14;
             ctx.translate(gx, by);
             ctx.scale(dashDir, 1);
-            if (g > 0) ctx.filter = "sepia(0.8) saturate(3) hue-rotate(15deg) brightness(1.2)";
             ctx.drawImage(bellaPose, -bw / 2, -bh / 2, bw, bh);
-            ctx.filter = "none";
+            if (g > 0) {
+              // warm additive tint instead of live ctx.filter
+              ctx.globalCompositeOperation = "lighter";
+              ctx.globalAlpha *= 0.45;
+              ctx.drawImage(bellaPose, -bw / 2, -bh / 2, bw, bh);
+            }
             ctx.restore();
           }
         }

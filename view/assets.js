@@ -3,7 +3,9 @@ window.FightGame = window.FightGame || {};
 
 (function (FG) {
   const EXTRA_POSES = [
-    "ultimate", "idle_2", "idle_3", "crouch_block", "crouch_punch", "crouch_kick", "jump_kick",
+    "ultimate", "idle_2", "idle_3", "idle_4",
+    "walk_4", "walk_5", "walk_6", "cmd_pose",
+    "crouch_block", "crouch_punch", "crouch_kick", "jump_kick",
     "grab", "throw_hoist", "throw_slam", "grabbed", "dizzy", "parry"
   ];
 
@@ -237,6 +239,15 @@ window.FightGame = window.FightGame || {};
       for (const [key, src] of BONUS_MANIFEST) {
         this.load(key, src);
       }
+    }
+
+    // Story vignettes: strictly on-demand (iOS RAM friendly), one image at a time.
+    loadStoryVignette(key, onDone) {
+      this.load(`story:${key}`, `assets/story/${key}.webp`, onDone);
+    }
+
+    getStoryVignette(key) {
+      return this.images.get(`story:${key}`) || null;
     }
 
     getBonus(name) {

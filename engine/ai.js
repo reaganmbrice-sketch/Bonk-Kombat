@@ -229,11 +229,11 @@ window.FightGame = window.FightGame || {};
           const r = Math.random();
           if (self.flowStep === 0) {
             // Hit 1 -> Hit 2: High/Low mix-up rhythm!
-            if (self.currentMove === FG.DATA.MOVES.lowPunch) {
+            if (self.currentMove?.baseKey === "lowPunch") {
               if (r < 0.45) pressed.lowKick = true;
               else if (r < 0.80) pressed.punch = true;
               else pressed.kick = true;
-            } else if (self.currentMove === FG.DATA.MOVES.lowKick) {
+            } else if (self.currentMove?.baseKey === "lowKick") {
               if (r < 0.45) pressed.punch = true;
               else if (r < 0.80) pressed.lowPunch = true;
               else pressed.kick = true;

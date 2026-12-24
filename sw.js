@@ -1,11 +1,12 @@
 // Bonk Kombat PWA Service Worker (Split Strategy: Cache-First Assets, Network-First Code)
-const CACHE_NAME = "bonk-kombat-v1.1.15";
+const CACHE_NAME = "bonk-kombat-v1.2.0";
 
 const CORE_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
-  "./manifest.json"
+  "./manifest.json",
+  "./manual.html"
 ];
 
 self.addEventListener("install", (event) => {

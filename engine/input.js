@@ -239,11 +239,20 @@ window.FightGame = window.FightGame || {};
       return CONTROL_SCHEMES[this.activeScheme] || CONTROL_SCHEMES.keyboard;
     }
 
-    detectGamepadActivity() {
+    getConnectedGamepads() {
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-      for (let i = 0; i < 2; i++) {
+      const connected = [];
+      for (let i = 0; i < pads.length; i++) {
         const pad = pads[i];
-        if (!pad || !pad.connected) continue;
+        if (pad && pad.connected) connected.push(pad);
+      }
+      return connected;
+    }
+
+    detectGamepadActivity() {
+      const activePads = this.getConnectedGamepads();
+      for (let i = 0; i < Math.min(2, activePads.length); i++) {
+        const pad = activePads[i];
         const stickMoved = Math.abs(pad.axes[0] || 0) > 0.45 || Math.abs(pad.axes[1] || 0) > 0.45;
         const btnPressed = pad.buttons.some((b) => b && b.pressed);
         if (stickMoved || btnPressed) {
@@ -275,8 +284,9 @@ window.FightGame = window.FightGame || {};
       }
 
       // Gamepad support (Xbox & PlayStation standard mapping — Left Stick + D-Pad active simultaneously!)
-      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-      const pad = pads[playerIndex];
+      // Compact connected pads so a single controller at hardware idx=1/2/3 still maps to P1!
+      const activePads = this.getConnectedGamepads();
+      const pad = activePads[playerIndex];
       if (pad && pad.connected) {
         const axX = pad.axes[0] || 0;
         const axY = pad.axes[1] || 0;

@@ -1759,6 +1759,30 @@ window.FightGame = window.FightGame || {};
     $("story-p1-name").textContent = hero.name;
     $("story-p2-name").textContent = opp.name;
 
+    // Painted intro page (once per run, Stage 1 only) vs per-stage interaction card with arena backdrop
+    const VG = (FG.DATA && FG.DATA.STORY_VIGNETTES) || { intros: {}, stages: {} };
+    const introV = VG.intros[hero.id];
+    const introMode = storyStep === 0 && !story.introSeen && !!introV;
+    const scr = $("story-screen");
+    scr.classList.toggle("story-intro-mode", introMode);
+    $("story-intro-panel").classList.toggle("hidden", !introMode);
+    if (introMode) {
+      $("story-intro-title").textContent = introV.title;
+      $("story-intro-caption").textContent = introV.caption;
+    }
+    const vKey = introMode ? `story_intro_${hero.id}` : `story_stage_${st.stageId}`;
+    const vImg = $("story-vignette");
+    if (vImg) {
+      vImg.classList.add("hidden");
+      vImg.dataset.key = vKey;
+      assets.loadStoryVignette(vKey, () => {
+        const im = assets.getStoryVignette(vKey);
+        if (im && vImg.dataset.key === vKey) {
+          vImg.src = im.src;
+          vImg.classList.remove("hidden");
+        }
+      });
+    }
     $("story-headline").textContent = st.headline;
     $("story-location").textContent = `ARENA: ${stageDef.name} (${st.difficulty.toUpperCase()} AI)`;
     $("story-blurb").textContent = st.blurb;
@@ -1774,6 +1798,11 @@ window.FightGame = window.FightGame || {};
   function startStoryFight() {
     const hero = FG.DATA.FIGHTERS[selectedP1];
     if (!activeStory) activeStory = FG.buildStoryRun(hero.id);
+    if (storyStep === 0 && !activeStory.introSeen && FG.DATA.STORY_VIGNETTES && FG.DATA.STORY_VIGNETTES.intros[hero.id]) {
+      activeStory.introSeen = true; // painted intro shows once, then the Stage 1 interaction card
+      renderStoryCard();
+      return;
+    }
     const st = activeStory.stages[storyStep];
     const oppIdx = FG.DATA.FIGHTERS.findIndex((f) => f.id === st.opponentId);
     const stgIdx = FG.DATA.STAGES.findIndex((s) => s.id === st.stageId);
@@ -2482,15 +2511,21 @@ window.FightGame = window.FightGame || {};
     { left: false, right: false, up: false, down: false, confirm: false, back: false, start: false }
   ];
 
+  // Diagnostics: record controller connect/disconnect so F9 logs show whether the browser sees the pad.
+  window.addEventListener("gamepadconnected", (e) => {
+    if (FG.Diag) FG.Diag.log("INPUT", `GAMEPAD CONNECTED idx=${e.gamepad.index} id="${e.gamepad.id}" mapping="${e.gamepad.mapping}" buttons=${e.gamepad.buttons.length} axes=${e.gamepad.axes.length}`);
+  });
+  window.addEventListener("gamepaddisconnected", (e) => {
+    if (FG.Diag) FG.Diag.log("INPUT", `GAMEPAD DISCONNECTED idx=${e.gamepad.index} id="${e.gamepad.id}"`);
+  });
+
   function pollGamepadsForMenus() {
     input.detectGamepadActivity();
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    let connectedCount = 0;
+    const activePads = input.getConnectedGamepads();
+    const connectedCount = activePads.length;
 
-    for (let i = 0; i < 2; i++) {
-      const pad = pads[i];
-      if (!pad || !pad.connected) continue;
-      connectedCount++;
+    for (let i = 0; i < Math.min(2, activePads.length); i++) {
+      const pad = activePads[i];
 
       const axX = pad.axes[0] || 0;
       const axY = pad.axes[1] || 0;

@@ -497,3 +497,6 @@ window.FightGame.DATA.SIGNATURE_DASH = {
     hitbox: { x: 26, y: -220, w: 162, h: 120 }
   }
 };
+
+// Stable identity key so per-fighter merged moves (Phase 4 overrides) still compare equal to the base move.
+Object.keys(window.FightGame.DATA.MOVES).forEach((k) => { if (window.FightGame.DATA.MOVES[k] && typeof window.FightGame.DATA.MOVES[k] === 'object') window.FightGame.DATA.MOVES[k].baseKey = k; });

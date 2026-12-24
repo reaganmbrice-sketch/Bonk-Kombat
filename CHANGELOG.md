@@ -1,5 +1,25 @@
 # BONK KOMBAT — Changelog
 
+## v1.2.0 (2026-12-24) — Phases 4, 5, 7 & 8: Fighter Archetypes, Sheet E Animation Upgrade, 1994 Manual & Story Vignettes
+### Phase 4 — Fighter Archetypes, Passives & Command Normals
+- Added `data/fighter_archetypes.js` giving all 12 fighters unique archetypes, deterministic passives, per-fighter `moveOverrides`, reclaimed `Fwd + HP` / `Fwd + HK` Command Normals, `Fwd + Special` (25% Dash Special), and `Back + Special` (25% Utility Special).
+- Persisted all new deterministic fighter fields (`airJumpsUsed`, `backSpecialCooldown`, `burnDotFrames`, `burnDotTick`, `parryBonusWindow`) in `saveState()`/`loadState()` for 100% Online 2P GGPO rollback safety (0 desyncs verified across all 12 fighters).
+- Replaced the final 2 live `ctx.filter` calls in `view/renderer.js` (`hitFlash` and Bella's Zoomie ghosts) with iOS/Tesla-safe additive draws.
+
+### Phase 5 — Sheet E Animation Upgrade
+- Sliced and normalized **72 new Sheet E transparent WebP sprites** (`walk_4`, `walk_5`, `walk_6`, `idle_3`, `idle_4`, `cmd_pose`) across all 12 fighters (loaded strictly on demand per active fighter to keep mobile/iOS RAM low).
+- Upgraded fighter movement to a smooth **6-frame opposite-leg walk cycle**, replaced the 2-frame crossfade idle with a **4-frame stepped arcade stance**, and wired `cmd_pose` onto each fighter's signature Phase 4 move.
+
+### Phase 7 — Official 1994 Instruction Booklet (`manual.html`)
+- Added the 16-page print-ready retro manual (`manual.html`) with 5 optimized art assets in `assets/manual/`, live Phase 4 fighter cards, fixed Bella unlock key (`bonk_kombat_unlock_bella`), fixed Page 12 arena card spacing, a Title Screen `📖 MANUAL` button, and offline Service Worker caching.
+
+### Phase 8 — Story Mode Illustrated Vignettes
+- Converted 18 painted illustrations (12 fighter intros + 6 arena scenes) to `800×450` WebP in `assets/story/` loaded strictly on demand.
+- Upgraded Story Mode flow: Fighter Select → full-screen Painted Chapter Intro (once per run) → Per-Stage Interaction Card over each stage's painted arena backdrop.
+
+### Controller & Quality-of-Life Fixes
+- Compacted connected gamepads in `InputManager.getConnectedGamepads()` so single controllers assigned to Windows hardware slot `idx=1/2/3` always map to Player 1 in menus and combat, plus added gamepad connect/disconnect logging to `F9` diagnostics.
+
 ## v1.1.0 (2026-12-22) — Phase 3: Fast Loading, Canvas Motion Juice, 8-Way Hybrid Pad & Mobile PWA
 ### Fast Character Select Loading & Asset Optimization
 - **WebP Fighter Sprite Conversion:** Batch-converted all 372 fighter combat sprites (`assets/fighters/*/*.png`) to high-quality transparent `.webp`, cutting payload size by **78.6%** (`40.75 MB` → `8.73 MB`).

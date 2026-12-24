@@ -1428,6 +1428,43 @@ window.FightGame = window.FightGame || {};
       }
     }
 
+    // Phase 4 passives that trigger on hit (deterministic; no RNG).
+    _applyArchetypeHit(attacker, defender, move, res, isCounterHit) {
+      const P = attacker.def.passive;
+      const id = P && P.id;
+      const p = (P && P.params) || {};
+      const hx = defender.x;
+      const hy = defender.y - 170;
+      if (res.blocked || res.parried) {
+        if (id === "forkliftTorque" && move.heavy && res.blocked) {
+          defender.health = Math.max(1, defender.health - Math.max(1, Math.round((move.chipDamage || 1) * (p.heavyChipMult - 1))));
+        }
+        return;
+      }
+      if (move.appliesBurn || (id === "eggSear" && move.heavy && move.knockdown)) {
+        defender.burnDotFrames = p.burnDurationFrames || 180;
+        defender.burnDotTick = 0;
+        this.emitEffect("block", hx, hy, "#f97316", 12);
+      }
+      if (id === "cadPrecision" && isCounterHit) {
+        const extra = Math.round((res.damage || 0) * (p.counterDamageMult - 1));
+        defender.health = Math.max(0, defender.health - extra);
+        attacker.meter = Math.min(100, attacker.meter + p.counterMeterBonus);
+      }
+      if (id === "salesMomentum" && (move.baseKey === "rhythmOneTwo" || move.baseKey === "rhythmMixup" || move.baseKey === "rhythmRoundhouse" || move.baseKey === "comboFinisher")) {
+        const extra = Math.round((res.damage || 0) * (p.finisherDamageMult - 1));
+        defender.health = Math.max(0, defender.health - extra);
+        attacker.meter = Math.min(100, attacker.meter + p.finisherMeterBonus);
+      }
+      if (id === "forkliftTorque") {
+        const W = this.stage.stageWidth;
+        if (defender.x < 260 || defender.x > W - 260) defender.vx *= p.cornerKnockbackBonus;
+      }
+      if (id === "slopeMomentum" && move.flair === "diveKick" && !attacker.isGrounded()) {
+        attacker.vy = p.diveKickHitBounceVy;
+      }
+    }
+
     _resolveMelee(attacker, defender) {
       const hb = attacker.getActiveHitbox();
       if (!hb) return;
@@ -1437,7 +1474,7 @@ window.FightGame = window.FightGame || {};
       const move = attacker.currentMove;
 
       // Unblockable Throw: whiffs over crouching (non-blocking) opponents for duck-punish Uppercuts!
-      if (move === FG.DATA.MOVES.throwMove || move.pose === "throw") {
+      if (move?.baseKey === "throwMove" || move.pose === "throw") {
         if (defender.isCrouching() && defender.state !== "block" && defender.state !== "blockstun") {
           attacker.moveHasHit = true;
           this.spawnCallout("DUCKED!", defender.x, defender.y - 230, "#67e8f9");
@@ -1483,12 +1520,15 @@ window.FightGame = window.FightGame || {};
         !!defender.currentMove &&
         defender.stateFrame < defender.currentMove.startup;
       const isAntiAir =
-        move === FG.DATA.MOVES.uppercut && attacker.isGrounded() && !defender.isGrounded();
+        move?.baseKey === "uppercut" && attacker.isGrounded() && !defender.isGrounded();
 
       const comboScale = Math.max(0.5, 1 - attacker.comboCount * 0.1);
       const counterScale = isCounterHit ? 1.2 : 1.0;
-      const res = defender.receiveHit(move, attacker.facing, attacker.stats.damageScale * comboScale * counterScale, this);
+      const parryScale = attacker.parryBonusWindow > 0 && attacker.def.passive ? attacker.def.passive.params.postParryDmgBuff || 1 : 1;
+      const res = defender.receiveHit(move, attacker.facing, attacker.stats.damageScale * comboScale * counterScale * parryScale, this);
       if (!res.hit) return;
+      if (parryScale !== 1 && !res.blocked && !res.parried) attacker.parryBonusWindow = 0;
+      this._applyArchetypeHit(attacker, defender, move, res, isCounterHit);
 
       const hitX = (Math.max(hb.x, hurt.x) + Math.min(hb.x + hb.w, hurt.x + hurt.w)) * 0.5;
       const hitY = (Math.max(hb.y, hurt.y) + Math.min(hb.y + hb.h, hurt.y + hurt.h)) * 0.5;
@@ -1559,7 +1599,7 @@ window.FightGame = window.FightGame || {};
         } else if (this._rand() < 0.75) {
           this.emitVoice(defender, "hit");
         }
-        if (move === FG.DATA.MOVES.uppercut || attacker.comboCount >= 3) {
+        if (move?.baseKey === "uppercut" || attacker.comboCount >= 3) {
           this.maybeTriggerToasty(0.3);
         }
         if (move.type === "unblockable") {
