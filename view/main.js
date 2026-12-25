@@ -1123,7 +1123,7 @@ window.FightGame = window.FightGame || {};
     { mode: "SURVIVAL", diff: "novice", label: "🔥 OVERTIME SHIFT" },
     { mode: "DAILY", diff: "easy", label: "📅 DAILY SHIFT" },
     ...(!IS_MOBILE_BATTLE ? [{ mode: "2P", diff: "medium", label: "2P LOCAL" }] : []),
-    ...(!IS_MOBILE_BATTLE ? [{ mode: "PARTY", diff: "medium", label: "🎉 PARTY TV" }] : []),
+    { mode: "PARTY", diff: "medium", label: "🎉 PARTY TV" },
     { mode: "ONLINE", diff: "medium", label: "🌐 ONLINE 2P" }
   ];
   let battleOptIdx = 1; // Default: 1P · MEDIUM
