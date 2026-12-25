@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#07080b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>BONK KOMBAT — Party Controller</title>
+  <style>
+    :root {
+      --bg: #07080c;
+      --panel: #121520;
+      --gold: #eab308;
+      --crimson: #dc2626;
+      --green: #22c55e;
+      --cyan: #38bdf8;
+      --text: #f8fafc;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: radial-gradient(circle at 50% 0%, #2a0a0d, var(--bg) 68%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow: hidden;
+      touch-action: none;
+    }
+    .hidden { display: none !important; }
+    .screen {
+      position: fixed; inset: 0;
+      display: flex; flex-direction: column;
+      padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .brand-head { text-align: center; margin-bottom: 14px; }
+    .brand-head h1 { margin: 0; font-size: 24px; letter-spacing: 0.14em; color: #fef08a; text-shadow: 0 0 14px rgba(220,38,38,0.8); }
+    .brand-head p { margin: 4px 0 0; font-size: 13px; color: #94a3b8; }
+
+    /* Join View */
+    .join-card {
+      margin: auto; width: 100%; max-width: 380px;
+      background: rgba(18, 21, 32, 0.94);
+      border: 2px solid var(--gold);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex; flex-direction: column; gap: 12px;
+      box-shadow: 0 12px 36px rgba(0,0,0,0.7);
+    }
+    .join-card label { font-size: 12px; font-weight: 800; color: #cbd5e1; letter-spacing: 0.12em; }
+    .join-card input {
+      width: 100%; padding: 13px 14px; font-size: 18px; font-weight: 800;
+      text-transform: uppercase; letter-spacing: 0.14em; text-align: center;
+      background: #090b10; color: #fef08a; border: 2px solid #334155; border-radius: 10px;
+      user-select: text; -webkit-user-select: text;
+    }
+    .join-card input:focus { outline: none; border-color: var(--gold); }
+    .btn {
+      border: 0; border-radius: 10px; padding: 14px 16px;
+      font-size: 16px; font-weight: 900; letter-spacing: 0.1em;
+      cursor: pointer; text-transform: uppercase;
+    }
+    .btn-gold { background: linear-gradient(180deg, #facc15, #ca8a04); color: #090b10; }
+    .btn-green { background: linear-gradient(180deg, #4ade80, #16a34a); color: #052e16; }
+    .btn-red { background: linear-gradient(180deg, #ef4444, #991b1b); color: #fff; }
+    .btn-ghost { background: rgba(30,41,59,0.9); color: #e2e8f0; border: 1px solid #475569; padding: 10px 12px; font-size: 13px; }
+    .status-msg { text-align: center; font-size: 13px; color: #93c5fd; min-height: 18px; }
+    .status-msg.err { color: #f87171; }
+
+    /* Top bar & VIP controls */
+    .top-strip {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: rgba(12,15,24,0.92); border-bottom: 1px solid rgba(255,255,255,0.12);
+      padding: 8px 10px; border-radius: 10px; margin-bottom: 10px; flex-shrink: 0;
+    }
+    .role-pill { font-size: 13px; font-weight: 900; color: #fef08a; letter-spacing: 0.08em; }
+    .pint-pill { font-size: 12px; font-weight: 800; color: #4ade80; }
+    .vip-bar {
+      display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
+      background: rgba(234,179,8,0.14); border: 1px solid var(--gold);
+      border-radius: 10px; padding: 8px; margin-bottom: 10px; flex-shrink: 0;
+    }
+    .vip-bar .btn-ghost { padding: 8px 10px; font-size: 12px; }
+
+    /* Active Fighter Pick View */
+    .pick-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+      margin-bottom: 12px; flex: 1; align-content: start;
+    }
+    .pick-tile {
+      position: relative; aspect-ratio: 1; padding: 0; border-radius: 10px; overflow: hidden;
+      border: 2px solid #334155; background: #0f172a; cursor: pointer;
+    }
+    .pick-tile.selected { border-color: #facc15; box-shadow: 0 0 14px rgba(250,204,21,0.7); transform: scale(1.03); }
+    .pick-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .pick-tile span {
+      position: absolute; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.75); color: #fff; font-size: 10px; font-weight: 800;
+      text-align: center; padding: 2px 0;
+    }
+
+    /* Crowd / Spectator View */
+    .crowd-card {
+      background: rgba(18,21,32,0.92); border: 1px solid #334155; border-radius: 12px;
+      padding: 12px; margin-bottom: 10px;
+    }
+    .hud-pair { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
+    .hp-track { height: 14px; background: #1e293b; border-radius: 7px; overflow: hidden; border: 1px solid #475569; margin-top: 4px; }
+    .hp-fill { height: 100%; background: linear-gradient(90deg, #dc2626, #facc15); transition: width 0.18s linear; }
+    .hp-name { font-size: 12px; font-weight: 900; color: #fef08a; }
+    .timer-box { font-size: 20px; font-weight: 900; color: #f8fafc; text-align: center; min-width: 36px; }
+    .react-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .react-btn {
+      padding: 14px 8px; border-radius: 10px; border: 1px solid #475569;
+      background: #1e293b; color: #fff; font-size: 15px; font-weight: 900; cursor: pointer;
+    }
+    .react-btn:active { transform: scale(0.95); background: #334155; }
+    .poll-box {
+      background: rgba(220,38,38,0.16); border: 2px solid #facc15; border-radius: 12px;
+      padding: 12px; margin-bottom: 10px; text-align: center;
+    }
+    .poll-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+
+    /* Gamepad Controller View (Full-screen landscape/portrait touch pad) */
+    #view-pad {
+      padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      overflow: hidden;
+      justify-content: space-between;
+    }
+    .pad-header {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 13px; font-weight: 900; color: #fef08a;
+      background: rgba(15,23,42,0.85); padding: 6px 12px; border-radius: 8px;
+    }
+    .pad-body {
+      flex: 1; display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 8px 4px;
+    }
+    .dpad-zone {
+      position: relative; width: 176px; height: 176px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(30,41,59,0.85), rgba(10,12,20,0.95));
+      border: 3px solid rgba(250,204,21,0.55);
+      flex-shrink: 0;
+    }
+    .dpad-knob {
+      position: absolute; left: 50%; top: 50%; width: 64px; height: 64px;
+      margin: -32px 0 0 -32px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #fef08a, #ca8a04);
+      border: 2px solid #fff; box-shadow: 0 4px 16px rgba(0,0,0,0.7);
+      pointer-events: none;
+    }
+    .dpad-arrow {
+      position: absolute; font-size: 16px; color: rgba(255,255,255,0.55); font-weight: 900; pointer-events: none;
+    }
+    .dpad-arrow.u { top: 8px; left: 50%; transform: translateX(-50%); }
+    .dpad-arrow.d { bottom: 8px; left: 50%; transform: translateX(-50%); }
+    .dpad-arrow.l { left: 10px; top: 50%; transform: translateY(-50%); }
+    .dpad-arrow.r { right: 10px; top: 50%; transform: translateY(-50%); }
+
+    .btn-cluster {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      width: 230px; max-width: 54vw;
+    }
+    .pad-btn {
+      height: 58px; border-radius: 12px; border: 2px solid rgba(255,255,255,0.25);
+      background: rgba(30,41,59,0.92); color: #fff; font-size: 14px; font-weight: 900;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+    }
+    .pad-btn.active { transform: scale(0.93); filter: brightness(1.3); border-color: #fef08a; }
+    .pad-btn.hp { background: linear-gradient(180deg, #dc2626, #7f1d1d); }
+    .pad-btn.hk { background: linear-gradient(180deg, #ea580c, #7c2d12); }
+    .pad-btn.lp { background: linear-gradient(180deg, #2563eb, #1e3a8a); }
+    .pad-btn.lk { background: linear-gradient(180deg, #0891b2, #164e63); }
+    .pad-btn.blk { background: linear-gradient(180deg, #475569, #1e293b); }
+    .pad-btn.sp { background: linear-gradient(180deg, #eab308, #854d0e); color: #090b10; grid-column: span 2; }
+    .pad-btn.thr { background: linear-gradient(180deg, #9333ea, #581c87); }
+  </style>
+</head>
+<body>
+  <!-- 1. JOIN VIEW -->
+  <div id="view-join" class="screen">
+    <div class="brand-head">
+      <h1>🔥 BONK KOMBAT</h1>
+      <p>PARTY TV CONTROLLER &amp; CROWD</p>
+    </div>
+    <div class="join-card">
+      <label for="inp-room">ROOM CODE (ON TV)</label>
+      <input id="inp-room" type="text" maxlength="4" placeholder="ABCD" autocomplete="off" />
+      <label for="inp-name">YOUR NAME</label>
+      <input id="inp-name" type="text" maxlength="12" placeholder="YOUR NAME" autocomplete="name" />
+      <button id="btn-join" class="btn btn-gold" type="button">JOIN LOBBY →</button>
+      <div id="join-status" class="status-msg"></div>
+    </div>
+  </div>
+
+  <!-- 2. FIGHTER PICK VIEW (P1 / P2 IN LOBBY) -->
+  <div id="view-pick" class="screen hidden">
+    <div class="top-strip">
+      <span id="pick-role-pill" class="role-pill">PLAYER 1 · PICK FIGHTER</span>
+      <span id="pick-pint-pill" class="pint-pill">🍺 0 PTS</span>
+    </div>
+    <div id="pick-vip-bar" class="vip-bar hidden">
+      <button type="button" class="btn btn-ghost" data-vip="start">👑 START</button>
+      <button type="button" class="btn btn-ghost" data-vip="skip_afk">⏭ SKIP AFK</button>
+      <button type="button" class="btn btn-ghost" data-vip="toggle_format">🔄 FORMAT</button>
+    </div>
+    <div id="pick-grid" class="pick-grid"></div>
+    <button id="btn-ready" class="btn btn-green" type="button">TAP WHEN READY ✅</button>
+  </div>
+
+  <!-- 3. CONTROLLER VIEW (P1 / P2 DURING FIGHT) -->
+  <div id="view-pad" class="screen hidden">
+    <div class="pad-header">
+      <span id="pad-role-label">P1 · FIGHT!</span>
+      <span id="pad-wake-label">⚡ LIVE</span>
+    </div>
+    <div class="pad-body">
+      <div id="dpad-zone" class="dpad-zone">
+        <span class="dpad-arrow u">▲</span>
+        <span class="dpad-arrow d">▼</span>
+        <span class="dpad-arrow l">◀</span>
+        <span class="dpad-arrow r">▶</span>
+        <div id="dpad-knob" class="dpad-knob"></div>
+      </div>
+      <div class="btn-cluster">
+        <div class="pad-btn hp" data-act="punch">HP</div>
+        <div class="pad-btn hk" data-act="kick">HK</div>
+        <div class="pad-btn blk" data-act="block">BLK</div>
+        <div class="pad-btn lp" data-act="lowPunch">LP</div>
+        <div class="pad-btn lk" data-act="lowKick">LK</div>
+        <div class="pad-btn thr" data-act="throwBtn">THROW</div>
+        <div class="pad-btn sp" data-act="special">⚡ SPECIAL</div>
+        <div class="pad-btn blk" data-act="taunt">TAUNT</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. CROWD / SPECTATOR VIEW (IN QUEUE) -->
+  <div id="view-crowd" class="screen hidden">
+    <div class="top-strip">
+      <span id="crowd-role-pill" class="role-pill">IN QUEUE</span>
+      <span id="crowd-pint-pill" class="pint-pill">🍺 0 PTS</span>
+    </div>
+    <div id="crowd-vip-bar" class="vip-bar hidden">
+      <button type="button" class="btn btn-ghost" data-vip="start">👑 START</button>
+      <button type="button" class="btn btn-ghost" data-vip="next">⏭ NEXT MATCH</button>
+      <button type="button" class="btn btn-ghost" data-vip="skip_afk">SKIP AFK</button>
+      <button type="button" class="btn btn-ghost" data-vip="toggle_format">🔄 FORMAT</button>
+    </div>
+
+    <div id="crowd-poll-box" class="poll-box hidden">
+      <div style="font-weight:900;color:#fef08a;font-size:15px;">🍺 WHO WINS? (+100 PINT PTS!)</div>
+      <div class="poll-btns">
+        <button id="btn-vote-p1" type="button" class="btn btn-gold">P1</button>
+        <button id="btn-vote-p2" type="button" class="btn btn-red">P2</button>
+      </div>
+    </div>
+
+    <div class="crowd-card">
+      <div class="hud-pair">
+        <div>
+          <div id="c-p1-name" class="hp-name">PLAYER 1</div>
+          <div class="hp-track"><div id="c-p1-hp" class="hp-fill" style="width:100%"></div></div>
+        </div>
+        <div id="c-timer" class="timer-box">99</div>
+        <div style="text-align:right;">
+          <div id="c-p2-name" class="hp-name">PLAYER 2</div>
+          <div class="hp-track"><div id="c-p2-hp" class="hp-fill" style="width:100%"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="crowd-card">
+      <div style="font-size:12px;font-weight:800;color:#94a3b8;margin-bottom:8px;letter-spacing:0.1em;">SEND REACTIONS TO TV</div>
+      <div class="react-grid">
+        <button type="button" class="react-btn" data-react="hype">🔥 HYPE</button>
+        <button type="button" class="react-btn" data-react="bonk">😂 BONK!</button>
+        <button type="button" class="react-btn" data-react="boo">🔨 BOO</button>
+        <button type="button" class="react-btn" data-react="cake">🎂 CAKE?</button>
+      </div>
+      <button id="btn-crowd-bell" type="button" class="btn btn-ghost" style="width:100%;margin-top:8px;">🔔 RING SHOWROOM BELL</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="data/fighters.js"></script>
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+      const ROOM_PREFIX = "bonk-party-";
+      const NAME_KEY = "bonk_party_name";
+      const ICE_SERVERS = [
+        { urls: "stun:stun.l.google.com:19302" },
+        { urls: "stun:stun1.l.google.com:19302" },
+        { urls: "stun:global.stun.twilio.com:3478" }
+      ];
+      const BIT_ACTIONS = [
+        "left", "right", "up", "down", "block",
+        "punch", "kick", "lowPunch", "lowKick",
+        "special", "throwBtn", "interact", "dashBtn", "taunt"
+      ];
+
+      let peer = null;
+      let conn = null;
+      let myPeerId = "";
+      let myName = "";
+      let myRole = "crowd"; // "p1" | "p2" | "crowd"
+      let myFighter = "chris";
+      let myReady = false;
+      let myPints = 0;
+      let isVip = false;
+      let lastLobbyPhase = "lobby";
+      let wakeLock = null;
+
+      // Held input state for controller
+      const held = {};
+      BIT_ACTIONS.forEach((a) => { held[a] = false; });
+      let lastSentMask = -1;
+
+      function packMask() {
+        let m = 0;
+        for (let i = 0; i < BIT_ACTIONS.length; i++) {
+          if (held[BIT_ACTIONS[i]]) m |= 1 << i;
+        }
+        return m;
+      }
+
+      function send(msg) {
+        if (conn && conn.open) {
+          try { conn.send(msg); } catch (_) {}
+        }
+      }
+
+      function sendInputIfChanged(force = false) {
+        if (!conn || !conn.open || (myRole !== "p1" && myRole !== "p2")) return;
+        const mask = packMask();
+        if (force || mask !== lastSentMask) {
+          lastSentMask = mask;
+          send({ type: "input", mask });
+        }
+      }
+
+      setInterval(() => {
+        if (lastLobbyPhase === "fight" && (myRole === "p1" || myRole === "p2")) {
+          sendInputIfChanged(true);
+        }
+      }, 66);
+
+      async function requestWakeLock() {
+        if (!navigator.wakeLock || wakeLock) return;
+        try {
+          wakeLock = await navigator.wakeLock.request("screen");
+          wakeLock.addEventListener("release", () => { wakeLock = null; });
+        } catch (_) {}
+      }
+
+      function showView(id) {
+        ["view-join", "view-pick", "view-pad", "view-crowd"].forEach((v) => {
+          $(v).classList.toggle("hidden", v !== id);
+        });
+      }
+
+      function syncActiveView() {
+        $("pick-vip-bar").classList.toggle("hidden", !isVip);
+        $("crowd-vip-bar").classList.toggle("hidden", !isVip);
+        $("pick-pint-pill").textContent = `🍺 ${myPints} PTS`;
+        $("crowd-pint-pill").textContent = `🍺 ${myPints} PTS`;
+        if (myRole === "p1" || myRole === "p2") {
+          if (lastLobbyPhase === "fight") {
+            $("pad-role-label").textContent = `${myRole.toUpperCase()} · ${myName} · FIGHT!`;
+            showView("view-pad");
+            requestWakeLock();
+          } else {
+            $("pick-role-pill").textContent = `${isVip ? "👑 " : ""}${myRole.toUpperCase()} · PICK FIGHTER`;
+            $("btn-ready").textContent = myReady ? "READY ✅ (TAP TO UNREADY)" : "TAP WHEN READY ✅";
+            $("btn-ready").className = myReady ? "btn btn-gold" : "btn btn-green";
+            showView("view-pick");
+          }
+        } else {
+          showView("view-crowd");
+        }
+      }
+
+      // Build compact fighter pick grid (thumbnails only!)
+      function buildPickGrid() {
+        const fighters = (window.FightGame && window.FightGame.DATA && window.FightGame.DATA.FIGHTERS) || [];
+        const grid = $("pick-grid");
+        grid.innerHTML = "";
+        fighters.forEach((f) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `pick-tile${f.id === myFighter ? " selected" : ""}`;
+          btn.innerHTML = `<img src="${f.portrait}" alt="${f.name}" loading="lazy" /><span>${f.name}</span>`;
+          btn.onclick = () => {
+            myFighter = f.id;
+            grid.querySelectorAll(".pick-tile").forEach((el) => el.classList.remove("selected"));
+            btn.classList.add("selected");
+            send({ type: "pick", fighter: f.id });
+          };
+          grid.appendChild(btn);
+        });
+      }
+
+      // 8-Way Touch D-Pad (Left Thumb)
+      const dpadZone = $("dpad-zone");
+      const dpadKnob = $("dpad-knob");
+      let dpadPtrId = null;
+      function updateDpad(clientX, clientY) {
+        const r = dpadZone.getBoundingClientRect();
+        const cx = r.left + r.width * 0.5;
+        const cy = r.top + r.height * 0.5;
+        const dx = clientX - cx;
+        const dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        const maxR = r.width * 0.34;
+        const clamped = Math.min(dist, maxR);
+        const ang = Math.atan2(dy, dx);
+        const kx = Math.cos(ang) * clamped;
+        const ky = Math.sin(ang) * clamped;
+        dpadKnob.style.transform = `translate(${kx}px, ${ky}px)`;
+
+        held.left = false; held.right = false; held.up = false; held.down = false;
+        if (dist > 14) {
+          const deg = (ang * 180) / Math.PI;
+          if (deg > -58 && deg < 58) held.right = true;
+          if (deg > 122 || deg < -122) held.left = true;
+          if (deg < -32 && deg > -148) held.up = true;
+          if (deg > 32 && deg < 148) held.down = true;
+        }
+        sendInputIfChanged();
+      }
+      function resetDpad() {
+        dpadPtrId = null;
+        dpadKnob.style.transform = "translate(0px, 0px)";
+        held.left = false; held.right = false; held.up = false; held.down = false;
+        sendInputIfChanged();
+      }
+      dpadZone.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        dpadPtrId = e.pointerId;
+        dpadZone.setPointerCapture(e.pointerId);
+        updateDpad(e.clientX, e.clientY);
+      });
+      dpadZone.addEventListener("pointermove", (e) => {
+        if (e.pointerId !== dpadPtrId) return;
+        e.preventDefault();
+        updateDpad(e.clientX, e.clientY);
+      });
+      dpadZone.addEventListener("pointerup", (e) => { if (e.pointerId === dpadPtrId) resetDpad(); });
+      dpadZone.addEventListener("pointercancel", (e) => { if (e.pointerId === dpadPtrId) resetDpad(); });
+
+      // Attack Buttons (Right Thumb — full multi-touch!)
+      document.querySelectorAll(".pad-btn[data-act]").forEach((btn) => {
+        const act = btn.dataset.act;
+        const down = (e) => {
+          e.preventDefault();
+          held[act] = true;
+          btn.classList.add("active");
+          sendInputIfChanged();
+        };
+        const up = (e) => {
+          e.preventDefault();
+          held[act] = false;
+          btn.classList.remove("active");
+          sendInputIfChanged();
+        };
+        btn.addEventListener("pointerdown", down);
+        btn.addEventListener("pointerup", up);
+        btn.addEventListener("pointercancel", up);
+        btn.addEventListener("pointerleave", up);
+      });
+
+      // Ready, VIP, Reactions, Soundboard & Poll buttons
+      $("btn-ready").onclick = () => {
+        myReady = !myReady;
+        send({ type: "ready", ready: myReady });
+        syncActiveView();
+      };
+      document.querySelectorAll("[data-vip]").forEach((b) => {
+        b.onclick = () => send({ type: "vip_cmd", cmd: b.dataset.vip });
+      });
+      document.querySelectorAll("[data-react]").forEach((b) => {
+        b.onclick = () => send({ type: "reaction", kind: b.dataset.react });
+      });
+      $("btn-crowd-bell").onclick = () => send({ type: "soundboard", kind: "bell" });
+      $("btn-vote-p1").onclick = () => { send({ type: "poll_vote", pick: "p1" }); $("crowd-poll-box").classList.add("hidden"); };
+      $("btn-vote-p2").onclick = () => { send({ type: "poll_vote", pick: "p2" }); $("crowd-poll-box").classList.add("hidden"); };
+
+      // Connect to TV Host via PeerJS
+      function setJoinStatus(msg, isErr = false) {
+        const el = $("join-status");
+        el.textContent = msg;
+        el.classList.toggle("err", !!isErr);
+      }
+
+      $("btn-join").onclick = () => {
+        const code = $("inp-room").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+        const name = $("inp-name").value.trim().toUpperCase().slice(0, 12) || "PLAYER";
+        if (code.length < 4) { setJoinStatus("Enter the 4-letter Room Code shown on the TV.", true); return; }
+        myName = name;
+        try { localStorage.setItem(NAME_KEY, myName); } catch (_) {}
+        setJoinStatus(`Connecting to Room ${code}…`);
+        $("btn-join").disabled = true;
+
+        if (peer) { try { peer.destroy(); } catch (_) {} }
+        peer = new Peer({ config: { iceServers: ICE_SERVERS }, debug: 0 });
+        peer.on("open", (id) => {
+          myPeerId = id;
+          conn = peer.connect(ROOM_PREFIX + code, { reliable: true, serialization: "json" });
+          conn.on("open", () => {
+            send({ type: "join", name: myName });
+            buildPickGrid();
+            setJoinStatus("Connected!");
+          });
+          conn.on("data", (msg) => handleHostMsg(msg));
+          conn.on("close", () => {
+            setJoinStatus("Disconnected from TV Host — tap JOIN to reconnect.", true);
+            $("btn-join").disabled = false;
+            showView("view-join");
+          });
+          conn.on("error", () => {
+            setJoinStatus("Connection error — check Room Code & Wi-Fi.", true);
+            $("btn-join").disabled = false;
+          });
+        });
+        peer.on("error", (err) => {
+          setJoinStatus(`Could not reach TV Room ${code} (${err.type || "error"}).`, true);
+          $("btn-join").disabled = false;
+        });
+      };
+
+      function handleHostMsg(msg) {
+        if (!msg || typeof msg !== "object") return;
+        if (msg.type === "role_change") {
+          const prev = myRole;
+          myRole = msg.role;
+          if ((myRole === "p1" || myRole === "p2") && prev === "crowd") {
+            if (navigator.vibrate) navigator.vibrate([140, 70, 140]);
+          }
+          syncActiveView();
+          return;
+        }
+        if (msg.type === "lobby_state") {
+          lastLobbyPhase = msg.phase;
+          isVip = msg.vipPeerId === myPeerId;
+          if (msg.p1 && msg.p1.peerId === myPeerId) {
+            myRole = "p1"; myReady = !!msg.p1.ready; myPints = msg.p1.pintPoints || 0; myFighter = msg.p1.fighterId;
+          } else if (msg.p2 && msg.p2.peerId === myPeerId) {
+            myRole = "p2"; myReady = !!msg.p2.ready; myPints = msg.p2.pintPoints || 0; myFighter = msg.p2.fighterId;
+          } else {
+            myRole = "crowd";
+            const qIdx = (msg.queue || []).findIndex((q) => q.peerId === myPeerId);
+            if (qIdx >= 0) myPints = msg.queue[qIdx].pintPoints || 0;
+            $("crowd-role-pill").textContent =
+              qIdx === 0 ? "🔥 YOU'RE UP NEXT!" : qIdx > 0 ? `IN QUEUE · #${qIdx + 1}` : "CROWD SPECTATOR";
+          }
+          if (msg.p1) $("c-p1-name").textContent = msg.p1.name;
+          if (msg.p2) $("c-p2-name").textContent = msg.p2.name;
+          syncActiveView();
+          return;
+        }
+        if (msg.type === "hud_tick") {
+          $("c-p1-name").textContent = msg.p1Name || "P1";
+          $("c-p2-name").textContent = msg.p2Name || "P2";
+          $("c-p1-hp").style.width = `${msg.p1Hp}%`;
+          $("c-p2-hp").style.width = `${msg.p2Hp}%`;
+          $("c-timer").textContent = String(msg.timer ?? 99).padStart(2, "0");
+          return;
+        }
+        if (msg.type === "poll_open" && myRole === "crowd") {
+          $("btn-vote-p1").textContent = msg.p1Name || "P1";
+          $("btn-vote-p2").textContent = msg.p2Name || "P2";
+          $("crowd-poll-box").classList.remove("hidden");
+          setTimeout(() => $("crowd-poll-box").classList.add("hidden"), msg.durationMs || 5000);
+        }
+      }
+
+      // Pre-fill room code from ?room=XXXX and saved name
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("room")) $("inp-room").value = params.get("room").toUpperCase().slice(0, 4);
+      try {
+        const saved = localStorage.getItem(NAME_KEY);
+        if (saved) $("inp-name").value = saved;
+      } catch (_) {}
+    })();
+  </script>
+</body>
+</html>

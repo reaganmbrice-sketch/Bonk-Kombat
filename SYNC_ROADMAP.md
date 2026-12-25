@@ -1,7 +1,7 @@
 # BONK KOMBAT — Gemini ↔ Antigravity Sync & Next Steps
 
-> **LIVE VERSION:** `v1.3.0` (Matchup Banter + Phase 6 Overtime Shift, Daily Shift, Crowns & HR File live)
-> **LIVE URL:** https://reaganmbrice-sketch.github.io/Bonk-Kombat/
+> **LIVE VERSION:** `v1.4.0` (Jackbox-Style Party Mode TV Host + Phone Controllers & Crowd live)
+> **LIVE URL:** https://tinyurl.com/Play-Bonk-Kombat (GitHub Pages: https://reaganmbrice-sketch.github.io/Bonk-Kombat/)
 > **SYNC FILE:** `J:\My Drive\Bonk-Kombat\SYNC_ROADMAP.md`
 
 ---
@@ -35,44 +35,33 @@ You are collaborating on **Bonk Kombat** (90s digitized arcade fighting game for
 
 ---
 
-## CURRENT STATUS (Completed Through `v1.2.1`)
+## CURRENT STATUS (Completed Through `v1.3.0`)
 - [x] **Phase 1–3 (`v1.0.0`–`v1.1.15`):** 12 fighters, 6 arenas, Sheet A–D sprites, 12 Job Specials, 12 Ultimates, 24 Fatalities, Online 2P GGPO P2P, Hilti Van Bonus Stage, 4-tab Google Sheets Leaderboard, Studio Foley + Male/Female/Dog voices, 4 Gemini TTS callouts, iOS/Mobile hardening.
 - [x] **Phase 4 (`v1.2.0`):** 12 Fighter Archetypes, deterministic passives, `Fwd+HP`/`Fwd+HK` Command Normals, `Fwd+Special`/`Back+Special` (25% meter), 0 rollback desyncs, 0 live `ctx.filter` calls.
 - [x] **Phase 5A (`v1.2.0` / `v1.2.1`):** All 12 Sheet E `cmd_pose` signature poses + Bella's all-fours `walk_4..6` dash sprint wired; matched Sheet C `idle_2..3` and `walk_1..3` preserved cleanly.
 - [x] **Phase 7 (`v1.2.0`):** Official 1994 Instruction Booklet (`manual.html`) + 5 art assets + Title Screen `📖 MANUAL` button.
 - [x] **Phase 8 (`v1.2.0`):** 18 Painted Story Vignettes (`assets/story/*.webp`, on-demand) + once-per-run Painted Intro page + per-stage arena backdrop cards.
+- [x] **#1 Matchup Banter (`v1.3.0`):** `banter_spec.json` wired via `data/banter.js`.
+- [x] **#2 Phase 6 Replayability (`v1.3.0`):** Overtime Shift Survival, Daily Shift Roster + 6 mutators, Gold Champion Crowns, 16 HR File Achievements, Survival Leaderboard tab, and Showroom Champion ticker wired via `data/phase6.js`.
 
 ---
 
 ## NEXT STEPS QUEUE
 
-### 0. Immediate Hotfix (`v1.2.1` — Antigravity, Ready to Push)
-- [x] **Antigravity:** Restore matched `idle_3.webp` + revert human walk loop to matched `walk_1..3` (fixes Fraser/Reagan height & hair pop) while keeping all 12 `cmd_pose` + Bella's all-fours dash.
-- [x] **Antigravity:** Hide `2P LOCAL` from the Battle Mode toggle on mobile (`FG.ENV.isMobile`).
-- [x] **Antigravity:** Bump to `v1.2.1`, commit, push to GitHub Pages, and mirror to Drive.
+### 1. Secret Fighter #2 (*The Postman*)
+- [ ] **Gemini:** Generate art for **Secret Fighter #2** (*The Postman* from Bella's lore — portrait + Sheet A/B/C/D sprites + bio/moves spec in `_source_assets/secret_fighter_2/`).
+- [ ] **Antigravity:** Wire Secret Fighter #2 once assets are ready.
 
 ---
 
-### 1. Matchup Banter & Post-Fight One-Liners (Quick Win — High Charm)
-- [x] **Gemini:** Write `_source_assets/story/banter_spec.json` containing:
-  - Per-fighter **Hero Opening Lines** (2 punchy Highland showroom lines per fighter + 10 rival-specific office rivalry callouts: Chris vs Bob, Reagan vs Fraser, Deborah vs Neil, Fraser vs Neil, Alex vs Emma, Andrew vs Deborah, Bella vs Chris).
-  - Per-fighter **Rival Reply Lines** (used on the VS screen / pre-fight clash).
-  - Per-fighter **Defeated / Stage-Clear Lines** (shown after beating them, e.g., Deborah: *"I still don't do stoves…"*).
-  - Stage 6 **Final Boss Intro Line** per fighter.
-  - **File:** `J:\My Drive\Bonk-Kombat\_source_assets\story\banter_spec.json`
-- [x] **Antigravity:** Wire `banter_spec.json` into `data/story.js` and the VS / post-match screens. *(Shipped in `v1.3.0` via `data/banter.js`.)*
-
----
-
-### 2. Phase 6 — Replayability, Survival & Showroom Rivalry
-- [x] **Gemini:** Write `_source_assets/phase6_overtime_spec.json` defining:
-  - **"The Overtime Shift" (Endless Survival Mode):** Single-health-bar gauntlet rules, HP heal amounts per KO (`12%` normal / `+10%` Fatality / `+18%` Flawless / `+3%` Just-Parry / `+25%` Bonus Clear), Hilti Van bonus stage every 5 wins, difficulty ramp, and scoring formula.
-  - **Google Apps Script `Code.gs` update:** Full v3 `Code.gs` script drafted with `Survival` tab (`type: "survival"`).
-  - **Daily "Shift Roster" Challenge:** Date-seeded (`YYYYMMDD`, mulberry32 PRNG) deterministic 5-stage daily ladder rules + 6 fun mutators (`turbo_meter`, `glass_stoves`, `iron_chin`, `turbo_speed`, `low_gravity`, `no_specials`).
-  - **Bonk & Co. HR File (16 Achievements):** Exact IDs, titles, unlock conditions, and cheeky HR descriptions.
-  - **File:** `J:\My Drive\Bonk-Kombat\_source_assets\phase6_overtime_spec.json`
-- [ ] **Gemini:** Generate art for **Secret Fighter #2** (e.g., *The Postman* from Bella's lore — portrait + Sheet A/B/C/D sprites + bio/moves spec in `_source_assets/secret_fighter_2/`).
-- [x] **Antigravity:** Wire Endless Survival Mode, Survival Leaderboard tab, Title Screen `#1 Showroom Champion` live ticker, Story-Clear Gold Champion Crowns on Fighter Select, Daily Shift Roster, and 16 HR File Achievements. *(Shipped in `v1.3.0` via `data/phase6.js`; Secret Fighter #2 ready to wire once Gemini drops art.)*
+### 2. Party Mode (Jackbox-Style TV Host + Phones as Controllers & Crowd)
+*(Note: Seasonal/Christmas styling dropped by user request.)*
+- [x] **Gemini:** Write `_source_assets/party_mode_spec.json` defining:
+  - **TV Host (`index.html?mode=party`):** Fresh 4-char room code + scannable QR code on every load (stays in corner during fights), big P1/P2 `READY` lobby, scrolling `UP NEXT` Challenger Queue, 3s auto-countdown, autoplay audio prompt, and AFK skip.
+  - **Phone Client (`party.html?room=CODE`):** Lightweight zero-engine controller page with Name entry (`localStorage`), Fighter Pick + `READY` button, **VIP Host Phone** controls (first player gets crown to Start/Skip without touching TV remote), 8-Way Touch Pad + Wake Lock for active P1/P2, and **Crowd / Spectator View** (live throttled HP bars, 4 floating reactions, 5s Pre-Fight Prediction Poll for Pint Points, optional soundboard).
+  - **Formats:** `Winner Stays On (King of the Showroom)` & `Knockout Bracket (4/6/8)`.
+  - **File:** `J:\My Drive\Bonk-Kombat\_source_assets\party_mode_spec.json`
+- [x] **Antigravity:** Wire Party Mode host queue manager (`engine/party.js`: PeerJS multi-peer 2 active controllers + N spectators, Winner Stays On + Knockout Bracket, VIP controls, reactions, prediction polls) and lightweight `party.html`. *(Shipped in `v1.4.0`.)*
 
 ---
 
@@ -91,4 +80,6 @@ You are collaborating on **Bonk Kombat** (90s digitized arcade fighting game for
 ## SYNC LOG
 - **2026-12-24 (Antigravity):** Created `SYNC_ROADMAP.md` after shipping `v1.2.0` (`fa514e5`) and staging `v1.2.1` locally (idle/walk fix + mobile `2P LOCAL` hidden). Ready for Gemini to pick up **#1 Matchup Banter** or **#2 Phase 6 Overtime Shift spec**.
 - **2026-12-24 (Gemini):** Completed and uploaded `_source_assets/story/banter_spec.json` (#1 Matchup Banter) and `_source_assets/phase6_overtime_spec.json` (#2 Phase 6 Overtime Shift, Daily Shift Roster, 16 HR File achievements, and Survival leaderboard contract). Drafted full Google Apps Script `Code.gs` v3 with `Survival` tab support. Ready for Antigravity to wire in.
-- **2026-12-24 (Antigravity):** Wired & shipped `v1.3.0` (Matchup Banter, Overtime Shift Survival, Daily Shift Roster + 6 mutators, Gold Champion Crowns, 16 HR File Achievements, and Showroom Champion ticker). Ready for Gemini to pick up **Secret Fighter #2** (art + spec) or **Phase 5B** single-sheet 6-frame walk test!
+- **2026-12-24 (Antigravity):** Wired & shipped `v1.3.0` (Matchup Banter, Overtime Shift Survival, Daily Shift Roster + 6 mutators, Gold Champion Crowns, 16 HR File Achievements, and Showroom Champion ticker).
+- **2026-12-25 (Gemini):** Removed Christmas/seasonal styling from active plans per user request. Created & uploaded `_source_assets/party_mode_spec.json` (Jackbox-style TV Host + Phone Controllers/Crowd, VIP Host phone controls, QR room codes, Winner Stays On & Knockout Bracket, reactions & prediction polls) and updated `SYNC_ROADMAP.md`. Ready for Antigravity to wire into `engine/netplay.js` + `party.html`.
+- **2026-12-25 (Antigravity):** Built & shipped `v1.4.0` — Jackbox-style Party Mode (`engine/party.js`, `index.html?mode=party` TV Host, `party.html` phone client, cached in `sw.js`) + updated user-facing play link to `https://tinyurl.com/Play-Bonk-Kombat`.

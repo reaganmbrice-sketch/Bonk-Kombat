@@ -266,7 +266,7 @@
         <div id="btn-title-continue" class="title-hint-line">W / S OR D-PAD TO NAVIGATE · SPACE / A TO SELECT</div>
         <div id="gamepad-status" class="gamepad-status">KEYBOARD &amp; USB / BLUETOOTH CONTROLLERS SUPPORTED</div>
       </div>
-      <div id="title-version-badge" class="title-version-badge">v1.3.0</div>
+      <div id="title-version-badge" class="title-version-badge">v1.4.0</div>
     </div>
 
     <!-- Zero-CPU Quit / Sleep Screen -->
@@ -617,6 +617,60 @@
       </div>
     </div>
     <div id="hr-toast" class="hr-toast hidden" role="status"></div>
+
+    <!-- Party Mode: Corner QR (visible during active fights for latecomers) + Floating Crowd Reactions -->
+    <div id="party-corner-qr" class="party-corner-qr hidden">
+      <img id="party-corner-qr-img" alt="Join Party QR" />
+      <div id="party-corner-code" class="party-corner-code">----</div>
+    </div>
+    <div id="party-reactions-layer" class="party-reactions-layer" aria-hidden="true"></div>
+
+    <!-- 7. PARTY MODE TV HOST LOBBY (Jackbox-style Phone Controllers + Crowd) -->
+    <div id="party-lobby-screen" class="overlay-screen hidden">
+      <div class="select-topbar">
+        <span class="select-heading">🎉 PARTY TV · <span id="party-room-code">----</span></span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" id="btn-party-format" class="btn-ghost">🏆 WINNER STAYS ON</button>
+          <button type="button" id="btn-party-exit" class="btn-ghost">← EXIT PARTY</button>
+        </div>
+      </div>
+
+      <div id="party-audio-bar" class="party-audio-bar hidden">🔊 TAP ANYWHERE TO ENABLE TV AUDIO</div>
+
+      <div class="party-stage-grid">
+        <div class="party-slot-card" id="party-p1-card">
+          <div class="party-slot-label">PLAYER 1</div>
+          <img id="party-p1-img" src="assets/ui/mystery_emblem.png" alt="" />
+          <div id="party-p1-name" class="party-slot-name">WAITING FOR PHONE…</div>
+          <div id="party-p1-status" class="party-slot-status">SCAN QR TO JOIN</div>
+        </div>
+
+        <div class="party-center-col">
+          <div class="party-qr-box">
+            <img id="party-qr-img" alt="Scan QR to join Party" />
+          </div>
+          <div id="party-join-url" class="party-join-url">party.html</div>
+          <div id="party-countdown" class="party-countdown hidden">3</div>
+          <div class="party-host-btns">
+            <button type="button" id="btn-party-start" class="btn-gold">▶ START MATCH</button>
+            <button type="button" id="btn-party-skip" class="btn-ghost">⏭ SKIP AFK</button>
+          </div>
+          <div id="party-pint-board" class="party-pint-board"></div>
+        </div>
+
+        <div class="party-slot-card" id="party-p2-card">
+          <div class="party-slot-label">PLAYER 2</div>
+          <img id="party-p2-img" src="assets/ui/mystery_emblem.png" alt="" />
+          <div id="party-p2-name" class="party-slot-name">WAITING FOR PHONE…</div>
+          <div id="party-p2-status" class="party-slot-status">SCAN QR TO JOIN</div>
+        </div>
+      </div>
+
+      <div class="party-queue-bar">
+        <span class="party-queue-label">UP NEXT:</span>
+        <div id="party-queue-list" class="party-queue-list">Scan QR on your phone to join the Challenger Queue!</div>
+      </div>
+    </div>
   </div>
 
   <!-- Data Layer (JSON-compatible, Godot-ready) -->
@@ -637,6 +691,7 @@
   <script src="engine/game.js"></script>
   <script src="engine/bonus.js"></script>
   <script src="engine/netplay.js"></script>
+  <script src="engine/party.js"></script>
 
   <!-- Browser View Layer -->
   <script src="view/assets.js"></script>

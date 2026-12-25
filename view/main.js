@@ -240,6 +240,13 @@ window.FightGame = window.FightGame || {};
       const s2 = engine.matchStats[1];
       if (mode === "STORY" || mode === "DAILY") {
         storyTotalScore += s1.score;
+      } else if (mode === "PARTY" && partyHost && partyHost.active) {
+        $("btn-select-return").classList.add("hidden");
+        partyHost.recordMatchResult(winner.slot);
+        const snap = partyHost.getLobbySnapshot();
+        const winName = winner.slot === 0 ? (snap.p1 ? snap.p1.name : winner.def.name) : (snap.p2 ? snap.p2.name : winner.def.name);
+        $("post-match-title").textContent = `${winName} (${winner.def.name}) WINS!`;
+        $("btn-rematch").textContent = "NEXT CHALLENGER →";
       } else if (mode === "SURVIVAL") {
         const sc = FG.DATA.PHASE6.overtimeSurvival.rules.scoring;
         const hl = FG.DATA.PHASE6.overtimeSurvival.rules.heals;
@@ -325,6 +332,13 @@ window.FightGame = window.FightGame || {};
           });
           reportOnlineRoom("SELECTING", { p2Name: netplay.p2PlayerName });
         }
+      } else if (mode === "PARTY" && partyHost && partyHost.active) {
+        $("btn-select-return").classList.add("hidden");
+        partyHost.recordMatchResult(winner.slot);
+        const snap = partyHost.getLobbySnapshot();
+        const winName = winner.slot === 0 ? (snap.p1 ? snap.p1.name : winner.def.name) : (snap.p2 ? snap.p2.name : winner.def.name);
+        $("post-match-title").textContent = `${winName} (${winner.def.name}) WINS!`;
+        $("btn-rematch").textContent = "NEXT CHALLENGER →";
       } else if (mode === "SURVIVAL") {
         $("btn-select-return").classList.toggle("hidden", storyPlayerWon);
         if (storyPlayerWon) {
@@ -1109,6 +1123,7 @@ window.FightGame = window.FightGame || {};
     { mode: "SURVIVAL", diff: "novice", label: "🔥 OVERTIME SHIFT" },
     { mode: "DAILY", diff: "easy", label: "📅 DAILY SHIFT" },
     ...(!IS_MOBILE_BATTLE ? [{ mode: "2P", diff: "medium", label: "2P LOCAL" }] : []),
+    ...(!IS_MOBILE_BATTLE ? [{ mode: "PARTY", diff: "medium", label: "🎉 PARTY TV" }] : []),
     { mode: "ONLINE", diff: "medium", label: "🌐 ONLINE 2P" }
   ];
   let battleOptIdx = 1; // Default: 1P · MEDIUM
@@ -1157,6 +1172,11 @@ window.FightGame = window.FightGame || {};
       if (opt.mode === "ONLINE") {
         openOnlineModal();
         sound.play("whoosh");
+        return;
+      }
+      if (opt.mode === "PARTY") {
+        openPartyHost();
+        sound.play("gong");
         return;
       }
       mode = opt.mode;
@@ -1217,6 +1237,10 @@ window.FightGame = window.FightGame || {};
     $("ending-screen").classList.toggle("hidden", next !== "ENDING");
     $("arcade-summary-screen").classList.toggle("hidden", next !== "ARCADE_SUMMARY");
     $("vs-screen").classList.toggle("hidden", next !== "VS");
+    if ($("party-lobby-screen")) $("party-lobby-screen").classList.toggle("hidden", next !== "PARTY_LOBBY");
+    if ($("party-corner-qr")) {
+      $("party-corner-qr").classList.toggle("hidden", !(mode === "PARTY" && partyHost && partyHost.active && next === "FIGHT"));
+    }
     $("hud").classList.toggle("hidden", next !== "FIGHT");
     $("pause-modal").classList.add("hidden");
     engine.paused = false;
@@ -1544,6 +1568,11 @@ window.FightGame = window.FightGame || {};
     const p2SpriteWrap = $("p2-sprite-wrap");
     const storyTowerEl = $("story-tower-preview");
 
+    if (mode === "PARTY" && partyHost && partyHost.active) {
+      partyHost.advanceToNextMatch();
+      showScreen("PARTY_LOBBY");
+      return;
+    }
     if (mode === "SURVIVAL") {
       $("p2-preview-name").textContent = "OVERTIME SHIFT";
       $("p2-preview-title").textContent = "1-ROUND ENDLESS GAUNTLET";
@@ -1771,7 +1800,14 @@ window.FightGame = window.FightGame || {};
             if (screen !== "FIGHTER_SELECT") return;
             if (mode === "BONUS") {
               startBonusStage(false);
-            } else if (mode === "SURVIVAL") {
+            } else if (mode === "PARTY" && partyHost && partyHost.active) {
+        $("btn-select-return").classList.add("hidden");
+        partyHost.recordMatchResult(winner.slot);
+        const snap = partyHost.getLobbySnapshot();
+        const winName = winner.slot === 0 ? (snap.p1 ? snap.p1.name : winner.def.name) : (snap.p2 ? snap.p2.name : winner.def.name);
+        $("post-match-title").textContent = `${winName} (${winner.def.name}) WINS!`;
+        $("btn-rematch").textContent = "NEXT CHALLENGER →";
+      } else if (mode === "SURVIVAL") {
               startSurvivalRun();
             } else if (mode === "DAILY") {
               storyStep = 0;
@@ -2113,6 +2149,11 @@ window.FightGame = window.FightGame || {};
       }
       return;
     }
+    if (mode === "PARTY" && partyHost && partyHost.active) {
+      partyHost.advanceToNextMatch();
+      showScreen("PARTY_LOBBY");
+      return;
+    }
     if (mode === "SURVIVAL") {
       if (storyPlayerWon) {
         if (survivalState.wins > 0 && survivalState.wins % 5 === 0) {
@@ -2431,7 +2472,12 @@ window.FightGame = window.FightGame || {};
         startBonusStage(false);
         return;
       }
-      if (mode === "SURVIVAL") {
+      if (mode === "PARTY" && partyHost && partyHost.active) {
+      partyHost.advanceToNextMatch();
+      showScreen("PARTY_LOBBY");
+      return;
+    }
+    if (mode === "SURVIVAL") {
         if (f1Sel.secret && !isFighterUnlocked(f1Sel.id)) { sound.play("block"); return; }
         p1Locked = true;
         sound.announceClip(f1Sel.id);
@@ -2938,6 +2984,11 @@ window.FightGame = window.FightGame || {};
   $("btn-save-score").onclick = () => {
     if (lastSavedMatchScore) return;
     const f1 = FG.DATA.FIGHTERS[selectedP1];
+    if (mode === "PARTY" && partyHost && partyHost.active) {
+      partyHost.advanceToNextMatch();
+      showScreen("PARTY_LOBBY");
+      return;
+    }
     if (mode === "SURVIVAL") {
       const pName = cleanPlayerName($("score-name-input").value, loadPlayerName() || "BONK");
       savePlayerName(pName);
@@ -3036,6 +3087,11 @@ window.FightGame = window.FightGame || {};
       p1Locked = true;
       sound.announceClip(f1Sel.id);
       startBonusStage(false);
+      return;
+    }
+    if (mode === "PARTY" && partyHost && partyHost.active) {
+      partyHost.advanceToNextMatch();
+      showScreen("PARTY_LOBBY");
       return;
     }
     if (mode === "SURVIVAL") {
@@ -3333,6 +3389,9 @@ window.FightGame = window.FightGame || {};
             badge.classList.remove("hidden");
           }
         }
+      } else if (mode === "PARTY" && screen === "FIGHT" && partyHost && partyHost.active) {
+        engine.step(partyInputBridge);
+        partyHost.tickHud(engine);
       } else {
         engine.step(input);
       }
@@ -3723,8 +3782,147 @@ window.FightGame = window.FightGame || {};
   showScreen("TITLE");
   renderer.resizeResolution();
   syncScoresFromCloud();
-  const urlRoom = new URLSearchParams(window.location.search).get("room");
-  if (urlRoom && $("online-modal")) {
+  // --- JACKBOX-STYLE PARTY MODE TV HOST ---
+  const PARTY_REACTION_LABELS = {
+    hype: "🔥 HYPE!",
+    bonk: "😂 BONK!",
+    boo: "🔨 BOO!",
+    cake: "🎂 CAKE?!"
+  };
+
+  function spawnPartyReaction(kind, name) {
+    const layer = $("party-reactions-layer");
+    if (!layer) return;
+    const el = document.createElement("div");
+    el.className = "party-reaction-bubble";
+    const sideLeft = Math.random() < 0.5;
+    el.style.left = sideLeft ? `${4 + Math.random() * 14}%` : `${76 + Math.random() * 14}%`;
+    el.textContent = `${PARTY_REACTION_LABELS[kind] || "🔥"} ${name}`;
+    layer.appendChild(el);
+    setTimeout(() => el.remove(), 2300);
+  }
+
+  function renderPartyLobby(snap) {
+    if (!snap) return;
+    if ($("party-room-code")) $("party-room-code").textContent = snap.code || "----";
+    if ($("party-corner-code")) $("party-corner-code").textContent = snap.code || "----";
+    const baseDir = window.location.href.split("?")[0].replace(/index\.html$/i, "");
+    const joinUrl = `${baseDir.endsWith("/") ? baseDir : baseDir + "/"}party.html?room=${encodeURIComponent(snap.code)}`;
+    const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(joinUrl)}`;
+    if ($("party-qr-img") && $("party-qr-img").dataset.code !== snap.code) {
+      $("party-qr-img").dataset.code = snap.code;
+      $("party-qr-img").src = qrSrc;
+    }
+    if ($("party-corner-qr-img") && $("party-corner-qr-img").dataset.code !== snap.code) {
+      $("party-corner-qr-img").dataset.code = snap.code;
+      $("party-corner-qr-img").src = qrSrc;
+    }
+    if ($("party-join-url")) $("party-join-url").textContent = joinUrl;
+    if ($("btn-party-format")) {
+      $("btn-party-format").textContent = snap.format === "knockout" ? "🏅 KNOCKOUT BRACKET" : "🏆 WINNER STAYS ON";
+    }
+    const updateSlot = (slotKey, pl) => {
+      const card = $(`party-${slotKey}-card`);
+      const img = $(`party-${slotKey}-img`);
+      const nameEl = $(`party-${slotKey}-name`);
+      const stEl = $(`party-${slotKey}-status`);
+      if (!card) return;
+      card.classList.toggle("is-ready", !!(pl && pl.ready));
+      if (!pl) {
+        if (img) img.src = "assets/ui/mystery_emblem.png";
+        if (nameEl) nameEl.textContent = "WAITING FOR PHONE…";
+        if (stEl) stEl.textContent = "SCAN QR TO JOIN";
+      } else {
+        const f = FG.DATA.FIGHTERS.find((x) => x.id === pl.fighterId) || FG.DATA.FIGHTERS[0];
+        const port = assets.getPortrait(f.id);
+        if (img && port) img.src = port.src;
+        if (nameEl) nameEl.textContent = `${pl.isVip ? "👑 " : ""}${pl.name}`;
+        if (stEl) stEl.textContent = `${f.name} · ${pl.ready ? "READY ✅" : "PICKING…"}`;
+      }
+    };
+    updateSlot("p1", snap.p1);
+    updateSlot("p2", snap.p2);
+
+    const cdEl = $("party-countdown");
+    if (cdEl) {
+      cdEl.classList.toggle("hidden", snap.phase !== "countdown");
+      if (snap.phase === "countdown") cdEl.textContent = String(snap.countdownSec);
+    }
+    const qEl = $("party-queue-list");
+    if (qEl) {
+      qEl.innerHTML = snap.queue && snap.queue.length
+        ? snap.queue.map((q, i) => `<span class="party-q-chip">#${i + 1} ${q.isVip ? "👑 " : ""}${q.name}</span>`).join("")
+        : `<span>Scan QR on your phone to join the Challenger Queue!</span>`;
+    }
+    const pbEl = $("party-pint-board");
+    if (pbEl) {
+      const leaders = (snap.pintBoard || []).filter((x) => x.pintPoints > 0 || x.wins > 0);
+      pbEl.textContent = leaders.length
+        ? "🍺 PINT POINTS: " + leaders.map((x) => `${x.name} (${x.pintPoints}pt · ${x.wins}W)`).join("  |  ")
+        : "";
+    }
+    if (snap.phase === "lobby" && screen === "FIGHT" && engine.phase === "MATCH_END") {
+      showScreen("PARTY_LOBBY");
+    }
+  }
+
+  const partyHost = new FG.PartyHost({
+    onState: (snap) => renderPartyLobby(snap),
+    onStartMatch: ({ p1, p2 }) => {
+      const i1 = FG.DATA.FIGHTERS.findIndex((f) => f.id === p1.fighterId);
+      const i2 = FG.DATA.FIGHTERS.findIndex((f) => f.id === p2.fighterId);
+      selectedP1 = i1 >= 0 ? i1 : 0;
+      selectedP2 = i2 >= 0 ? i2 : 1;
+      selectedStage = Math.floor(Math.random() * FG.DATA.STAGES.length);
+      startFight("2P");
+    },
+    onReaction: ({ kind, name }) => spawnPartyReaction(kind, name),
+    onSoundboard: () => sound.play("gong"),
+    onError: (msg) => showBanner("PARTY TV", msg, 120)
+  });
+
+  const partyInputBridge = {
+    activeScheme: "party",
+    sample: (slot) => partyHost.sample(slot, input)
+  };
+
+  async function openPartyHost() {
+    mode = "PARTY";
+    showScreen("PARTY_LOBBY");
+    if ($("party-audio-bar")) {
+      const needsAudio = !sound.ctx || sound.ctx.state !== "running";
+      $("party-audio-bar").classList.toggle("hidden", !needsAudio);
+      $("party-audio-bar").onclick = () => {
+        sound.unlockAudio();
+        $("party-audio-bar").classList.add("hidden");
+      };
+    }
+    if ($("party-room-code")) $("party-room-code").textContent = "OPENING…";
+    try {
+      await partyHost.openRoom();
+    } catch (err) {
+      if ($("party-room-code")) $("party-room-code").textContent = "ERROR";
+      showBanner("PARTY ROOM FAILED", String(err.message || err), 160);
+    }
+  }
+
+  if ($("btn-party-format")) $("btn-party-format").onclick = () => partyHost.handleVipCommand("toggle_format");
+  if ($("btn-party-start")) $("btn-party-start").onclick = () => partyHost.handleVipCommand("start");
+  if ($("btn-party-skip")) $("btn-party-skip").onclick = () => partyHost.handleVipCommand("skip_afk");
+  if ($("btn-party-exit")) {
+    $("btn-party-exit").onclick = () => {
+      partyHost.closeRoom();
+      mode = "1P";
+      showScreen("TITLE");
+    };
+  }
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlRoom = urlParams.get("room");
+  const urlMode = urlParams.get("mode");
+  if (urlMode === "party") {
+    openPartyHost();
+  } else if (urlRoom && $("online-modal")) {
     openOnlineModal();
     $("online-code-input").value = urlRoom.toUpperCase();
     netplay.joinRoom(urlRoom, "", loadPlayerName() || "PLAYER 2").catch(() => {});

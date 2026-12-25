@@ -1,5 +1,10 @@
 # BONK KOMBAT — Changelog
 
+## v1.4.0 (2026-12-25) — Jackbox-Style Party Mode (TV Host + Phone Controllers & Crowd)
+- **Authoritative Party TV Host (`engine/party.js`, `index.html?mode=party`, `🎉 PARTY TV`):** Live 4-letter PeerJS room code + scannable QR code (shrinks to bottom-right corner during fights so latecomers can scan in), Winner Stays On & Knockout Bracket formats, 3-second auto-countdown, scrolling `UP NEXT` Challenger Queue, 5-second Pre-Fight Prediction Poll for Pint Points, floating Crowd Reactions (`🔥😂🔨🎂`), and Showroom Bell soundboard.
+- **Lightweight Phone Client (`party.html`):** Zero-engine mobile controller loading thumbnails only — Name + Room Code join (`bonk_party_name`), Fighter Pick + `READY`, **VIP Host Crown** controls for the first connected phone, full-screen **8-Way Touch Controller + Wake Lock** + haptic vibrate when promoted to P1/P2, and live 4Hz **Crowd Spectator** view.
+- **TinyURL:** Updated `manual.html` back cover and `SYNC_ROADMAP.md` to `https://tinyurl.com/Play-Bonk-Kombat`.
+
 ## v1.3.0 (2026-12-24) — Matchup Banter & Phase 6: Overtime Shift Survival, Daily Shift Roster, Champion Crowns & HR File
 - **Matchup Banter & Post-Fight One-Liners (`data/banter.js`):** Wired custom office rivalry exchanges, hero openings, rival replies, Stage 6 Final Boss intros on the VS screen, and defeated-rival comebacks in `#post-match-bar`.
 - **The Overtime Shift (Endless Survival Mode):** Added 1-round endless gauntlet (`🔥 OVERTIME SHIFT`) with HP & 50% meter carry-over, KO/Fatality/Flawless/Just-Parry heals, Hilti Van Bonus Stage every 5 wins (`+25%` heal), AI ramp (`novice → boss`), and a dedicated `🔥 OVERTIME` High Scores tab (`type: "survival"`).

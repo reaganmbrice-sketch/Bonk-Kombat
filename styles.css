@@ -3629,3 +3629,120 @@ body.is-mobile .title-util-btn {
 .hr-row-unlocked td { color: #fef08a; }
 .hr-row-locked td { color: #6b7280; }
 .scores-tabs { flex-wrap: wrap; }
+
+/* Party Mode TV Host Lobby & Floating Reactions */
+.party-audio-bar {
+  text-align: center;
+  background: rgba(234, 179, 8, 0.22);
+  border: 1px solid var(--gold);
+  color: #fef08a;
+  font-weight: 800;
+  font-size: calc(1.7 * var(--u));
+  padding: calc(0.6 * var(--u));
+  cursor: pointer;
+}
+.party-audio-bar.hidden { display: none; }
+.party-stage-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr 1fr;
+  gap: calc(2.4 * var(--u));
+  align-items: center;
+  flex: 1;
+  padding: calc(1.2 * var(--u)) calc(2 * var(--u));
+}
+.party-slot-card {
+  background: rgba(12, 14, 22, 0.85);
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  padding: calc(1.6 * var(--u));
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(0.8 * var(--u));
+}
+.party-slot-card.is-ready { border-color: #4ade80; box-shadow: 0 0 22px rgba(74, 222, 128, 0.35); }
+.party-slot-label { font-size: calc(1.5 * var(--u)); font-weight: 800; color: #f87171; letter-spacing: 0.16em; }
+.party-slot-card img { width: calc(18 * var(--u)); height: calc(18 * var(--u)); object-fit: cover; border: 2px solid var(--gold); }
+.party-slot-name { font-size: calc(2.4 * var(--u)); font-weight: 900; color: #fef08a; letter-spacing: 0.08em; }
+.party-slot-status { font-size: calc(1.5 * var(--u)); font-weight: 800; color: #cbd5e1; }
+.party-slot-card.is-ready .party-slot-status { color: #4ade80; }
+.party-center-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(1 * var(--u));
+  text-align: center;
+}
+.party-qr-box {
+  background: #fff;
+  padding: calc(1 * var(--u));
+  border: 3px solid var(--gold);
+  box-shadow: 0 0 24px rgba(234, 179, 8, 0.35);
+}
+.party-qr-box img { width: calc(21 * var(--u)); height: calc(21 * var(--u)); display: block; }
+.party-join-url { font-size: calc(1.35 * var(--u)); color: #93c5fd; word-break: break-all; font-family: monospace; }
+.party-countdown {
+  font-size: calc(6 * var(--u));
+  font-weight: 900;
+  color: #facc15;
+  text-shadow: 0 0 24px rgba(239, 68, 68, 0.9);
+  line-height: 1;
+}
+.party-countdown.hidden { display: none; }
+.party-host-btns { display: flex; gap: calc(1 * var(--u)); flex-wrap: wrap; justify-content: center; }
+.party-pint-board { font-size: calc(1.35 * var(--u)); color: #fde047; opacity: 0.92; }
+.party-queue-bar {
+  display: flex;
+  align-items: center;
+  gap: calc(1.4 * var(--u));
+  background: rgba(8, 10, 16, 0.85);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  padding: calc(1.1 * var(--u)) calc(2 * var(--u));
+  overflow-x: auto;
+}
+.party-queue-label { font-weight: 900; color: #facc15; letter-spacing: 0.12em; flex-shrink: 0; font-size: calc(1.6 * var(--u)); }
+.party-queue-list { display: flex; gap: calc(1 * var(--u)); align-items: center; font-size: calc(1.5 * var(--u)); color: #cbd5e1; flex-wrap: wrap; }
+.party-q-chip {
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  padding: calc(0.4 * var(--u)) calc(1.1 * var(--u));
+  border-radius: 999px;
+  color: #f8fafc;
+  font-weight: 700;
+}
+.party-corner-qr {
+  position: absolute;
+  bottom: calc(1.2 * var(--u));
+  right: calc(1.2 * var(--u));
+  z-index: 35;
+  background: rgba(10, 12, 18, 0.88);
+  border: 2px solid var(--gold);
+  padding: 4px;
+  text-align: center;
+  pointer-events: none;
+}
+.party-corner-qr.hidden { display: none; }
+.party-corner-qr img { width: calc(8.5 * var(--u)); height: calc(8.5 * var(--u)); display: block; background: #fff; padding: 2px; }
+.party-corner-code { font-size: calc(1.3 * var(--u)); font-weight: 900; color: #fef08a; letter-spacing: 0.14em; margin-top: 2px; }
+.party-reactions-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 45;
+}
+.party-reaction-bubble {
+  position: absolute;
+  bottom: 12%;
+  font-size: calc(2.6 * var(--u));
+  font-weight: 900;
+  color: #fef08a;
+  text-shadow: 0 2px 8px #000;
+  animation: partyFloatUp 2.2s ease-out forwards;
+  white-space: nowrap;
+}
+@keyframes partyFloatUp {
+  0% { transform: translateY(0) scale(0.8); opacity: 0; }
+  15% { opacity: 1; transform: translateY(-24px) scale(1.08); }
+  100% { transform: translateY(-280px) scale(1); opacity: 0; }
+}
